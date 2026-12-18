@@ -148,6 +148,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   scripts are in `tools/`, adopted from mfrnd/KeePassGate without its C# support; ruff, mypy and
   pytest cover `tools` and `tests/tools`, and `tree-sitter` and `tree-sitter-python` are new dev
   dependencies. `CONTRIBUTING.md` has the rules under "Code scanning"
+- **Version**: set in one place, `pyproject.toml`. The unused `grocy_mcp.__version__`, a second
+  copy to keep in step by hand, is removed; `importlib.metadata.version("grocy-mcp")` gives the
+  installed version. A release sets it with `uv version`, and `SUPPORT.md` states the versioning
+  rule: while the version is `0.x.y`, a breaking change raises the minor version
 
 ### Removed
 

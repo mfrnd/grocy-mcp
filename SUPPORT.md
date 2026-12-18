@@ -18,6 +18,12 @@ For these surfaces:
 - behavior changes should be documented in `CHANGELOG.md`
 - any future breaking change should come with a migration note
 
+## Versioning
+
+Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). While the version is
+`0.x.y`, a breaking change to one of the surfaces above, or to the supported Python or Grocy
+versions, raises the minor version (`0.2.0` to `0.3.0`); everything else raises the patch version.
+
 ## Runtime Support
 
 Current supported baselines:
@@ -53,8 +59,9 @@ Before cutting a release:
 
 To cut the release:
 
-1. Set the new version in `pyproject.toml` and in `src/grocy_mcp/__init__.py`, run `uv lock`, and
-   rename `Unreleased` in `CHANGELOG.md` to that version
+1. Set the new version with `uv version --bump minor` or `uv version --bump patch`, chosen by the
+   rule under [Versioning](#versioning): it changes `pyproject.toml`, the one place the version is
+   set, and `uv.lock` with it. Rename `Unreleased` in `CHANGELOG.md` to that version
 2. Merge that change to `main` through a pull request
 3. Tag the resulting commit on `main` as `vX.Y.Z`, once its `gate` and `Container image` runs are
    green, and push that one tag (`git push origin vX.Y.Z`). `docker.yml` then publishes the image
