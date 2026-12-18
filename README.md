@@ -1,6 +1,6 @@
 # grocy-mcp
 
-[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue.svg)](pyproject.toml)
+[![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-blue.svg)](pyproject.toml)
 [![gate](https://github.com/mfrnd/grocy-mcp/actions/workflows/gate.yml/badge.svg)](https://github.com/mfrnd/grocy-mcp/actions/workflows/gate.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -63,7 +63,7 @@ Grocy already has a solid REST API, but most day-to-day interactions still requi
 
 This project is in active development; the current version is `0.2.0`.
 
-- Python: `3.11+`
+- Python: `3.12` to `3.15`
 - Grocy: `v4.4.1+`
 - Packaging: a Python package with `grocy-mcp` and `grocy` entry points, installed from this
   repository, and a container image. It is not published to PyPI: the `grocy-mcp` package there is

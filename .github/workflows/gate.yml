@@ -35,7 +35,13 @@ permissions:
 env:
   # The uv every job uses, so a new uv release cannot change a run without a commit here.
   # Dependabot moves the uv image in the Dockerfile but not this; raise it by hand to match.
-  UV_VERSION: "0.11.21"
+  UV_VERSION: "0.13.14"
+  # The Python of lint, types and the build: the oldest supported one, the floor that
+  # `requires-python` promises, where syntax too new for it is caught.
+  PYTHON_VERSION: "3.12"
+  # The Python of the testbed: the one the container image runs, so the end-to-end suite runs on
+  # what is deployed. It is the base image's version in the Dockerfile; raise both together.
+  IMAGE_PYTHON_VERSION: "3.15"
 
 jobs:
   lint:
@@ -49,6 +55,7 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: true
       - run: uv sync --locked --extra dev
       - run: uv run --locked ruff check src tests
@@ -67,6 +74,7 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: true
       - run: uv sync --locked --extra dev
       - run: uv run --locked mypy
@@ -80,7 +88,7 @@ jobs:
       # learn the second thing.
       fail-fast: false
       matrix:
-        python: ["3.11", "3.12", "3.13"]
+        python: ["3.12", "3.13", "3.14", "3.15"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -106,6 +114,7 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.IMAGE_PYTHON_VERSION }}
           enable-cache: true
       - run: uv sync --locked --extra dev
       - run: uv run --locked python -m testbed.runners.run_suite pr
@@ -128,6 +137,7 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: true
       - run: uv build
       - run: ls -la dist/

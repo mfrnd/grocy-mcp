@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from collections import defaultdict
-from typing import Literal, TypeVar
+from typing import Literal
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
@@ -21,8 +21,6 @@ from grocy_mcp.workflow_models import (
     WorkflowShoppingReconcilePreviewAction,
     WorkflowShoppingReconcilePreviewItem,
 )
-
-T = TypeVar("T", bound=BaseModel)
 
 
 def _normalize_text(value: str) -> str:
@@ -40,7 +38,9 @@ def _validation_message(label: str, error: ValidationError) -> str:
     return f"Invalid {label}: {joined}"
 
 
-def _parse_model_list(items: list[dict] | object, model_cls: type[T], label: str) -> list[T]:
+def _parse_model_list[T: BaseModel](
+    items: list[dict] | object, model_cls: type[T], label: str
+) -> list[T]:
     """Validate a JSON array payload into a list of typed models."""
     if not isinstance(items, list):
         raise GrocyValidationError(f"Invalid {label}: expected a JSON array")

@@ -13,7 +13,7 @@ and it is not published to PyPI.
 
 ## Tech Stack
 
-- **Language**: Python 3.11+
+- **Language**: Python 3.12 to 3.15
 - **MCP Framework**: FastMCP (>=3.2.0)
 - **HTTP Client**: httpx (async)
 - **CLI Framework**: Typer
@@ -88,7 +88,8 @@ and `uv build`. After changing a dependency in `pyproject.toml`, run `uv lock` i
 
 ### Code Style
 - **Line length**: 100 characters
-- **Target Python version**: 3.11
+- **Target Python version**: 3.12, the oldest supported one; the tests also run on 3.13, 3.14
+  and 3.15
 - **Type annotations**: Used throughout; use `str | None` union syntax (not `Optional`)
 - **Imports**: Use `from __future__ import annotations`
 - **Naming**: snake_case for functions/variables, PascalCase for classes

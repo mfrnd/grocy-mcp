@@ -1,10 +1,14 @@
 # syntax=docker/dockerfile:1
 
 # uv, pinned by version and digest; Dependabot moves both together.
-FROM ghcr.io/astral-sh/uv:0.11.21@sha256:ff07b86af50d4d9391d9daf4ff89ce427bc544f9aae87057e69a1cc0aa369946 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8 AS uv
 
+# The Python the image runs: the newest one the package supports, pinned by digest so that a new
+# patch build of the base arrives as a pull request from Dependabot. The gate runs the testbed on
+# this version (`IMAGE_PYTHON_VERSION` in gate.yml); raise both together.
+#
 # ---- build: the wheel, plus the runtime requirements exported from uv.lock --------------------
-FROM python:3.12-slim AS build
+FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS build
 COPY --from=uv /uv /usr/local/bin/uv
 WORKDIR /src
 COPY pyproject.toml uv.lock README.md LICENSE ./
@@ -15,7 +19,7 @@ RUN mkdir /dist \
  && uv build --wheel --out-dir /dist
 
 # ---- runtime: the locked dependencies, then the wheel without resolving anything --------------
-FROM python:3.12-slim
+FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
 
 # Linked to the repository by the workflow (org.opencontainers.image.* labels are added there).
 ENV PYTHONUNBUFFERED=1 \
