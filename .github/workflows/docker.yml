@@ -14,7 +14,9 @@ on:
       - Dockerfile
       - .dockerignore
       - pyproject.toml
+      - uv.lock
       - README.md
+      - LICENSE
       - src/**
       - .github/workflows/docker.yml
   workflow_dispatch:

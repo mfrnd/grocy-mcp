@@ -93,6 +93,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **CI**: the `gate` workflow replaces `ci.yml`. It installs exactly `uv.lock` and runs lint, the
   format check, the tests on Python 3.11-3.13, the deterministic testbed suite and the build,
   and reports one `gate passed` check, which every merge to `main` requires
+- **Container image**: installs exactly the runtime dependency versions pinned in `uv.lock`
+  (hash-checked) instead of whatever pip resolved on the day of the build, and the package
+  installed in it carries the `LICENSE` file
 
 ### Added (earlier)
 
