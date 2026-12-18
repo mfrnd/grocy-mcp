@@ -318,11 +318,13 @@ async def test_entry_tool_descriptions_warn_that_entry_ids_change():
     assert "new stock entry with a new entry ID" in tools["stock_undo_tool"]
 
 
-def test_readme_documents_correcting_stock_and_unstable_entry_ids():
+def test_docs_explain_correcting_stock_and_unstable_entry_ids():
     from pathlib import Path
 
-    readme = (Path(__file__).resolve().parent.parent / "README.md").read_text()
-    section = readme.split('### "Correct a wrong entry or booking"')[1].split("\n### ")[0]
+    page = (Path(__file__).resolve().parent.parent / "docs" / "usage.md").read_text(
+        encoding="utf-8"
+    )
+    section = page.split('### "Correct a wrong entry or booking"')[1].split("\n### ")[0]
     for tool in (
         "stock_entries_tool",
         "stock_entry_edit_tool",
@@ -333,7 +335,7 @@ def test_readme_documents_correcting_stock_and_unstable_entry_ids():
     assert "not stable" in section and "new* entry" in section
     # it must not promise protection against changes made before the edit call started
     flat = " ".join(section.split())
-    assert "while the edit is in progress" in flat and "cannot know what you saw" in flat
+    assert "while the edit is in progress" in flat and "cannot know what the listing showed" in flat
 
 
 async def test_inventory_tool_description_explains_how_grocy_picks_units():

@@ -1,6 +1,6 @@
 # Contributing to grocy-mcp
 
-Thank you for your interest in contributing. This guide covers the basics.
+Contributions are welcome. This guide covers the basics.
 
 ## Getting started
 
@@ -29,6 +29,10 @@ uv run --locked pytest -v
 `tools/suppressions.py` checks how CodeQL suppression comments are written; see
 [Code scanning](#code-scanning).
 
+One test file or one test: `uv run --locked pytest tests/test_stock.py -v`,
+`uv run --locked pytest tests/test_stock.py::test_stock_overview -v`. The end-to-end testbed needs
+Docker and is described in [testbed/README.md](./testbed/README.md).
+
 ## Code style
 
 - Python 3.12 to 3.15; write for 3.12, the oldest supported version. Use `str | None` (not
@@ -49,7 +53,7 @@ Instructions for coding agents (Claude Code, Codex, Kiro, GitHub Copilot and oth
 ## Architecture
 
 All business logic lives in `src/grocy_mcp/core/`. Both the MCP server and CLI
-call into these shared modules. If you add a new feature:
+call into these shared modules. For a new feature:
 
 1. Add the core logic in `core/`
 2. Wire it into `mcp/server.py` (MCP tool)

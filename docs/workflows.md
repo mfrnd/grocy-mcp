@@ -1,0 +1,214 @@
+# Workflows: preview, confirm, apply
+
+The workflow tools are for flows that start outside Grocy, such as a receipt, a photo or a chat
+message, and end in a change to stock or to a shopping list. They are built so that nothing is
+written before a person or an agent has confirmed what will be written.
+
+The JSON contracts below are a stable surface: [SUPPORT.md](../SUPPORT.md) treats a change to them
+as compatibility-sensitive, and a change that adds a contract updates this page in the same pull
+request.
+
+## What this project does and what stays outside
+
+`grocy-mcp` intentionally stays on the Grocy side of the boundary.
+
+- This repo handles Grocy-aware matching, preview/apply flows, CLI commands, and MCP tools.
+- Raw images, OCR payloads, and model-specific prompting stay outside this repo.
+- ChatGPT, Claude, or another client should first turn receipts, photos, or chat into normalized
+  JSON items, then call the workflow tools here.
+
+That keeps the project easier to test, safer for mutations, and usable by any model or automation
+stack.
+
+## JSON contracts
+
+### Normalized input item
+
+Used by the preview tools only; a preview never changes Grocy.
+
+```json
+{
+  "label": "whole milk",
+  "quantity": 2,
+  "unit_text": "cartons",
+  "barcode": "5000112637922",
+  "note": "organic"
+}
+```
+
+- `label` is required and must not be empty; its whitespace is collapsed.
+- `quantity` defaults to `1.0` and must be greater than `0`.
+- `unit_text`, `barcode` and `note` are optional.
+- Any other field is refused.
+
+### Preview result item
+
+Returned by the product-match and stock-intake previews.
+
+```json
+{
+  "input_index": 0,
+  "label": "whole milk",
+  "status": "matched",
+  "matched_product_id": 12,
+  "matched_product_name": "Whole Milk",
+  "candidates": [{"product_id": 12, "name": "Whole Milk"}],
+  "suggested_amount": 2,
+  "unit_text": "cartons"
+}
+```
+
+- `status` is `matched`, `ambiguous` or `unmatched`.
+- `matched_product_id` and `matched_product_name` are present only for `matched`.
+- `candidates` holds every plausible product from the matching stage that decided.
+- `suggested_amount` is the input item's `quantity`.
+
+### Confirmed apply item
+
+Used by the stock-intake apply and by the shopping-reconcile preview.
+
+```json
+{
+  "product_id": 12,
+  "amount": 2,
+  "note": "organic"
+}
+```
+
+- Only explicit Grocy IDs are accepted; apply steps never resolve names.
+- `amount` must be greater than `0`.
+- Optional: `price`, `best_before_date`, `location_id`, `purchased_date`,
+  `shopping_location_id`, which are booked with the stock, and `note`, which is echoed in the
+  result but not stored in Grocy.
+- Any other field is refused.
+
+### Shopping reconcile actions
+
+The preview returns actions such as:
+
+```json
+{
+  "shopping_item_id": 5,
+  "action": "set_amount",
+  "previous_amount": 3,
+  "new_amount": 1
+}
+```
+
+The apply takes the same shape, `previous_amount` optional, so the preview's actions can be passed
+on unchanged.
+
+- `action` is `remove` or `set_amount`.
+- `new_amount` is required for `set_amount`, and must be greater than `0`.
+- Apply actions come from a prior preview; nothing is matched again.
+
+### Matching policy
+
+Preview tools try these stages in order:
+
+1. exact barcode match
+2. exact normalized product-name match
+3. case-insensitive substring match
+
+A stage with exactly one product gives `matched`, one with more than one gives `ambiguous`, and one
+with none moves on to the next stage. If every stage finds nothing, the result is `unmatched`. An
+`ambiguous` or `unmatched` item is confirmed with the user before any apply step.
+
+### Tools
+
+`workflow_stock_apply_tool` applies a confirmed batch of consume, open, inventory and transfer
+actions in the order given; a failing action does not stop the others, and each gets its own
+result. Its parameters are in the tool's description.
+
+| MCP tool | CLI command |
+| --- | --- |
+| `workflow_match_products_preview_tool` | `grocy workflow match-products-preview` |
+| `workflow_stock_intake_preview_tool` | `grocy workflow stock-intake-preview` |
+| `workflow_stock_intake_apply_tool` | `grocy workflow stock-intake-apply` |
+| `workflow_stock_apply_tool` | `grocy workflow stock-apply` |
+| `workflow_shopping_reconcile_preview_tool` | `grocy workflow shopping-reconcile-preview` |
+| `workflow_shopping_reconcile_apply_tool` | `grocy workflow shopping-reconcile-apply` |
+
+## Examples
+
+These flows use the workflow surface instead of asking an LLM to mutate Grocy directly.
+
+### Receipt text -> preview -> confirm -> apply
+
+1. External client extracts normalized items from a receipt:
+
+```json
+[
+  {"label": "whole milk", "quantity": 2, "unit_text": "cartons"},
+  {"label": "bananas", "quantity": 6},
+  {"label": "oat milk", "quantity": 1}
+]
+```
+
+2. Call `workflow_match_products_preview_tool(...)` or:
+
+```bash
+grocy --json workflow match-products-preview '[{"label":"whole milk","quantity":2},{"label":"bananas","quantity":6}]'
+```
+
+3. Confirm any `ambiguous` or `unmatched` lines with the user.
+4. Apply confirmed stock additions:
+
+```bash
+grocy --json workflow stock-intake-apply '[{"product_id":12,"amount":2},{"product_id":44,"amount":6}]'
+```
+
+5. Preview shopping reconciliation:
+
+```bash
+grocy --json workflow shopping-reconcile-preview '[{"product_id":12,"amount":2},{"product_id":44,"amount":6}]'
+```
+
+6. Apply only the explicit actions returned by the preview.
+
+### Grocery photo interpreted by an LLM -> preview -> confirm -> apply
+
+1. ChatGPT or Claude looks at a grocery-bag photo and produces normalized JSON items.
+2. Call `workflow_stock_intake_preview_tool(...)`.
+3. Review the proposed product matches and quantities.
+4. Confirm explicit `product_id` values.
+5. Call `workflow_stock_intake_apply_tool(...)`.
+
+### Pantry photo -> read-only audit preview
+
+1. External model describes visible pantry items as normalized JSON.
+2. Call `workflow_match_products_preview_tool(...)`.
+3. Use the preview as a read-only audit to compare what the model sees against Grocy product
+   names.
+4. Do not apply anything until quantities and matches are confirmed.
+
+## Sample prompts for the step outside this project
+
+Prompts like these, used with ChatGPT or Claude outside `grocy-mcp`, produce normalized items
+before the MCP or CLI workflow commands are called:
+
+```text
+Read this grocery receipt and return only JSON.
+Return an array of objects with:
+- label
+- quantity
+- unit_text
+- barcode
+- note
+Do not guess Grocy product IDs.
+If quantity is unclear, use 1.
+```
+
+```text
+Look at this grocery photo and list the likely purchased items as JSON only.
+Use this schema for each item:
+{"label":"string","quantity":number,"unit_text":"string|null","barcode":"string|null","note":"string|null"}
+Do not include commentary.
+Do not invent product IDs.
+```
+
+```text
+Look at this pantry photo and return the visible products as JSON only.
+Keep the output read-only and approximate if needed, but do not invent Grocy IDs.
+Use the same normalized item schema as above.
+```

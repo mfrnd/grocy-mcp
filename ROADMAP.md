@@ -79,7 +79,7 @@ Every checkpoint uses the same merge gate:
 
 ### [x] CP02 - Stable workflow JSON policy
 
-- Implemented in [2026-04-01-grocy-mcp-workflow-design.md](./docs/specs/2026-04-01-grocy-mcp-workflow-design.md)
+- Implemented; the contracts are in [docs/workflows.md](./docs/workflows.md)
 - Documents the stable preview/apply JSON contracts and the no-raw-image boundary
 
 ### [x] CP03 - Batch product matching preview
@@ -107,7 +107,7 @@ Every checkpoint uses the same merge gate:
 
 ### [x] CP06 - LLM workflow docs and examples
 
-- README now includes receipt, grocery-photo, and pantry-audit examples
+- `docs/workflows.md` has receipt, grocery-photo, and pantry-audit examples
 - Sample prompts are documented for ChatGPT and Claude
 
 ## Track B: Remaining Grocy Feature Coverage
@@ -206,10 +206,7 @@ Every checkpoint uses the same merge gate:
 ### [x] CP16 - 1.0 readiness
 
 - Compatibility promise and support policy documented in [SUPPORT.md](./SUPPORT.md)
-- Current authoritative docs are:
-  - [2026-04-01-grocy-mcp-design.md](./docs/specs/2026-04-01-grocy-mcp-design.md)
-  - [2026-04-01-grocy-mcp-implementation.md](./docs/specs/2026-04-01-grocy-mcp-implementation.md)
-  - [2026-04-01-grocy-mcp-workflow-design.md](./docs/specs/2026-04-01-grocy-mcp-workflow-design.md)
+- The authoritative documentation is listed in [SUPPORT.md](./SUPPORT.md)
 - Coverage matrix in this file is now complete enough to distinguish first-class vs generic-only support
 
 ## What "Complete Enough for 1.0" Looks Like

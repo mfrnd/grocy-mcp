@@ -1,0 +1,27 @@
+# Troubleshooting
+
+**"Grocy URL not configured"**
+Set `GROCY_URL` via environment variable, config file, or `--url` flag. The URL
+should be the base URL of the Grocy instance (e.g. `https://grocy.example.com`),
+not the API endpoint.
+
+**"Auth failed (401)"**
+The API key is invalid or expired. Generate a new one in Grocy under
+Settings → Manage API keys. Pass it via `GROCY_API_KEY`, config file, or `--api-key`.
+
+**"Connection failed" or timeouts**
+Check that the Grocy URL is reachable from the machine running grocy-mcp. Common
+causes: wrong port, firewall rules, Grocy behind a reverse proxy without proper
+forwarding.
+
+**"No products found matching '...'"**
+The name resolver uses case-insensitive substring matching. Check `grocy stock search`
+to see available product names. Numeric IDs can also be passed directly.
+
+**"Multiple products match '...'"**
+Be more specific with the name, or use the numeric ID shown in the error message.
+
+**MCP server not connecting in Claude Desktop**
+Make sure the `command` in the MCP config points to the `grocy-mcp` executable
+and that `GROCY_URL` and `GROCY_API_KEY` are set in the `env` block. Check
+Claude Desktop logs for error details.

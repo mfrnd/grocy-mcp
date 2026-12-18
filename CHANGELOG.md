@@ -161,12 +161,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a second pin in the `Dockerfile`. Dependabot moves it with the rest of the lock, after its
   cooldown. The uv image in the `Dockerfile` is now a fixed bootstrap that only installs the
   locked uv
+- **README**: rewritten around what a first-time reader needs: what the project is, the
+  requirements, install, configure, and the three ways to use it (MCP client, CLI, container).
+  The reference material moved to pages under `docs/`: usage examples, workflows, container
+  image, troubleshooting. The tool count is corrected to about 100
+- **Docs**: the README, `CONTRIBUTING.md` and the issue templates no longer address the reader
+  directly, as the commit rules already ask of new text
+- **License**: the copyright notice gains a second line, "grocy-mcp contributors", below the
+  original author's, which is unchanged. The package metadata names "grocy-mcp contributors" as
+  its authors
 
 ### Removed
 
 - The scheduled provider-backed testbed workflow and the PyPI release workflow. The `nightly` and
   `release` testbed suites remain and can be run by hand. A release is now a `vX.Y.Z` tag on
   `main`, which publishes the versioned image tags; `SUPPORT.md` lists the steps.
+- **`docs/specs/`**: the dated design, plan and status files are removed. Their content that still
+  holds moved where it is kept current: the workflow contract rules and the matching policy to
+  `docs/workflows.md`, which `SUPPORT.md` now names as the definition of the stable contracts;
+  how the testbed works to `testbed/README.md`; the design principles and name resolution to
+  `AGENTS.md`. The rest (a first design and its plan, a Home Assistant add-on that is not part of
+  this repository, an implementation status with outdated counts) was superseded. The files stay
+  in the git history
 
 ### Added (earlier)
 

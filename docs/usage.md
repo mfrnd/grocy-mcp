@@ -1,0 +1,109 @@
+# Usage examples
+
+What an agent does with the MCP tools, and what the same looks like on the command line. Both
+interfaces call the same code, so every flow here works either way.
+
+## Tool chains for an agent
+
+These are practical multi-step flows an AI agent can perform by chaining grocy-mcp tools together.
+
+### "What can I cook tonight?"
+
+1. `recipes_list_tool` — see all available recipes
+2. `recipe_fulfillment_tool("Spaghetti Bolognese")` — check if ingredients are in stock
+3. If fulfillable: `recipe_consume_tool("Spaghetti Bolognese")` — deduct ingredients
+4. If not: `recipe_add_to_shopping_tool("Spaghetti Bolognese")` — add missing items to shopping
+   list
+
+### "Restock after a grocery run"
+
+1. `shopping_list_view_tool` — see what was on the list
+2. For each purchased item: `stock_add_tool("Milk", 2)` — add to stock
+3. `shopping_list_remove_tool(item_id)` — clear purchased items from the list
+
+### "Weekly kitchen check"
+
+1. `stock_expiring_tool` — find expiring or below-minimum products
+2. `chores_overdue_tool` — find overdue household chores
+3. `shopping_list_add_missing_tool` — auto-add understocked products to shopping list
+4. For each overdue chore: `chore_execute_tool("Vacuum living room")` — mark as done
+
+### "Correct a wrong entry or booking"
+
+1. `stock_entries_tool("Beef")` — list the product's entries with their `entry_id`
+2. `stock_entry_edit_tool(entry_id, price=..., best_before_date=...)` — fix one entry
+3. Or `stock_journal_tool("Beef")` — find the booking, then `stock_undo_tool(booking_id)`
+
+Entry IDs are **not stable**: any booking (transfer, consume, open, inventory, undo, or another
+edit) can replace or split entries, and undoing a consume brings the unit back as a *new* entry.
+List the entries again right before every edit instead of reusing an ID. The edit tool reads the
+entry itself and refuses to write (nothing is written) if it changes *while the edit is in
+progress*; it cannot know what the listing showed earlier, so an entry that kept its ID but changed
+since that listing would receive a correction based on the old view. Both tools rewrite history, so
+confirm with the user first.
+
+### "Add a new recipe from a description"
+
+1. `stock_search_tool("flour")` — find product IDs for ingredients
+2. `recipe_create_tool("Banana Bread", "Easy banana bread", '[{"product_id": 3, "amount": 2}, ...]')`
+   — create the recipe
+3. `recipe_fulfillment_tool("Banana Bread")` — check whether it can be made right away
+
+Flows that start from a receipt or a photo are in [Workflows](./workflows.md).
+
+## Command line
+
+The command groups:
+
+```bash
+grocy stock ...
+grocy shopping ...
+grocy recipes ...
+grocy chores ...
+grocy locations ...
+grocy tasks ...
+grocy meal-plan ...
+grocy catalog ...
+grocy batteries ...
+grocy equipment ...
+grocy calendar ...
+grocy files ...
+grocy print ...
+grocy discover ...
+grocy workflow ...
+grocy system ...
+grocy entity ...
+```
+
+`grocy --help` and `grocy <group> --help` list every command. `--json`, given before the group,
+switches the list, view and report commands to machine-readable output. `--url` and `--api-key`
+override the configured Grocy for one call.
+
+```bash
+# Stock and shopping
+grocy stock overview
+grocy stock info Milk
+grocy stock add Milk 2
+grocy shopping view --list-id 1
+grocy shopping add "Oat Milk" --amount 2 --list-id 2 --note "for breakfast"
+
+# Recipes and chores
+grocy recipes list
+grocy recipes details "Spaghetti Bolognese"
+grocy recipes add-to-shopping "Spaghetti Bolognese"
+grocy chores overdue
+grocy chores execute "Vacuum living room"
+
+# Workflow preview/apply
+grocy --json workflow match-products-preview '[{"label":"whole milk","quantity":2}]'
+grocy --json workflow stock-intake-preview '[{"label":"whole milk","quantity":2}]'
+grocy --json workflow stock-intake-apply '[{"product_id":12,"amount":2}]'
+grocy --json workflow shopping-reconcile-preview '[{"product_id":12,"amount":2}]'
+
+# Catalog, planning, and discovery
+grocy --json catalog list shopping-lists
+grocy --json batteries list
+grocy --json meal-plan summary --from 2026-04-01 --to 2026-04-07
+grocy --json calendar summary --from 2026-04-01 --to 2026-04-07
+grocy --json discover search products milk
+```

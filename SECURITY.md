@@ -25,6 +25,6 @@ decided by the maintainer after the report.
 ## What is already known
 
 The HTTP transport has no authentication: whoever can reach the port can use every tool with the
-server's Grocy API key. This is documented in the [README](./README.md#container-image) and is not
+server's Grocy API key. This is documented in the [README](./README.md#use-with-an-mcp-client) and is not
 news as a report. A way around a deployment that follows that warning, for example reaching the
 server through the reverse proxy without credentials because of something this project does, is.

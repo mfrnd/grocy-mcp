@@ -14,7 +14,7 @@ grocy stock add ...
 ```
 
 **Expected behavior**
-What you expected to happen.
+What was expected to happen.
 
 **Actual behavior**
 What actually happened (include error messages or output).
