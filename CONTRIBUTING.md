@@ -33,6 +33,12 @@ uv run --locked pytest -v
 - Google-style docstrings on public functions
 - snake_case for functions/variables, PascalCase for classes
 
+## Coding agents
+
+Instructions for coding agents (Claude Code, Codex, Kiro, GitHub Copilot and others) live in
+[AGENTS.md](./AGENTS.md). `CLAUDE.md` only imports it for Claude Code, which does not read
+`AGENTS.md` itself; change the instructions in `AGENTS.md`, never in `CLAUDE.md`.
+
 ## Architecture
 
 All business logic lives in `src/grocy_mcp/core/`. Both the MCP server and CLI

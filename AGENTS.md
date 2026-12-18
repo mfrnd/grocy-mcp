@@ -1,0 +1,162 @@
+# AGENTS.md
+
+Instructions for coding agents working in this repository: Claude Code, Codex, Kiro, GitHub Copilot
+and others. This is the single source; `CLAUDE.md` only imports it, for agents that read that file
+and not this one.
+
+## Project Overview
+
+**grocy-mcp** is an MCP (Model Context Protocol) server and CLI for controlling [Grocy](https://grocy.info/), a self-hosted pantry/household management system. Its MCP tools cover stock management, shopping lists, recipes, chores, locations, tasks, meal planning and entity CRUD, usable by AI agents via stdio/HTTP transport or directly via CLI.
+
+This repository is the fork `mfrnd/grocy-mcp`. It is installed from git or run as a container image,
+and it is not published to PyPI.
+
+## Tech Stack
+
+- **Language**: Python 3.11+
+- **MCP Framework**: FastMCP (>=3.2.0)
+- **HTTP Client**: httpx (async)
+- **CLI Framework**: Typer
+- **Data Validation**: Pydantic v2
+- **Build System**: Hatchling
+- **Test Framework**: pytest + pytest-asyncio + respx (HTTP mocking)
+- **Linter/Formatter**: Ruff
+- **Type checker**: mypy (`[tool.mypy]` in pyproject.toml; checks src, tests and testbed)
+
+## Repository Structure
+
+Read the tree itself for what exists; this is only where things go.
+
+- `src/grocy_mcp/client.py`: async HTTP client wrapping the Grocy REST API
+- `src/grocy_mcp/config.py`: config resolution (CLI args > env vars > TOML file)
+- `src/grocy_mcp/models.py`, `workflow_models.py`: Pydantic models
+- `src/grocy_mcp/exceptions.py`: typed exception hierarchy (`GrocyError` base)
+- `src/grocy_mcp/core/`: business logic, transport-independent, one module per Grocy area
+- `src/grocy_mcp/mcp/server.py`: the FastMCP server and its tools
+- `src/grocy_mcp/cli/app.py`: the Typer CLI with its command groups
+- `tests/`: `test_<module>.py` per module, shared fixtures in `conftest.py`
+- `testbed/`: end-to-end workflow validation against a disposable Grocy (see `testbed/README.md`)
+- `docs/specs/`: design and implementation specs
+
+## Common Commands
+
+```bash
+# Install in development mode (exactly the tree in uv.lock)
+uv sync --locked --extra dev
+
+# The checks to run before pushing: lint, format, types, tests
+uv run --locked ruff check src tests
+uv run --locked ruff format --check src tests
+uv run --locked mypy
+uv run --locked pytest -v
+
+# Apply the formatter
+uv run --locked ruff format src tests
+
+# Run a specific test file
+uv run --locked pytest tests/test_stock.py -v
+
+# Run MCP server (stdio transport, for Claude Desktop/Code)
+uv run --locked grocy-mcp --transport stdio
+
+# Run MCP server (HTTP transport; it has no authentication, so bind loopback)
+uv run --locked grocy-mcp --transport streamable-http --host 127.0.0.1 --port 8000
+
+# Run CLI
+uv run --locked grocy stock overview
+uv run --locked grocy shopping view
+```
+
+CI's `gate` workflow runs the four checks plus the deterministic testbed suite (which needs Docker)
+and `uv build`. After changing a dependency in `pyproject.toml`, run `uv lock` in the same commit.
+
+## Architecture
+
+**Dual interface, shared core logic:**
+
+1. **`core/`** — Shared business logic modules. Each function takes a `GrocyClient` and usually returns formatted human-readable text for both CLI and MCP use. Some CLI `--json` paths call the client layer directly or compose structured data in the CLI.
+2. **`mcp/server.py`** — FastMCP tool definitions that call into `core/` modules. Each tool creates a `GrocyClient` from config, calls core logic, and formats the response as a string.
+3. **`cli/app.py`** — Typer commands that call into `core/` modules. Same pattern: create client, call core, print output.
+4. **`client.py`** — Async HTTP wrapper over the Grocy REST API with retry logic and error mapping.
+
+**Config resolution order** (highest priority first):
+1. CLI arguments / function parameters
+2. Environment variables (`GROCY_URL`, `GROCY_API_KEY`)
+3. TOML config file (`~/.config/grocy-mcp/config.toml`)
+
+## Key Conventions
+
+### Code Style
+- **Line length**: 100 characters
+- **Target Python version**: 3.11
+- **Type annotations**: Used throughout; use `str | None` union syntax (not `Optional`)
+- **Imports**: Use `from __future__ import annotations`
+- **Naming**: snake_case for functions/variables, PascalCase for classes
+- **Docstrings**: Google-style on all public functions
+
+### Naming Patterns
+- **MCP tool functions**: `{resource}_{action}_tool` (e.g., `stock_add_tool`)
+- **Core functions**: `{resource}_{action}` (e.g., `stock_add`)
+- **CLI commands**: grouped by resource (e.g., `grocy stock add`)
+
+### Error Handling
+- Custom exception hierarchy rooted at `GrocyError` in `exceptions.py`
+- Subtypes: `GrocyAuthError`, `GrocyValidationError`, `GrocyNotFoundError`, `GrocyServerError`, `GrocyResolveError`
+- Client uses `async with GrocyClient(...)` context manager for cleanup
+
+### Testing
+- All I/O is async — tests use `pytest-asyncio` with `asyncio_mode = "auto"`
+- HTTP calls mocked with `respx` — no real Grocy instance needed
+- Fixtures in `conftest.py`: `base_url`, `api_key`, `mock_api`
+- Tests are in `tests/test_{module}.py`; a new core module gets one
+
+### Models
+- All Pydantic models use `model_config = {"extra": "allow"}` for forward compatibility with Grocy API changes
+- Some models use `populate_by_name = True` for alias support
+
+## Pull Requests
+
+[CONTRIBUTING.md](./CONTRIBUTING.md#pull-requests) has the rules in full. In short:
+
+- **Target**: a pull request goes to `main` of `mfrnd/grocy-mcp`, never to the repository this one
+  was forked from, which GitHub and `gh` offer as the target:
+  `gh pr create --repo mfrnd/grocy-mcp --base main`. Never open, comment on or push to anything in
+  another fork.
+- **One at a time**: open the next pull request when the one before it is merged, on a branch
+  rebased onto the new `main`. No pull request targets another one's branch.
+- **Complete**: a pull request also changes every test, document, comment, setting and changelog
+  entry that it makes untrue. Search the whole repository for each claim the change touches.
+- **Checks**: every change reaches `main` through a pull request whose `gate passed` check is
+  green. Run the checks above before pushing.
+- **Merging**: with a merge commit, on a branch rebased onto `main` (`git rebase main`, then
+  force-push). Never squash, never use "Update branch", and leave the merging to the maintainer.
+- **Changelog**: add a `CHANGELOG.md` entry under `Unreleased`, at the end of its section, and fill
+  in the pull request template.
+- **Commits**: one logical change each, passing the checks on its own. Subject in the imperative,
+  at most 72 characters; body wrapped at 72, saying what and why; plain ASCII punctuation; file
+  names, commands and identifiers in backticks. Do not address the reader ("you", "your") in commit
+  messages, documentation or pull request descriptions. Commit with the identity the clone is
+  configured with, and do not change it.
+- **Work from other forks**: adopt a change as a new commit, never as a merge or an unchanged
+  cherry-pick. End it with `Co-authored-by: Name <ID+login@users.noreply.github.com>` for the
+  original author, name the original in the message in plain words ("Adopted from commit
+  `<full id>` in owner/repo by Name") and say what was changed against it. Write the message here
+  and copy nothing from the original that acts on a repository: no `#123`, no closing keyword such
+  as "Fixes", no URL of an issue, a pull request or a commit.
+- **No notifications**: never write an at-mention or an `owner/repo#123` reference in a commit
+  message, a pull request or a comment: both notify people. Credit the authors of other forks in
+  plain text.
+- **Tags and releases**: never push with `--tags`; every `v*` tag that reaches the repository
+  publishes an image. A release is the maintainer's step, described in `SUPPORT.md`. This fork is
+  not published to PyPI; do not add publishing steps.
+
+## Entry Points
+
+Defined in `pyproject.toml`:
+- `grocy-mcp` → `grocy_mcp.mcp.server:main` (MCP server)
+- `grocy` → `grocy_mcp.cli.app:main` (CLI)
+
+## Dependencies
+
+**Runtime**: fastmcp, httpx, typer, pydantic, platformdirs
+**Dev**: pytest, pytest-asyncio, respx, ruff, mypy
