@@ -33,6 +33,8 @@ uv run --locked pytest -v
 - Line length: 100 characters
 - Google-style docstrings on public functions
 - snake_case for functions/variables, PascalCase for classes
+- Text files use LF line endings and end with a newline; `.gitattributes` enforces the first on
+  every platform, and `.editorconfig` sets both in editors that read it
 
 ## Coding agents
 

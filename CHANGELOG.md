@@ -59,6 +59,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Security policy**: `SECURITY.md` says where a vulnerability is reported (in private, through
   GitHub's vulnerability reporting for this repository), which versions get fixes, and what is
   already known. The "New issue" page links to it
+- **Line endings**: `.gitattributes` stores and checks out every text file with LF on every
+  platform, and `.editorconfig` gives editors the same defaults (UTF-8, LF, final newline,
+  indentation)
 
 ### Changed
 

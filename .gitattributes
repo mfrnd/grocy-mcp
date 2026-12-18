@@ -1,0 +1,4 @@
+# Line endings: every text file is stored and checked out with LF, on every platform and whatever
+# `core.autocrlf` says on the machine. The Dockerfile, the workflows and everything the image
+# copies are read on Linux, where a CRLF that slipped in from a Windows checkout breaks them.
+* text=auto eol=lf
