@@ -161,10 +161,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a second pin in the `Dockerfile`. Dependabot moves it with the rest of the lock, after its
   cooldown. The uv image in the `Dockerfile` is now a fixed bootstrap that only installs the
   locked uv
+- **README**: rewritten around what a first-time reader needs: what the project is, the
+  requirements, install, configure, and the three ways to use it (MCP client, CLI, container).
+  The reference material moved to pages under `docs/`: usage examples, workflows, container
+  image, troubleshooting. The tool count is corrected to about 100
 - **Docs**: the README, `CONTRIBUTING.md` and the issue templates no longer address the reader
-  directly, as the commit rules already ask of new text. The README headings "Choose your path"
-  and "Pick your path" are now "Where to start" and "Start the server or use the CLI", and the
-  placeholder for the API key reads `grocy-api-key-here`
+  directly, as the commit rules already ask of new text
 
 ### Removed
 

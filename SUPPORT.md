@@ -52,7 +52,8 @@ Before cutting a release:
 3. Run `uv run --locked ruff format --check src tests tools`
 4. Run `uv run --locked mypy`
 5. Run `uv run --locked python tools/suppressions.py`
-6. Ensure README, roadmap, and current design/implementation docs match the code
+6. Ensure README, the pages under `docs/`, roadmap, and current design/implementation docs match
+   the code
 7. Ensure any changed workflow JSON contract is reflected in the workflow design doc
 8. Update `CHANGELOG.md`
 9. Confirm CLI and MCP parity for newly added first-class surfaces

@@ -107,7 +107,7 @@ Every checkpoint uses the same merge gate:
 
 ### [x] CP06 - LLM workflow docs and examples
 
-- README now includes receipt, grocery-photo, and pantry-audit examples
+- `docs/workflows.md` has receipt, grocery-photo, and pantry-audit examples
 - Sample prompts are documented for ChatGPT and Claude
 
 ## Track B: Remaining Grocy Feature Coverage

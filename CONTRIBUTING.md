@@ -29,6 +29,10 @@ uv run --locked pytest -v
 `tools/suppressions.py` checks how CodeQL suppression comments are written; see
 [Code scanning](#code-scanning).
 
+One test file or one test: `uv run --locked pytest tests/test_stock.py -v`,
+`uv run --locked pytest tests/test_stock.py::test_stock_overview -v`. The end-to-end testbed needs
+Docker and is described in [testbed/README.md](./testbed/README.md).
+
 ## Code style
 
 - Python 3.12 to 3.15; write for 3.12, the oldest supported version. Use `str | None` (not

@@ -38,7 +38,8 @@ Read the tree itself for what exists; this is only where things go.
 - `tools/`: scripts for the `codeql` workflow and the gate's lint (what is uploaded to code
   scanning, its verdict, the review and the lint of suppression comments), tested in `tests/tools/`
 - `testbed/`: end-to-end workflow validation against a disposable Grocy (see `testbed/README.md`)
-- `docs/specs/`: design and implementation specs
+- `docs/`: user documentation the README links to (usage, workflows, container image,
+  troubleshooting); `docs/specs/`: design and implementation specs
 
 ## Common Commands
 
