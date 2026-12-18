@@ -46,9 +46,8 @@ permissions:
   contents: read
 
 env:
-  # The uv and the Python the verdict's tools run on: the ones of gate.yml, where the same tools
-  # are linted, type-checked and tested. Raise each here and there together.
-  UV_VERSION: "0.13.14"
+  # The Python the verdict's tools run on: the one of gate.yml's lint, types and build, where the
+  # same tools are linted and type-checked. Raise it here and there together.
   PYTHON_VERSION: "3.12"
 
 jobs:
@@ -128,7 +127,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: ${{ env.UV_VERSION }}
+          version-file: uv.lock
           python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: true
 

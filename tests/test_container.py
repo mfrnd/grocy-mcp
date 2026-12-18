@@ -116,3 +116,17 @@ def test_gate_builds_and_runs_the_image_as_the_publishing_workflow_does():
     assert "push: false" in image_job and "push: true" not in image_job
     assert "needs: [lint, types, test, testbed, build, image]" in gate
     assert (ROOT / ".github" / "scripts" / "smoke-image.sh").is_file()
+
+
+def test_workflows_take_their_uv_from_the_lock():
+    lock = (ROOT / "uv.lock").read_text()
+    assert re.search(r'^name = "uv"\nversion = "\d+\.\d+\.\d+"$', lock, flags=re.MULTILINE)
+    uses = 0
+    for workflow in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+        steps = workflow.read_text().split("uses: astral-sh/setup-uv@")[1:]
+        for step in steps:
+            inputs = step.split("\n      - ")[0]
+            assert "version-file: uv.lock" in inputs, workflow.name
+            assert "version:" not in inputs.replace("python-version:", ""), workflow.name
+        uses += len(steps)
+    assert uses == 6

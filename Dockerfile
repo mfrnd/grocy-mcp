@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 
-# uv, pinned by version and digest; Dependabot moves both together.
+# uv, pinned by version and digest; Dependabot moves both together. The workflows take their uv
+# from uv.lock, so the two versions can differ: this one only exports and builds from the lock.
 FROM ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8 AS uv
 
 # The Python the image runs: the newest one the package supports, pinned by digest so that a new

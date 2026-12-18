@@ -156,6 +156,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   request, as an `image` job that `gate passed` needs; before, only pull requests touching the
   image's files built it, in a check a merge did not wait for. The `Container image` workflow
   now runs only where it publishes, and both use `.github/scripts/smoke-image.sh`
+- **uv in CI**: the workflows take their uv version from `uv.lock`, where `uv` is locked as the
+  `ci` dependency group, instead of a `UV_VERSION` set by hand in each workflow. Dependabot moves
+  it with the rest of the lock, after its cooldown
 
 ### Removed
 

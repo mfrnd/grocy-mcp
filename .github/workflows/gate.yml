@@ -13,6 +13,10 @@
 # developer gets from `uv sync --locked`, and a new release of a dependency cannot turn a green
 # commit red after the fact. Updating the lock is a pull request of its own (see dependabot.yml).
 #
+# **The uv is the one uv.lock pins**: every job gives `astral-sh/setup-uv` that file, where `uv` is
+# locked as the `ci` dependency group of pyproject.toml. A new uv release cannot change a run
+# without a commit, and Dependabot proposes it with the rest of the lock.
+#
 # **The image is built and run here too**, for both architectures, on every pull request: a change
 # that breaks it is held before the merge, whichever files it touches. docker.yml publishes it.
 #
@@ -36,10 +40,6 @@ permissions:
   contents: read
 
 env:
-  # The uv every job uses, so a new uv release cannot change a run without a commit here.
-  # Dependabot moves the uv image in the Dockerfile but not this; raise it by hand to match, here
-  # and in codeql.yml.
-  UV_VERSION: "0.13.14"
   # The Python of lint, types and the build: the oldest supported one, the floor that
   # `requires-python` promises, where syntax too new for it is caught.
   PYTHON_VERSION: "3.12"
@@ -58,7 +58,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: ${{ env.UV_VERSION }}
+          version-file: uv.lock
           python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: true
       - run: uv sync --locked --extra dev
@@ -80,7 +80,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: ${{ env.UV_VERSION }}
+          version-file: uv.lock
           python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: true
       - run: uv sync --locked --extra dev
@@ -102,7 +102,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: ${{ env.UV_VERSION }}
+          version-file: uv.lock
           python-version: ${{ matrix.python }}
           enable-cache: true
       - run: uv sync --locked --extra dev
@@ -120,7 +120,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: ${{ env.UV_VERSION }}
+          version-file: uv.lock
           python-version: ${{ env.IMAGE_PYTHON_VERSION }}
           enable-cache: true
       - run: uv sync --locked --extra dev
@@ -143,7 +143,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: ${{ env.UV_VERSION }}
+          version-file: uv.lock
           python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: true
       - run: uv build

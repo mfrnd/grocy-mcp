@@ -46,6 +46,12 @@ dev = [
     "tree-sitter-python>=0.25",
 ]
 
+# The uv the workflows run: `uv.lock` pins the version, `astral-sh/setup-uv` reads it from there
+# (`version-file: uv.lock`), and Dependabot moves it with the rest of the lock. Nothing installs
+# this group; it exists to be locked.
+[dependency-groups]
+ci = ["uv>=0.13.14"]
+
 [project.scripts]
 grocy-mcp = "grocy_mcp.mcp.server:main"
 grocy = "grocy_mcp.cli.app:main"

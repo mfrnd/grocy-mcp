@@ -2,14 +2,17 @@
 #
 # **Weekly, on Monday, after a week's cooldown.** A release younger than seven days is not
 # proposed yet: most broken or malicious releases are yanked within that window, and nothing here
-# needs a dependency on the day it ships.
+# needs a dependency on the day it ships. The cooldown does not hold for the uv image of the
+# Dockerfile: its registry, ghcr.io, gives Dependabot no publication date, and the pull request
+# says so in a warning.
 #
 # **One pull request per ecosystem**, grouped, so a week's updates are reviewed and gated together
 # rather than as a stack of one-line pull requests that each run the whole gate.
 #
 # **uv: the lock file only.** pyproject.toml states what the package accepts and is changed by a
 # person; the updates move the tree uv.lock pins inside those bounds, which is what CI and the
-# image install.
+# image install. uv itself is in that tree, as the `ci` group: its locked version is the uv of
+# every workflow.
 #
 # **Actions: commit pins.** The workflows pin each action by commit with its release beside it;
 # Dependabot moves both together.
