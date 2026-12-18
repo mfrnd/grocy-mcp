@@ -98,7 +98,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `uv sync --locked --extra dev` and run the tools with `uv run --locked`, so every checkout
   uses the same versions; README, CONTRIBUTING, SUPPORT and AGENTS.md give those commands
 - **CI**: the `gate` workflow replaces `ci.yml`. It installs exactly `uv.lock` and runs lint, the
-  format check, the tests on Python 3.11-3.13, the deterministic testbed suite and the build,
+  format check, the tests on every supported Python, the deterministic testbed suite and the build,
   and reports one `gate passed` check, which every merge to `main` requires
 - **Container image**: installs exactly the runtime dependency versions pinned in `uv.lock`
   (hash-checked) instead of whatever pip resolved on the day of the build, and the package
@@ -126,6 +126,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   change: pull requests against this repository's `main`, one at a time and complete, a green
   `gate passed`, merge commits only on a branch rebased onto `main`, the form of commit messages,
   and how work adopted from another fork is committed and credited
+- **Python versions**: supported are Python 3.12 to 3.15. Python 3.11 is no longer supported and
+  `requires-python` refuses it; 3.14 and 3.15 are new. The gate runs the tests on all four and
+  everything else (lint, types, the testbed, the build) on 3.12, where it used whatever Python
+  the runner had. uv moves from 0.11.21, which does not know Python 3.15, to 0.13.14 in the gate
+  and in the image build
 
 ### Removed
 

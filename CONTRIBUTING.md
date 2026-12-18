@@ -27,7 +27,8 @@ uv run --locked pytest -v
 
 ## Code style
 
-- Python 3.11+, use `str | None` (not `Optional`)
+- Python 3.12 to 3.15; write for 3.12, the oldest supported version. Use `str | None` (not
+  `Optional`)
 - `from __future__ import annotations` at the top of every module
 - Line length: 100 characters
 - Google-style docstrings on public functions

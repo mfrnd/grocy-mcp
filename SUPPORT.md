@@ -22,7 +22,7 @@ For these surfaces:
 
 Current supported baselines:
 
-- Python `3.11+`
+- Python `3.12` to `3.15`
 - Grocy `v4.4.1+`
 
 The project assumes a Grocy instance with API-key access enabled.

@@ -8,16 +8,17 @@ version = "0.2.0"
 description = "MCP server and CLI for Grocy with workflow tools, planning helpers, and household automation surfaces"
 readme = "README.md"
 license = "MIT"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 authors = [{ name = "Moustafa Attia" }]
 keywords = ["grocy", "mcp", "cli", "home-automation", "ai-agents"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Home Automation",
     "Typing :: Typed",
 ]
@@ -48,11 +49,11 @@ Repository = "https://github.com/mfrnd/grocy-mcp"
 Issues = "https://github.com/mfrnd/grocy-mcp/issues"
 
 [tool.ruff]
-target-version = "py311"
+target-version = "py312"
 line-length = 100
 
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.12"
 files = ["src", "tests", "testbed"]
 
 [tool.pytest.ini_options]
