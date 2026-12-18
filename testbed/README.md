@@ -13,7 +13,7 @@ It covers both intended integration paths:
 - seeds a deterministic demo household from `testbed/seed/demo_profile.json`
 - exposes a fixed local testbed key through a small auth shim so the real `grocy` CLI and `grocy-mcp` server can run without external secrets
 - runs fixture-driven scenarios in PR mode
-- supports provider-backed nightly/manual runs for OpenAI, Anthropic, and OpenAI-compatible endpoints
+- supports provider-backed runs, started by hand, for OpenAI, Anthropic, and OpenAI-compatible endpoints
 
 ## Quick start
 
@@ -31,7 +31,7 @@ uv run --locked python -m testbed.runners.run_scenario receipt-stock-basic --mod
 uv run --locked python -m testbed.runners.run_scenario receipt-stock-basic --mode mcp --source golden
 ```
 
-Run the nightly/manual matrix once provider credentials are configured:
+Run the provider-backed `nightly` suite by hand once provider credentials are configured (no workflow runs it on a schedule):
 
 ```bash
 export OPENAI_API_KEY=...
@@ -89,5 +89,5 @@ Provider-backed runs:
 
 - The disposable testbed does not depend on a real long-lived Grocy API key. Instead, the runner logs into the demo Grocy frontend with disposable admin credentials and exposes a fixed local testbed key through an auth shim so the real CLI and MCP surfaces still operate in API-key mode.
 - PR mode is deterministic only.
-- Nightly and release mode can add provider-backed extraction runs on top of the same seeded Grocy state and scenario manifests.
+- The `nightly` and `release` suites, run by hand, add provider-backed extraction runs on top of the same seeded Grocy state and scenario manifests.
 

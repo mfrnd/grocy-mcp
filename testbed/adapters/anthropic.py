@@ -1,4 +1,4 @@
-"""Anthropic text extraction adapter for nightly/manual testbed runs."""
+"""Anthropic text extraction adapter for provider-backed testbed runs."""
 
 from __future__ import annotations
 
