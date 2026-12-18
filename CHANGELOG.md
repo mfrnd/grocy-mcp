@@ -117,6 +117,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `docker.yml`'s actions are pinned by commit. `ruff` and `mypy` are given as ranges in
   `pyproject.toml` like every other dependency, so the lock holds their versions and those updates
   reach them
+- **Contributing**: a pull request template, and `CONTRIBUTING.md` gives the rules for landing a
+  change: pull requests against this repository's `main`, one at a time and complete, a green
+  `gate passed`, merge commits only on a branch rebased onto `main`, the form of commit messages,
+  and how work adopted from another fork is committed and credited
 
 ### Removed
 

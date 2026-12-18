@@ -64,7 +64,59 @@ Good areas for contributions:
 
 ## Pull requests
 
-- Keep PRs focused on a single concern
-- Include tests for new functionality
-- Make sure `ruff check` and `pytest` pass
-- Write a clear commit message explaining what and why
+- Open pull requests against `main` of this repository, `mfrnd/grocy-mcp`. GitHub and `gh` offer
+  the repository this one was forked from as the target: pass `--repo mfrnd/grocy-mcp` to
+  `gh pr create`, or run `gh repo set-default mfrnd/grocy-mcp` once in the clone.
+- Keep a PR to a single concern, and make it complete: it also changes every test, document,
+  comment, setting and changelog entry that it makes untrue, so `main` is consistent after every
+  merge.
+- Dependent changes go one at a time. Open the next PR when the one before it is merged, on a
+  branch rebased onto the new `main`. No PR targets another PR's branch.
+- Include tests for new functionality.
+- Add an entry to `CHANGELOG.md` under `Unreleased` for anything a user or a contributor would
+  notice.
+- Every change reaches `main` through a pull request whose `gate passed` check is green. That check
+  runs the commands under [Running checks](#running-checks) plus the deterministic testbed suite
+  and the build.
+- Fill in the pull request template: what changes, why, how it was verified, where to look.
+- PRs are merged with a merge commit; rebase and squash merging are disabled. Rebase the branch
+  onto `main` before it is merged (`git rebase main`, then force-push), so the history between
+  merge commits stays linear. Do not use GitHub's "Update branch" button: it merges `main` into the
+  branch.
+- This fork is not published to PyPI. Do not add publishing steps.
+
+### Commits
+
+History is reviewed commit by commit. Each commit is one logical change and passes the checks on
+its own.
+
+- Subject: imperative mood, at most 72 characters. Body: wrapped at 72 characters, saying what
+  changes and why.
+- Plain ASCII punctuation. File names, commands and identifiers go in backticks.
+- Do not address the reader: no "you", "your" or "yourself", here or in documentation and pull
+  request descriptions. Say what the thing does, or give the instruction in the imperative.
+- Whoever makes a commit here is its author and committer, also when it adopts work from another
+  fork (see below).
+
+### Work from other forks
+
+This fork adopts single changes from other forks of the project. No fork is merged or
+fast-forwarded as a whole, including stigvoss/grocy-mcp, from which `main` started. An adopted
+change is a new commit here, never a merge or an unchanged cherry-pick of the original:
+
+- The original author is a co-author: the commit ends with a
+  `Co-authored-by: Name <ID+login@users.noreply.github.com>` trailer. Use their GitHub noreply
+  address, never a personal one (`gh api users/<login> --jq .id` gives the ID).
+- The commit message is written here. It says what the commit does in this repository, names the
+  original in plain words ("Adopted from commit `<full id>` in owner/repo by Name") and says what
+  was changed against it, or that nothing was.
+- Nothing is copied from the original message that acts on this repository or on another: no
+  `#123`, no closing keyword such as "Fixes", no `@mention`, no `owner/repo#123`, no
+  `owner/repo@<id>` and no URL of an issue, a pull request or a commit.
+- The PR's Credits section names the author and the fork in plain text, and the README's
+  [Origin and credits](./README.md#origin-and-credits) list gains the fork if it is new there.
+
+Never write an `@mention` or an `owner/repo#123` reference in a PR, a commit message or a comment:
+both notify people who did not ask to be part of this fork's work. For the same reason, never open
+a pull request or an issue in another fork, or comment there, as part of work here. Contacting
+another fork's author is a deliberate decision, not a side effect.
