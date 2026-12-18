@@ -100,6 +100,12 @@ services:
     restart: unless-stopped
 ```
 
+> [!WARNING]
+> The server has no authentication. Anyone who can reach port 8000 can call every tool, including
+> those that change or delete data, with the Grocy API key the container holds. Do not publish the
+> port (the example has no `ports:`). Keep the container on a private network where only a reverse
+> proxy that authenticates its callers can reach it.
+
 No `command:` is needed; the default is
 `grocy-mcp --transport streamable-http --host 0.0.0.0 --port 8000 --path /mcp`. Pass other
 arguments as the `command:` to change it, or use `--entrypoint grocy` to run the CLI instead.
@@ -167,8 +173,13 @@ grocy-mcp --transport stdio
 HTTP transport:
 
 ```bash
-grocy-mcp --transport streamable-http --host 0.0.0.0 --port 8000 --path /mcp
+grocy-mcp --transport streamable-http --host 127.0.0.1 --port 8000 --path /mcp
 ```
+
+The HTTP transport has no authentication: anyone who can reach the port can call every tool,
+including those that change or delete data, with the server's Grocy API key. `--host` defaults to
+`0.0.0.0` (all interfaces), so give `127.0.0.1` unless something that authenticates its callers,
+such as a reverse proxy, sits in front. See [Container image](#container-image).
 
 If you just want the CLI, run a command immediately:
 

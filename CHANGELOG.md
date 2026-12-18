@@ -105,6 +105,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ghcr.io/mfrnd/grocy-mcp`. It is not published to PyPI; the `grocy-mcp` package there is the
   original project's. The README names the original project and the forks whose work is adopted
   here
+- **Documentation**: the README warns that the HTTP transport has no authentication, so whoever
+  reaches the port can use every tool with the server's Grocy API key. Its example for a local
+  HTTP server binds `127.0.0.1`, and the container section says to keep the port unpublished behind
+  a reverse proxy that authenticates
 
 ### Added (earlier)
 
