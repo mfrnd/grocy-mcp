@@ -96,6 +96,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Container image**: installs exactly the runtime dependency versions pinned in `uv.lock`
   (hash-checked) instead of whatever pip resolved on the day of the build, and the package
   installed in it carries the `LICENSE` file
+- **Type checking**: mypy (a dev dependency, configured in `pyproject.toml`) checks `src`,
+  `tests` and `testbed` as the gate's `types` job, and the 54 errors it found are fixed. One fix
+  changes behaviour: a stock row without `product_id` now raises `KeyError` instead of being
+  summed under the key `None`
 
 ### Added (earlier)
 

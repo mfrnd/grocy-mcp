@@ -53,6 +53,23 @@ jobs:
       - run: uv run --locked ruff check src tests
       - run: uv run --locked ruff format --check src tests
 
+  # ruff does no type inference, so it finds none of what a type checker reports (a wrong argument
+  # type, an Optional dereference, a typo'd attribute). Files and settings are in pyproject.toml.
+  types:
+    name: types
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --locked --extra dev
+      - run: uv run --locked mypy
+
   test:
     name: test (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
@@ -119,7 +136,7 @@ jobs:
   # here, a cancellation and a skip included.
   passed:
     name: gate passed
-    needs: [lint, test, testbed, build]
+    needs: [lint, types, test, testbed, build]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
