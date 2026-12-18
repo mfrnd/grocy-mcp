@@ -494,11 +494,11 @@ def cmd_stock_search(query: str = typer.Argument(..., help="Search query.")) -> 
     """Search for products by name or barcode."""
     if _output_json:
 
-        async def _inner():
+        async def _inner_json():
             async with _client() as client:
                 return await _stock_search_json(client, query)
 
-        _exec_json(_inner())
+        _exec_json(_inner_json())
         return
 
     async def _inner():
@@ -515,11 +515,11 @@ def cmd_stock_barcode_lookup(
     """Look up stock information by barcode."""
     if _output_json:
 
-        async def _inner():
+        async def _inner_json():
             async with _client() as client:
                 return await client.get_stock_by_barcode(barcode)
 
-        _exec_json(_inner())
+        _exec_json(_inner_json())
         return
 
     async def _inner():
@@ -683,11 +683,11 @@ def cmd_recipe_details(recipe: str = typer.Argument(..., help="Recipe name or ID
     """Show details and ingredients for a recipe."""
     if _output_json:
 
-        async def _inner():
+        async def _inner_json():
             async with _client() as client:
                 return await _recipe_details_json(client, recipe)
 
-        _exec_json(_inner())
+        _exec_json(_inner_json())
         return
 
     async def _inner():
@@ -702,12 +702,12 @@ def cmd_recipe_fulfillment(recipe: str = typer.Argument(..., help="Recipe name o
     """Check if a recipe can be fulfilled with current stock."""
     if _output_json:
 
-        async def _inner():
+        async def _inner_json():
             async with _client() as client:
                 recipe_id = await resolve_recipe(client, recipe)
                 return await client.get_recipe_fulfillment(recipe_id)
 
-        _exec_json(_inner())
+        _exec_json(_inner_json())
         return
 
     async def _inner():
@@ -845,11 +845,11 @@ def cmd_chores_overdue() -> None:
     """Show overdue chores."""
     if _output_json:
 
-        async def _inner():
+        async def _inner_json():
             async with _client() as client:
                 return await _chores_overdue_json(client)
 
-        _exec_json(_inner())
+        _exec_json(_inner_json())
         return
 
     async def _inner():
@@ -942,11 +942,11 @@ def cmd_stock_journal(
     """View recent stock transaction history."""
     if _output_json:
 
-        async def _inner():
+        async def _inner_json():
             async with _client() as client:
                 return await _stock_journal_json(client, product)
 
-        _exec_json(_inner())
+        _exec_json(_inner_json())
         return
 
     async def _inner():
@@ -1111,11 +1111,11 @@ def cmd_meal_plan_summary(
     """Summarize meal-plan entries across a date range, optionally filtered by section."""
     if _output_json:
 
-        async def _inner():
+        async def _inner_json():
             async with _client() as client:
                 return await meal_plan_summary_data(client, start_date, end_date, section_id)
 
-        _exec_json(_inner())
+        _exec_json(_inner_json())
         return
 
     async def _inner():
@@ -1139,11 +1139,11 @@ def cmd_catalog_list(
     entity = _catalog_entity(domain)
     if _output_json:
 
-        async def _inner():
+        async def _inner_json():
             async with _client() as client:
                 return await list_entity_records(client, entity, query)
 
-        _exec_json(_inner())
+        _exec_json(_inner_json())
         return
 
     async def _inner():
@@ -1162,11 +1162,11 @@ def cmd_catalog_details(
     entity = _catalog_entity(domain)
     if _output_json:
 
-        async def _inner():
+        async def _inner_json():
             async with _client() as client:
                 return await client.get_object(entity, obj_id)
 
-        _exec_json(_inner())
+        _exec_json(_inner_json())
         return
 
     async def _inner():
@@ -1217,11 +1217,11 @@ def cmd_batteries_list() -> None:
     """List batteries with next estimated charge time."""
     if _output_json:
 
-        async def _inner():
+        async def _inner_json():
             async with _client() as client:
                 return await batteries_list_data(client)
 
-        _exec_json(_inner())
+        _exec_json(_inner_json())
         return
 
     async def _inner():
@@ -1236,11 +1236,11 @@ def cmd_battery_details(battery: str = typer.Argument(..., help="Battery name or
     """Show detailed battery information."""
     if _output_json:
 
-        async def _inner():
+        async def _inner_json():
             async with _client() as client:
                 return await battery_details_data(client, battery)
 
-        _exec_json(_inner())
+        _exec_json(_inner_json())
         return
 
     async def _inner():
@@ -1257,11 +1257,11 @@ def cmd_batteries_due(
     """Show batteries that are due soon."""
     if _output_json:
 
-        async def _inner():
+        async def _inner_json():
             async with _client() as client:
                 return await batteries_due_data(client, days)
 
-        _exec_json(_inner())
+        _exec_json(_inner_json())
         return
 
     async def _inner():
@@ -1276,11 +1276,11 @@ def cmd_batteries_overdue() -> None:
     """Show batteries that are already overdue."""
     if _output_json:
 
-        async def _inner():
+        async def _inner_json():
             async with _client() as client:
                 return await batteries_overdue_data(client)
 
-        _exec_json(_inner())
+        _exec_json(_inner_json())
         return
 
     async def _inner():
@@ -1309,11 +1309,11 @@ def cmd_battery_history(battery: str = typer.Argument(..., help="Battery name or
     """Show charge-cycle history for a battery."""
     if _output_json:
 
-        async def _inner():
+        async def _inner_json():
             async with _client() as client:
                 return await battery_cycle_history_data(client, battery)
 
-        _exec_json(_inner())
+        _exec_json(_inner_json())
         return
 
     async def _inner():
@@ -1383,11 +1383,11 @@ def cmd_equipment_list() -> None:
     """List equipment with linked battery visibility where available."""
     if _output_json:
 
-        async def _inner():
+        async def _inner_json():
             async with _client() as client:
                 return await equipment_list_data(client)
 
-        _exec_json(_inner())
+        _exec_json(_inner_json())
         return
 
     async def _inner():
@@ -1404,11 +1404,11 @@ def cmd_equipment_details(
     """Show detailed equipment information."""
     if _output_json:
 
-        async def _inner():
+        async def _inner_json():
             async with _client() as client:
                 return await equipment_details_data(client, equipment)
 
-        _exec_json(_inner())
+        _exec_json(_inner_json())
         return
 
     async def _inner():
@@ -1462,11 +1462,11 @@ def cmd_calendar_summary(
     """Summarize chores, batteries, tasks, and meal-plan entries in one read-only view."""
     if _output_json:
 
-        async def _inner():
+        async def _inner_json():
             async with _client() as client:
                 return await calendar_summary_data(client, start_date, end_date)
 
-        _exec_json(_inner())
+        _exec_json(_inner_json())
         return
 
     async def _inner():
@@ -1481,11 +1481,11 @@ def cmd_calendar_ical() -> None:
     """Return the raw iCal export for Grocy."""
     if _output_json:
 
-        async def _inner():
+        async def _inner_json():
             async with _client() as client:
                 return {"content": await calendar_ical_export(client)}
 
-        _exec_json(_inner())
+        _exec_json(_inner_json())
         return
 
     async def _inner():
@@ -1500,11 +1500,11 @@ def cmd_calendar_sharing_link() -> None:
     """Show the public iCal sharing link."""
     if _output_json:
 
-        async def _inner():
+        async def _inner_json():
             async with _client() as client:
                 return await client.get_calendar_sharing_link()
 
-        _exec_json(_inner())
+        _exec_json(_inner_json())
         return
 
     async def _inner():
@@ -1565,11 +1565,11 @@ def cmd_files_upload(
     content_base64 = _read_file_base64(path)
     if _output_json:
 
-        async def _inner():
+        async def _inner_json():
             async with _client() as client:
                 return await file_upload_data(client, group, file_name, content_base64)
 
-        _exec_json(_inner())
+        _exec_json(_inner_json())
         return
 
     async def _inner():
@@ -1685,11 +1685,11 @@ def cmd_discover_search(
     entity = domain.strip().lower()
     if _output_json:
 
-        async def _inner():
+        async def _inner_json():
             async with _client() as client:
                 return await search_entity_candidates_data(client, entity, query, limit)
 
-        _exec_json(_inner())
+        _exec_json(_inner_json())
         return
 
     async def _inner():
@@ -1706,11 +1706,11 @@ def cmd_discover_describe_entity(
     """Describe a Grocy entity and its discovered fields."""
     if _output_json:
 
-        async def _inner():
+        async def _inner_json():
             async with _client() as client:
                 return await describe_entity_data(client, entity)
 
-        _exec_json(_inner())
+        _exec_json(_inner_json())
         return
 
     async def _inner():
@@ -1727,11 +1727,11 @@ def cmd_discover_fields(
     """List discovered fields for a Grocy entity."""
     if _output_json:
 
-        async def _inner():
+        async def _inner_json():
             async with _client() as client:
                 return await discover_entity_fields_data(client, entity)
 
-        _exec_json(_inner())
+        _exec_json(_inner_json())
         return
 
     async def _inner():
