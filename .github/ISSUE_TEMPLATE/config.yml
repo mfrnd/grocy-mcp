@@ -1,0 +1,6 @@
+# Shown on the "New issue" page beside the templates: where a vulnerability goes instead.
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/mfrnd/grocy-mcp/security/advisories/new
+    about: In private, through GitHub's vulnerability reporting. Not as a public issue.

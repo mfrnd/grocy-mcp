@@ -57,6 +57,11 @@ call into these shared modules. If you add a new feature:
 - No real Grocy instance is needed for unit tests
 - Integration tests in `test_integration.py` are opt-in (set `GROCY_URL` and `GROCY_API_KEY`)
 
+## Security
+
+A vulnerability is reported in private, not as an issue or a pull request:
+see [SECURITY.md](./SECURITY.md).
+
 ## What to work on
 
 Check [ROADMAP.md](./ROADMAP.md) for prioritized tasks, or look at open issues.
