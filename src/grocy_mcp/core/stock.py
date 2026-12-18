@@ -503,7 +503,7 @@ async def stock_levels_data(
     amounts: dict[int, float] = {}
     aggregated: dict[int, float] = {}
     for row in stock:
-        pid = row.get("product_id")
+        pid = row["product_id"]
         amount = float(row.get("amount") or 0)
         amounts[pid] = amounts.get(pid, 0.0) + amount
         aggregated[pid] = aggregated.get(pid, 0.0) + float(row.get("amount_aggregated") or amount)
