@@ -20,26 +20,26 @@ def create_adapter(
     if source == "openai":
         if not config.openai_api_key:
             raise RuntimeError("OPENAI_API_KEY is not configured.")
-        if not (provider_model or config.openai_model):
+        model = provider_model or config.openai_model
+        if not model:
             raise RuntimeError("TESTBED_OPENAI_MODEL or --provider-model is required.")
-        return OpenAIAdapter(config.openai_api_key, provider_model or config.openai_model)
+        return OpenAIAdapter(config.openai_api_key, model)
     if source == "anthropic":
         if not config.anthropic_api_key:
             raise RuntimeError("ANTHROPIC_API_KEY is not configured.")
-        if not (provider_model or config.anthropic_model):
+        model = provider_model or config.anthropic_model
+        if not model:
             raise RuntimeError("TESTBED_ANTHROPIC_MODEL or --provider-model is required.")
-        return AnthropicAdapter(
-            config.anthropic_api_key,
-            provider_model or config.anthropic_model,
-        )
+        return AnthropicAdapter(config.anthropic_api_key, model)
     if source == "openai_compatible":
         if not config.openai_compatible_base_url:
             raise RuntimeError("TESTBED_OPENAI_COMPAT_BASE_URL is not configured.")
-        if not (provider_model or config.openai_compatible_model):
+        model = provider_model or config.openai_compatible_model
+        if not model:
             raise RuntimeError("TESTBED_OPENAI_COMPAT_MODEL or --provider-model is required.")
         return OpenAICompatibleAdapter(
             base_url=config.openai_compatible_base_url,
             api_key=config.openai_compatible_api_key,
-            model=provider_model or config.openai_compatible_model,
+            model=model,
         )
     raise RuntimeError(f"Unsupported adapter source '{source}'.")
