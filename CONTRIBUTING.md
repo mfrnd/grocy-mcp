@@ -5,7 +5,7 @@ Thank you for your interest in contributing. This guide covers the basics.
 ## Getting started
 
 ```bash
-git clone https://github.com/moustafattia/grocy-mcp
+git clone https://github.com/mfrnd/grocy-mcp
 cd grocy-mcp
 uv sync --locked --extra dev
 ```

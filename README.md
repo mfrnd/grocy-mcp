@@ -1,9 +1,8 @@
 # grocy-mcp
 
-[![PyPI](https://img.shields.io/pypi/v/grocy-mcp)](https://pypi.org/project/grocy-mcp/)
-[![Python](https://img.shields.io/pypi/pyversions/grocy-mcp)](https://pypi.org/project/grocy-mcp/)
+[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue.svg)](pyproject.toml)
 [![gate](https://github.com/mfrnd/grocy-mcp/actions/workflows/gate.yml/badge.svg)](https://github.com/mfrnd/grocy-mcp/actions/workflows/gate.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/moustafattia/grocy-mcp/blob/main/LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Python MCP server and CLI for [Grocy](https://grocy.info/).
 
@@ -21,7 +20,7 @@ Python MCP server and CLI for [Grocy](https://grocy.info/).
 If you only want the fastest possible first run, this is enough:
 
 ```bash
-pip install grocy-mcp
+uv tool install git+https://github.com/mfrnd/grocy-mcp
 export GROCY_URL="https://grocy.example.com"
 export GROCY_API_KEY="your-api-key-here"
 grocy stock overview
@@ -62,24 +61,26 @@ Grocy already has a solid REST API, but most day-to-day interactions still requi
 
 ## Current status
 
-This project is in active development and the current published version is `0.2.0`.
+This project is in active development; the current version is `0.2.0`.
 
 - Python: `3.11+`
 - Grocy: `v4.4.1+`
-- Packaging: PyPI package with `grocy-mcp` and `grocy` entry points
+- Packaging: a Python package with `grocy-mcp` and `grocy` entry points, installed from this
+  repository, and a container image. It is not published to PyPI: the `grocy-mcp` package there is
+  the original project's, without this fork's changes.
 
 ## Installation
 
-Install from PyPI:
+Install both commands from this repository with uv (or `pip install git+https://...`):
 
 ```bash
-pip install grocy-mcp
+uv tool install git+https://github.com/mfrnd/grocy-mcp
 ```
 
-Or run without a permanent install:
+Pin a commit or tag by appending `@<ref>` to the URL. Or run without a permanent install:
 
 ```bash
-uvx grocy-mcp --transport stdio
+uvx --from git+https://github.com/mfrnd/grocy-mcp grocy-mcp --transport stdio
 ```
 
 ### Container image
@@ -92,7 +93,7 @@ rest of the project.
 ```yaml
 services:
   grocy-mcp:
-    image: ghcr.io/stigvoss/grocy-mcp:latest
+    image: ghcr.io/mfrnd/grocy-mcp:latest
     environment:
       - GROCY_URL=http://grocy:80
       - GROCY_API_KEY=${GROCY_MCP_API_KEY}
@@ -104,7 +105,7 @@ No `command:` is needed; the default is
 arguments as the `command:` to change it, or use `--entrypoint grocy` to run the CLI instead.
 
 The image is published under the owner of the repository that runs the workflow, so the name is
-`ghcr.io/<owner>/grocy-mcp`: `stigvoss` for this repository, and a fork publishes under its own
+`ghcr.io/<owner>/grocy-mcp`: `mfrnd` for this repository, and a fork publishes under its own
 owner. Replace the owner in the example if you use a fork.
 
 | Tag | Meaning |
@@ -480,7 +481,7 @@ tests/
 Clone and install for local development (this needs [uv](https://docs.astral.sh/uv/)):
 
 ```bash
-git clone https://github.com/moustafattia/grocy-mcp
+git clone https://github.com/mfrnd/grocy-mcp
 cd grocy-mcp
 uv sync --locked --extra dev
 ```
@@ -552,6 +553,18 @@ Claude Desktop logs for error details.
 See [CONTRIBUTING.md](./CONTRIBUTING.md) for setup instructions, code style, and
 guidelines.
 
+## Origin and credits
+
+This repository is a fork of [attmous/grocy-mcp](https://github.com/attmous/grocy-mcp), the
+original project by Moustafa Attia. Its `main` started from the fork kept by Stig Voss
+(stigvoss/grocy-mcp) at commit `8c20f5b` and has since adopted work from other forks of the same
+project. An adopted change is committed here with its original author as co-author, and its commit
+message names the commit it comes from:
+
+- Stig Voss, stigvoss/grocy-mcp: the starting point of this fork's `main`
+- Graeme Foster, GraemeF/grocy-mcp: the `uv.lock` dependency lock
+
 ## License
 
-MIT
+MIT, see [LICENSE](./LICENSE). The original project and every fork whose work is adopted here
+carry the same license.
