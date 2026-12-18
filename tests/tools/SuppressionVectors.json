@@ -1,0 +1,470 @@
+{
+  "codeql": "2.27.3",
+  "cases": [
+    {
+      "name": "py-codeql-above",
+      "language": "python",
+      "source": [
+        "\"\"\"One case of the suppression vectors.\"\"\"",
+        "",
+        "",
+        "def work() -> None:",
+        "    print(\"work\")",
+        "",
+        "",
+        "def run() -> None:",
+        "    # codeql[py/unused-local-variable] the reason",
+        "    value = 1"
+      ],
+      "results": [
+        {
+          "rule": "py/unused-local-variable",
+          "line": 10,
+          "suppressed": true
+        }
+      ]
+    },
+    {
+      "name": "py-two-markers",
+      "language": "python",
+      "source": [
+        "\"\"\"One case of the suppression vectors.\"\"\"",
+        "",
+        "",
+        "def work() -> None:",
+        "    print(\"work\")",
+        "",
+        "",
+        "def run() -> None:",
+        "    try:",
+        "        work()",
+        "    # codeql[py/catch-base-exception] codeql[py/empty-except] one reason for both",
+        "    except BaseException:",
+        "        pass"
+      ],
+      "results": [
+        {
+          "rule": "py/catch-base-exception",
+          "line": 12,
+          "suppressed": true
+        },
+        {
+          "rule": "py/empty-except",
+          "line": 12,
+          "suppressed": true
+        }
+      ]
+    },
+    {
+      "name": "py-list",
+      "language": "python",
+      "source": [
+        "\"\"\"One case of the suppression vectors.\"\"\"",
+        "",
+        "",
+        "def work() -> None:",
+        "    print(\"work\")",
+        "",
+        "",
+        "def run() -> None:",
+        "    try:",
+        "        work()",
+        "    # codeql[py/catch-base-exception, py/empty-except] a list",
+        "    except BaseException:",
+        "        pass"
+      ],
+      "results": [
+        {
+          "rule": "py/catch-base-exception",
+          "line": 12,
+          "suppressed": false
+        },
+        {
+          "rule": "py/empty-except",
+          "line": 12,
+          "suppressed": false
+        }
+      ]
+    },
+    {
+      "name": "py-stacked",
+      "language": "python",
+      "source": [
+        "\"\"\"One case of the suppression vectors.\"\"\"",
+        "",
+        "",
+        "def work() -> None:",
+        "    print(\"work\")",
+        "",
+        "",
+        "def run() -> None:",
+        "    try:",
+        "        work()",
+        "    # codeql[py/catch-base-exception] the upper one",
+        "    # codeql[py/empty-except] the lower one",
+        "    except BaseException:",
+        "        pass"
+      ],
+      "results": [
+        {
+          "rule": "py/catch-base-exception",
+          "line": 13,
+          "suppressed": false
+        },
+        {
+          "rule": "py/empty-except",
+          "line": 13,
+          "suppressed": true
+        }
+      ]
+    },
+    {
+      "name": "py-blank-between",
+      "language": "python",
+      "source": [
+        "\"\"\"One case of the suppression vectors.\"\"\"",
+        "",
+        "",
+        "def work() -> None:",
+        "    print(\"work\")",
+        "",
+        "",
+        "def run() -> None:",
+        "    # codeql[py/unused-local-variable] a blank line under it",
+        "",
+        "    value = 1"
+      ],
+      "results": [
+        {
+          "rule": "py/unused-local-variable",
+          "line": 11,
+          "suppressed": false
+        }
+      ]
+    },
+    {
+      "name": "py-trailing-same-line",
+      "language": "python",
+      "source": [
+        "\"\"\"One case of the suppression vectors.\"\"\"",
+        "",
+        "",
+        "def work() -> None:",
+        "    print(\"work\")",
+        "",
+        "",
+        "def run() -> None:",
+        "    value = 1  # codeql[py/unused-local-variable] on the line itself"
+      ],
+      "results": [
+        {
+          "rule": "py/unused-local-variable",
+          "line": 9,
+          "suppressed": false
+        }
+      ]
+    },
+    {
+      "name": "py-lgtm-same-line",
+      "language": "python",
+      "source": [
+        "\"\"\"One case of the suppression vectors.\"\"\"",
+        "",
+        "",
+        "def work() -> None:",
+        "    print(\"work\")",
+        "",
+        "",
+        "def run() -> None:",
+        "    value = 1  # lgtm[py/unused-local-variable] on the line itself"
+      ],
+      "results": [
+        {
+          "rule": "py/unused-local-variable",
+          "line": 9,
+          "suppressed": true
+        }
+      ]
+    },
+    {
+      "name": "py-lgtm-alone-above",
+      "language": "python",
+      "source": [
+        "\"\"\"One case of the suppression vectors.\"\"\"",
+        "",
+        "",
+        "def work() -> None:",
+        "    print(\"work\")",
+        "",
+        "",
+        "def run() -> None:",
+        "    # lgtm[py/unused-local-variable] alone on the line above",
+        "    value = 1"
+      ],
+      "results": [
+        {
+          "rule": "py/unused-local-variable",
+          "line": 10,
+          "suppressed": true
+        }
+      ]
+    },
+    {
+      "name": "py-lgtm-bare-above",
+      "language": "python",
+      "source": [
+        "\"\"\"One case of the suppression vectors.\"\"\"",
+        "",
+        "",
+        "def work() -> None:",
+        "    print(\"work\")",
+        "",
+        "",
+        "def run() -> None:",
+        "    # lgtm",
+        "    value = 1"
+      ],
+      "results": [
+        {
+          "rule": "py/unused-local-variable",
+          "line": 10,
+          "suppressed": true
+        }
+      ]
+    },
+    {
+      "name": "py-lgtm-after-semicolon",
+      "language": "python",
+      "source": [
+        "\"\"\"One case of the suppression vectors.\"\"\"",
+        "",
+        "",
+        "def work() -> None:",
+        "    print(\"work\")",
+        "",
+        "",
+        "def run() -> None:",
+        "    # checked by hand; lgtm",
+        "    value = 1"
+      ],
+      "results": [
+        {
+          "rule": "py/unused-local-variable",
+          "line": 10,
+          "suppressed": true
+        }
+      ]
+    },
+    {
+      "name": "py-noqa-bare",
+      "language": "python",
+      "source": [
+        "\"\"\"One case of the suppression vectors.\"\"\"",
+        "",
+        "",
+        "def work() -> None:",
+        "    print(\"work\")",
+        "",
+        "",
+        "def run() -> None:",
+        "    value = 1  # noqa"
+      ],
+      "results": [
+        {
+          "rule": "py/unused-local-variable",
+          "line": 9,
+          "suppressed": true
+        }
+      ]
+    },
+    {
+      "name": "py-noqa-words",
+      "language": "python",
+      "source": [
+        "\"\"\"One case of the suppression vectors.\"\"\"",
+        "",
+        "",
+        "def work() -> None:",
+        "    print(\"work\")",
+        "",
+        "",
+        "def run() -> None:",
+        "    value = 1  # noqa because it is a case"
+      ],
+      "results": [
+        {
+          "rule": "py/unused-local-variable",
+          "line": 9,
+          "suppressed": true
+        }
+      ]
+    },
+    {
+      "name": "py-noqa-codes",
+      "language": "python",
+      "source": [
+        "\"\"\"One case of the suppression vectors.\"\"\"",
+        "",
+        "",
+        "def work() -> None:",
+        "    print(\"work\")",
+        "",
+        "",
+        "def run() -> None:",
+        "    value = 1  # noqa: F841"
+      ],
+      "results": [
+        {
+          "rule": "py/unused-local-variable",
+          "line": 9,
+          "suppressed": false
+        }
+      ]
+    },
+    {
+      "name": "py-noqa-alone-above",
+      "language": "python",
+      "source": [
+        "\"\"\"One case of the suppression vectors.\"\"\"",
+        "",
+        "",
+        "def work() -> None:",
+        "    print(\"work\")",
+        "",
+        "",
+        "def run() -> None:",
+        "    # noqa",
+        "    value = 1"
+      ],
+      "results": [
+        {
+          "rule": "py/unused-local-variable",
+          "line": 10,
+          "suppressed": false
+        }
+      ]
+    },
+    {
+      "name": "py-triple-quoted",
+      "language": "python",
+      "source": [
+        "\"\"\"One case of the suppression vectors.\"\"\"",
+        "",
+        "",
+        "def work() -> None:",
+        "    print(\"work\")",
+        "",
+        "",
+        "def run() -> None:",
+        "    text = \"\"\"a string, whose second line is no comment",
+        "# codeql[py/unused-local-variable] inside the string\"\"\"",
+        "    value = 1",
+        "    print(text)"
+      ],
+      "results": [
+        {
+          "rule": "py/unused-local-variable",
+          "line": 11,
+          "suppressed": false
+        }
+      ]
+    },
+    {
+      "name": "py-hash-in-strings",
+      "language": "python",
+      "source": [
+        "\"\"\"One case of the suppression vectors.\"\"\"",
+        "",
+        "",
+        "def work() -> None:",
+        "    print(\"work\")",
+        "",
+        "",
+        "def run() -> None:",
+        "    text = f\"{'#'} and # more of the string\" + '# and here'",
+        "    # codeql[py/unused-local-variable] after strings holding a hash",
+        "    value = 1",
+        "    print(text)"
+      ],
+      "results": [
+        {
+          "rule": "py/unused-local-variable",
+          "line": 11,
+          "suppressed": true
+        }
+      ]
+    },
+    {
+      "name": "py-upper-case",
+      "language": "python",
+      "source": [
+        "\"\"\"One case of the suppression vectors.\"\"\"",
+        "",
+        "",
+        "def work() -> None:",
+        "    print(\"work\")",
+        "",
+        "",
+        "def run() -> None:",
+        "    # codeql[PY/UNUSED-LOCAL-VARIABLE] the rule in upper case",
+        "    value = 1"
+      ],
+      "results": [
+        {
+          "rule": "py/unused-local-variable",
+          "line": 10,
+          "suppressed": false
+        }
+      ]
+    },
+    {
+      "name": "py-upper-case-keyword",
+      "language": "python",
+      "source": [
+        "\"\"\"One case of the suppression vectors.\"\"\"",
+        "",
+        "",
+        "def work() -> None:",
+        "    print(\"work\")",
+        "",
+        "",
+        "def run() -> None:",
+        "    # CODEQL[py/unused-local-variable] the keyword in upper case",
+        "    value = 1"
+      ],
+      "results": [
+        {
+          "rule": "py/unused-local-variable",
+          "line": 10,
+          "suppressed": true
+        }
+      ]
+    },
+    {
+      "name": "py-security",
+      "language": "python",
+      "source": [
+        "\"\"\"One case of the suppression vectors.\"\"\"",
+        "",
+        "",
+        "def work() -> None:",
+        "    print(\"work\")",
+        "",
+        "",
+        "def run() -> None:",
+        "    import ssl",
+        "",
+        "    # codeql[py/insecure-protocol] a security finding, suppressed as any other",
+        "    context = ssl.SSLContext(ssl.PROTOCOL_TLSv1)",
+        "    print(context)"
+      ],
+      "results": [
+        {
+          "rule": "py/insecure-protocol",
+          "line": 12,
+          "suppressed": true
+        }
+      ]
+    }
+  ]
+}
