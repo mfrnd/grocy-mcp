@@ -130,3 +130,23 @@ def test_workflows_take_their_uv_from_the_lock():
             assert "version:" not in inputs.replace("python-version:", ""), workflow.name
         uses += len(steps)
     assert uses == 6
+
+
+def test_image_is_built_with_the_uv_the_lock_pins():
+    # one uv image, used only to read the lock; Dependabot does not move it
+    (stage,) = re.findall(
+        r"^FROM ghcr\.io/astral-sh/uv:\S+@sha256:[0-9a-f]{64} AS (\w+)$",
+        DOCKERFILE,
+        flags=re.MULTILINE,
+    )
+    assert stage == "bootstrap"
+    flat = " ".join(DOCKERFILE.replace("\\\n", " ").split())
+    # the bootstrap is mounted for the one step that reads the lock, and copied nowhere
+    mount = "RUN --mount=type=bind,from=bootstrap,source=/uv,target=/usr/local/bin/uv-bootstrap"
+    assert f"{mount} uv-bootstrap export --frozen --only-group ci --no-emit-project" in flat
+    assert "pip install --no-cache-dir --require-hashes --no-deps -r /tmp/uv.txt" in flat
+    assert "--from=bootstrap" not in flat
+    assert flat.count("uv-bootstrap") == 2
+    dependabot = (ROOT / ".github" / "dependabot.yml").read_text()
+    assert "      - dependency-name: astral-sh/uv\n" in dependabot
+    assert 'ci = ["uv' in (ROOT / "pyproject.toml").read_text()
