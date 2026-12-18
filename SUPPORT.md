@@ -49,3 +49,15 @@ Before cutting a release:
 6. Ensure any changed workflow JSON contract is reflected in the workflow design doc
 7. Update `CHANGELOG.md`
 8. Confirm CLI and MCP parity for newly added first-class surfaces
+
+To cut the release:
+
+1. Set the new version in `pyproject.toml` and in `src/grocy_mcp/__init__.py`, run `uv lock`, and
+   rename `Unreleased` in `CHANGELOG.md` to that version
+2. Merge that change to `main` through a pull request
+3. Tag the resulting commit on `main` as `vX.Y.Z`, once its `gate` and `Container image` runs are
+   green, and push that one tag (`git push origin vX.Y.Z`). `docker.yml` then publishes the image
+   tags `X.Y.Z` and `X.Y`. Nothing is published to PyPI
+
+Never push tags with `--tags`: a clone that has fetched other forks holds their version tags, and
+every `v*` tag that reaches this repository publishes an image under that version.
