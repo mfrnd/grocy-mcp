@@ -21,7 +21,7 @@ and it is not published to PyPI.
 - **Build System**: Hatchling
 - **Test Framework**: pytest + pytest-asyncio + respx (HTTP mocking)
 - **Linter/Formatter**: Ruff
-- **Type checker**: mypy (`[tool.mypy]` in pyproject.toml; checks src, tests and testbed)
+- **Type checker**: mypy (`[tool.mypy]` in pyproject.toml; checks src, tests, testbed and tools)
 
 ## Repository Structure
 
@@ -35,6 +35,8 @@ Read the tree itself for what exists; this is only where things go.
 - `src/grocy_mcp/mcp/server.py`: the FastMCP server and its tools
 - `src/grocy_mcp/cli/app.py`: the Typer CLI with its command groups
 - `tests/`: `test_<module>.py` per module, shared fixtures in `conftest.py`
+- `tools/`: scripts for the `codeql` workflow and the gate's lint (what is uploaded to code
+  scanning, its verdict, the review and the lint of suppression comments), tested in `tests/tools/`
 - `testbed/`: end-to-end workflow validation against a disposable Grocy (see `testbed/README.md`)
 - `docs/specs/`: design and implementation specs
 
@@ -44,14 +46,15 @@ Read the tree itself for what exists; this is only where things go.
 # Install in development mode (exactly the tree in uv.lock)
 uv sync --locked --extra dev
 
-# The checks to run before pushing: lint, format, types, tests
-uv run --locked ruff check src tests
-uv run --locked ruff format --check src tests
+# The checks to run before pushing: lint, format, types, suppression comments, tests
+uv run --locked ruff check src tests tools
+uv run --locked ruff format --check src tests tools
 uv run --locked mypy
+uv run --locked python tools/suppressions.py
 uv run --locked pytest -v
 
 # Apply the formatter
-uv run --locked ruff format src tests
+uv run --locked ruff format src tests tools
 
 # Run a specific test file
 uv run --locked pytest tests/test_stock.py -v
@@ -67,7 +70,7 @@ uv run --locked grocy stock overview
 uv run --locked grocy shopping view
 ```
 
-CI's `gate` workflow runs the four checks plus the deterministic testbed suite (which needs Docker)
+CI's `gate` workflow runs these checks plus the deterministic testbed suite (which needs Docker)
 and `uv build`. After changing a dependency in `pyproject.toml`, run `uv lock` in the same commit.
 
 ## Architecture
@@ -129,6 +132,11 @@ and `uv build`. After changing a dependency in `pyproject.toml`, run `uv lock` i
   entry that it makes untrue. Search the whole repository for each claim the change touches.
 - **Checks**: every change reaches `main` through a pull request whose `gate passed` check is
   green. Run the checks above before pushing.
+- **Code scanning**: the `code scanning passed` check of the `codeql` workflow fails on any CodeQL
+  finding that nothing suppresses. Fix a finding, or suppress it with a comment of its own
+  directly above its line, `# codeql[py/rule-id] reason`; a suppression in a pull request gets a
+  review thread to resolve. A finding in a workflow cannot be suppressed and is fixed.
+  [CONTRIBUTING.md](./CONTRIBUTING.md#code-scanning) has the details.
 - **Merging**: with a merge commit, on a branch rebased onto `main` (`git rebase main`, then
   force-push). Never squash, never use "Update branch", and leave the merging to the maintainer.
 - **Changelog**: add a `CHANGELOG.md` entry under `Unreleased`, at the end of its section, and fill
@@ -160,4 +168,4 @@ Defined in `pyproject.toml`:
 ## Dependencies
 
 **Runtime**: fastmcp, httpx, typer, pydantic, platformdirs
-**Dev**: pytest, pytest-asyncio, respx, ruff, mypy
+**Dev**: pytest, pytest-asyncio, respx, ruff, mypy, tree-sitter, tree-sitter-python

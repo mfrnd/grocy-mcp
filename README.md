@@ -501,9 +501,10 @@ Run checks (CI's `gate` workflow runs these, plus the testbed suite and the buil
 
 ```bash
 uv run --locked pytest -v
-uv run --locked ruff check src tests
-uv run --locked ruff format --check src tests
+uv run --locked ruff check src tests tools
+uv run --locked ruff format --check src tests tools
 uv run --locked mypy
+uv run --locked python tools/suppressions.py
 ```
 
 Run a specific test:

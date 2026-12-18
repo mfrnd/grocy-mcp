@@ -42,13 +42,14 @@ Older dated specs remain useful as historical artifacts, but they are not the pr
 Before cutting a release:
 
 1. Run `uv run --locked pytest -q`
-2. Run `uv run --locked ruff check src tests`
-3. Run `uv run --locked ruff format --check src tests`
+2. Run `uv run --locked ruff check src tests tools`
+3. Run `uv run --locked ruff format --check src tests tools`
 4. Run `uv run --locked mypy`
-5. Ensure README, roadmap, and current design/implementation docs match the code
-6. Ensure any changed workflow JSON contract is reflected in the workflow design doc
-7. Update `CHANGELOG.md`
-8. Confirm CLI and MCP parity for newly added first-class surfaces
+5. Run `uv run --locked python tools/suppressions.py`
+6. Ensure README, roadmap, and current design/implementation docs match the code
+7. Ensure any changed workflow JSON contract is reflected in the workflow design doc
+8. Update `CHANGELOG.md`
+9. Confirm CLI and MCP parity for newly added first-class surfaces
 
 To cut the release:
 

@@ -1,4 +1,5 @@
-# What CodeQL runs on this repository; codeql.yml decides where and when.
+# What CodeQL runs on this repository; codeql.yml decides where and when, and what becomes of the
+# findings.
 #
 # **The `security-and-quality` queries**: the security ones plus the reliability and maintainability
 # ones beside them, and Python's alert-suppression query, which is what honours a
@@ -7,6 +8,8 @@
 #
 # **No rule is left out.** A rule turned off here would answer for every finding it could ever
 # make, in code nobody has read yet; a finding is fixed, or suppressed where it is, with the reason.
+# CONTRIBUTING.md gives the one spelling of that comment under "Code scanning", and the
+# `code scanning passed` check of codeql.yml fails on every finding left without one.
 
 name: grocy-mcp
 

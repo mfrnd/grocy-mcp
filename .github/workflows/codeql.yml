@@ -1,13 +1,33 @@
-# Scans the Python package and the workflows with CodeQL; what it runs is codeql/codeql-config.yml.
+# Scans the Python code and the workflows with CodeQL, and judges the result in one check.
+#
+# **One check is the verdict**: `code scanning passed`. CodeQL writes every finding into one SARIF
+# file for each language, suppressed or not, and code scanning ignores the mark CodeQL puts on a
+# finding that a `# codeql[<rule>]` comment suppresses. So the analyses upload nothing themselves:
+# they keep what CodeQL wrote, and the last job decides what is uploaded and whether the analysis
+# passes. It fails on any finding nothing suppresses, anywhere in the code and not only on the lines
+# a pull request changed. `tools/code_scanning.py` does that work, and CONTRIBUTING.md has the rules
+# for a contributor under "Code scanning".
 #
 # **Pull requests, pushes to main, and weekly**: the weekly run picks up new queries against code
-# that has not changed. Findings appear in the Security tab and on the pull request; this is not part
-# of `gate passed`.
+# that has not changed. What CodeQL runs is codeql/codeql-config.yml.
 #
-# **No build**: both languages are analysed from source (`build-mode: none`).
+# **A pull request's upload leaves out what the code suppresses**, so no suppressed finding becomes
+# an alert there. On main and on the weekly run everything is uploaded, and `tools/dismissals.py`
+# dismisses the alert of each suppressed finding with the reason its comment gives, and opens again
+# every alert it dismissed that the code no longer suppresses, so the Security tab lists exactly
+# the suppressions in the code.
 #
-# Actions pinned by commit and read-only tokens, as in gate.yml; only `security-events: write` is
-# added, which uploading the results needs.
+# **No suppression arrives unseen**: `tools/suppression_review.py` opens a review thread on every
+# suppression a pull request adds, changes or removes, and keeps one comment on the pull request
+# that lists them. It fails when it cannot write to the pull request, which is what a pull request
+# from a fork is given.
+#
+# **No build**: both languages are analysed from source (`build-mode: none`). The CodeQL is the one
+# the pinned action ships (`tools: linked`), so a new version arrives in Dependabot's pull request
+# rather than on a day nothing changed.
+#
+# **Actions pinned by commit, and no more access than a job needs**, as in gate.yml: every job
+# reads the repository, and each names beside its permissions what it writes and why.
 
 name: codeql
 
@@ -25,7 +45,16 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # The uv and the Python the verdict's tools run on: the ones of gate.yml, where the same tools
+  # are linted, type-checked and tested. Raise each here and there together.
+  UV_VERSION: "0.13.14"
+  PYTHON_VERSION: "3.12"
+
 jobs:
+  # Analyses one language and keeps the SARIF CodeQL wrote as an artifact. Nothing is uploaded to
+  # code scanning from here unless the analysis fails (`upload: failure-only`), which is what
+  # `security-events: write` is for.
   analyze:
     name: ${{ matrix.language }}
     runs-on: ubuntu-latest
@@ -47,7 +76,129 @@ jobs:
           languages: ${{ matrix.language }}
           build-mode: none
           config-file: ./.github/codeql/codeql-config.yml
+          tools: linked
 
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: /language:${{ matrix.language }}
+          output: analyzed
+          upload: failure-only
+
+      # `analyzed/<language>.sarif`, which the verdict downloads as
+      # `analyzed/analyzed-<language>/<language>.sarif`. The file's name is what the upload and the
+      # dismissals take the language from.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: analyzed-${{ matrix.language }}
+          path: analyzed
+          if-no-files-found: error
+
+  # Runs unless the run was canceled, because a job skipped after a failure above it reports as
+  # skipped, and a skipped required check is one a merge does not wait on. Its first step fails
+  # when an analysis did.
+  #
+  # `security-events: write` uploads each language's SARIF and, on main and the weekly run,
+  # dismisses and reopens alerts. `pull-requests: write` opens the review threads on suppressions,
+  # deletes the ones whose suppression is gone and writes the summary comment.
+  verdict:
+    name: code scanning passed
+    needs: analyze
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+      pull-requests: write
+    steps:
+      - name: every analysis finished
+        if: needs.analyze.result != 'success'
+        env:
+          RESULT: ${{ needs.analyze.result }}
+        run: |
+          echo "::error::the analyses ended as $RESULT, which leaves nothing whole to judge."
+          exit 1
+
+      # The whole history: the review compares a pull request's head with where its branch left
+      # main, and neither is in a clone of depth one.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+
+      # The dev extra, which holds tree-sitter: the tools find suppression comments with it.
+      - run: uv sync --locked --extra dev
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: analyzed-*
+          path: analyzed
+
+      - name: what each language uploads
+        env:
+          EVENT: ${{ github.event_name }}
+        run: >-
+          uv run --locked python tools/code_scanning.py prepare
+          --analyzed analyzed --upload upload --event "$EVENT"
+
+      - id: python
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: upload/python.sarif
+          category: /language:python
+          wait-for-processing: true
+
+      - id: actions
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: upload/actions.sarif
+          category: /language:actions
+          wait-for-processing: true
+
+      # `wait-for-processing` waits, and this asks what the wait ended in: an upload GitHub could
+      # not process would otherwise leave the alerts as they were under a green check.
+      - name: the uploads landed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SARIF_IDS: ${{ steps.python.outputs.sarif-id }} ${{ steps.actions.outputs.sarif-id }}
+        run: |
+          for id in $SARIF_IDS; do
+            url="repos/$GITHUB_REPOSITORY/code-scanning/sarifs/$id"
+            status=$(gh api "$url" --jq .processing_status)
+            [ "$status" = complete ] || { echo "::error::upload $id ended as $status"; exit 1; }
+            for analyses in $(gh api "$url" --jq '.analyses_url // empty'); do
+              error=$(gh api "$analyses" --jq '[.[] | select(.error != "")] | .[0].error // empty')
+              [ -z "$error" ] || { echo "::error::an analysis of upload $id failed: $error"; exit 1; }
+            done
+            echo "upload $id landed"
+          done
+
+      - name: the Security tab, kept to the code
+        if: github.event_name != 'pull_request'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >-
+          uv run --locked python tools/dismissals.py --analyzed analyzed
+          --repository "$GITHUB_REPOSITORY" --commit "$GITHUB_SHA" --ref "$GITHUB_REF"
+
+      - name: the review of every suppression
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ -n "$PULL_REQUEST" ]; then
+            uv run --locked python tools/suppression_review.py --analyzed analyzed \
+              --repository "$GITHUB_REPOSITORY" --pull-request "$PULL_REQUEST" --commit "$COMMIT"
+          else
+            uv run --locked python tools/suppression_review.py --analyzed analyzed
+          fi
+
+      - name: the verdict
+        run: uv run --locked python tools/code_scanning.py verdict --analyzed analyzed
