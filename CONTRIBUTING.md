@@ -7,17 +7,20 @@ Thank you for your interest in contributing. This guide covers the basics.
 ```bash
 git clone https://github.com/moustafattia/grocy-mcp
 cd grocy-mcp
-pip install -e ".[dev]"
+uv sync --locked --extra dev
 ```
+
+This needs [uv](https://docs.astral.sh/uv/). Dependencies are locked in `uv.lock`. Change a
+dependency in `pyproject.toml` and run `uv lock` in the same commit.
 
 ## Running checks
 
 Before submitting a PR, make sure everything passes:
 
 ```bash
-ruff check src/ tests/
-ruff format --check src/ tests/
-pytest -v
+uv run --locked ruff check src tests
+uv run --locked ruff format --check src tests
+uv run --locked pytest -v
 ```
 
 ## Code style
