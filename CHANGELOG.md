@@ -56,6 +56,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Stock levels**: `stock_levels_tool` lists all active products including those at 0 stock, with
   stock unit and default location, filterable by product group or `high_churn`
 - `stock_product_info_tool` now also returns stock unit, location, and unopened/opened amounts
+- **Security policy**: `SECURITY.md` says where a vulnerability is reported (in private, through
+  GitHub's vulnerability reporting for this repository), which versions get fixes, and what is
+  already known. The "New issue" page links to it
 
 ### Changed
 

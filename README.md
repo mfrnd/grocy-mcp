@@ -553,6 +553,7 @@ Claude Desktop logs for error details.
 - [Changelog](./CHANGELOG.md)
 - [Roadmap](./ROADMAP.md)
 - [Support policy](./SUPPORT.md)
+- [Security policy](./SECURITY.md)
 - [Contributing](./CONTRIBUTING.md)
 - [Design and implementation notes](./docs/specs/)
 - [Workflow design](./docs/specs/2026-04-01-grocy-mcp-workflow-design.md)
