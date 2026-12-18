@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Code scanning**: CodeQL runs the `security-and-quality` queries on the Python code and the
+  GitHub Actions workflows for every pull request, every push to `main` and weekly
 - **Container image**: a `Dockerfile` and a workflow that build and publish a multi-architecture
   (`linux/amd64`, `linux/arm64`) image to `ghcr.io/<owner>/grocy-mcp` on pushes to `main` (tags
   `latest` and `sha-<commit>`) and on `v*` tags (`X.Y.Z`, `X.Y`); pull requests only build and
