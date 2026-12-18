@@ -151,10 +151,7 @@ async def entity_manage(
             await client.delete_object(entity, obj_id)
             return f"Deleted {entity} object ID {obj_id}."
 
-        case _:
-            raise GrocyValidationError(
-                f"Unknown action '{action}'. Valid actions: create, update, delete."
-            )
+    raise GrocyValidationError(f"Unknown action '{action}'. Valid actions: create, update, delete.")
 
 
 async def userfields_set(client: GrocyClient, entity: str, obj_id: int, data: dict) -> str:
