@@ -60,7 +60,7 @@ def test_dockerignore_keeps_everything_the_wheel_build_copies():
     }
     copied = re.findall(r"^COPY (?!--from)(.+?)\s+\S+$", DOCKERFILE, flags=re.MULTILINE)
     needed = {path.strip("./") or "." for line in copied for path in line.split()}
-    assert needed >= {"pyproject.toml", "README.md", "src"}
+    assert needed >= {"pyproject.toml", "uv.lock", "README.md", "LICENSE", "src"}
     assert not (needed & ignored), f"in both COPY and .dockerignore: {needed & ignored}"
 
 

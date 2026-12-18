@@ -1,14 +1,20 @@
 # syntax=docker/dockerfile:1
 
-# ---- build: turn the source tree into a wheel -------------------------------------------------
-FROM python:3.12-slim AS build
-WORKDIR /src
-RUN pip install --no-cache-dir build
-COPY pyproject.toml README.md ./
-COPY src ./src
-RUN python -m build --wheel --outdir /dist
+# uv, pinned by version and digest; Dependabot moves both together.
+FROM ghcr.io/astral-sh/uv:0.11.21@sha256:ff07b86af50d4d9391d9daf4ff89ce427bc544f9aae87057e69a1cc0aa369946 AS uv
 
-# ---- runtime: only the wheel and its dependencies ---------------------------------------------
+# ---- build: the wheel, plus the runtime requirements exported from uv.lock --------------------
+FROM python:3.12-slim AS build
+COPY --from=uv /uv /usr/local/bin/uv
+WORKDIR /src
+COPY pyproject.toml uv.lock README.md LICENSE ./
+COPY src ./src
+# The dependencies exactly as uv.lock pins them, with hashes (no dev extra, not the project).
+RUN mkdir /dist \
+ && uv export --frozen --no-dev --no-emit-project --format requirements-txt --output-file /dist/requirements.txt \
+ && uv build --wheel --out-dir /dist
+
+# ---- runtime: the locked dependencies, then the wheel without resolving anything --------------
 FROM python:3.12-slim
 
 # Linked to the repository by the workflow (org.opencontainers.image.* labels are added there).
@@ -18,8 +24,11 @@ ENV PYTHONUNBUFFERED=1 \
 
 RUN useradd --system --create-home --uid 10001 --shell /usr/sbin/nologin grocy
 
-COPY --from=build /dist/*.whl /tmp/wheels/
-RUN pip install /tmp/wheels/*.whl && rm -rf /tmp/wheels
+COPY --from=build /dist /tmp/dist
+# --require-hashes makes pip refuse anything the lock does not pin; --no-deps stops it resolving.
+RUN pip install --require-hashes --no-deps -r /tmp/dist/requirements.txt \
+ && pip install --no-deps /tmp/dist/*.whl \
+ && rm -rf /tmp/dist
 
 USER grocy
 WORKDIR /home/grocy
