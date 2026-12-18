@@ -1,0 +1,18 @@
+# What CodeQL runs on this repository; codeql.yml decides where and when.
+#
+# **The `security-and-quality` queries**: the security ones plus the reliability and maintainability
+# ones beside them, and Python's alert-suppression query, which is what honours a
+# `# codeql[<rule>]` comment that suppresses one finding with its reason. GitHub Actions has no
+# such query, so a finding in a workflow can only be fixed.
+#
+# **No rule is left out.** A rule turned off here would answer for every finding it could ever
+# make, in code nobody has read yet; a finding is fixed, or suppressed where it is, with the reason.
+
+name: grocy-mcp
+
+queries:
+  - uses: security-and-quality
+
+packs:
+  python:
+    - codeql/python-queries:AlertSuppression.ql
