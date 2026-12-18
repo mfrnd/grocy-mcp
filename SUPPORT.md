@@ -8,8 +8,7 @@ The following surfaces should be treated as compatibility-sensitive:
 
 - MCP tool names
 - CLI command names
-- workflow JSON contracts documented in:
-  - [2026-04-01-grocy-mcp-workflow-design.md](./docs/specs/2026-04-01-grocy-mcp-workflow-design.md)
+- the workflow JSON contracts documented in [docs/workflows.md](./docs/workflows.md)
 - documented catalog, calendar, file, print, and discovery command/tool behaviors
 
 For these surfaces:
@@ -35,13 +34,9 @@ The project assumes a Grocy instance with API-key access enabled.
 
 ## Authoritative Documentation
 
-The current source of truth for design and implementation is:
-
-- [2026-04-01-grocy-mcp-design.md](./docs/specs/2026-04-01-grocy-mcp-design.md)
-- [2026-04-01-grocy-mcp-implementation.md](./docs/specs/2026-04-01-grocy-mcp-implementation.md)
-- [2026-04-01-grocy-mcp-workflow-design.md](./docs/specs/2026-04-01-grocy-mcp-workflow-design.md)
-
-Older dated specs remain useful as historical artifacts, but they are not the primary source of truth.
+The code is the source of truth for what is implemented, and `CHANGELOG.md` for what changed.
+[docs/workflows.md](./docs/workflows.md) defines the workflow contracts, `AGENTS.md` describes
+the architecture, and [testbed/README.md](./testbed/README.md) the testbed.
 
 ## Release Checklist
 
@@ -52,9 +47,8 @@ Before cutting a release:
 3. Run `uv run --locked ruff format --check src tests tools`
 4. Run `uv run --locked mypy`
 5. Run `uv run --locked python tools/suppressions.py`
-6. Ensure README, the pages under `docs/`, roadmap, and current design/implementation docs match
-   the code
-7. Ensure any changed workflow JSON contract is reflected in the workflow design doc
+6. Ensure README, the pages under `docs/`, `AGENTS.md`, and the roadmap match the code
+7. Ensure any changed workflow JSON contract is reflected in `docs/workflows.md`
 8. Update `CHANGELOG.md`
 9. Confirm CLI and MCP parity for newly added first-class surfaces
 

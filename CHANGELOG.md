@@ -176,6 +176,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The scheduled provider-backed testbed workflow and the PyPI release workflow. The `nightly` and
   `release` testbed suites remain and can be run by hand. A release is now a `vX.Y.Z` tag on
   `main`, which publishes the versioned image tags; `SUPPORT.md` lists the steps.
+- **`docs/specs/`**: the dated design, plan and status files are removed. Their content that still
+  holds moved where it is kept current: the workflow contract rules and the matching policy to
+  `docs/workflows.md`, which `SUPPORT.md` now names as the definition of the stable contracts;
+  how the testbed works to `testbed/README.md`; the design principles and name resolution to
+  `AGENTS.md`. The rest (a first design and its plan, a Home Assistant add-on that is not part of
+  this repository, an implementation status with outdated counts) was superseded. The files stay
+  in the git history
 
 ### Added (earlier)
 

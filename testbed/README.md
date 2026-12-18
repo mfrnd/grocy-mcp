@@ -85,6 +85,34 @@ Provider-backed runs:
 - `prompts/`
   Provider-neutral extraction prompts
 
+## How it works
+
+**The boundary it tests.** External models do the receipt parsing, pantry interpretation and
+recipe extraction; `grocy-mcp` does the matching, preview/apply and the changes to Grocy. The
+scenarios check that handoff through the normalized workflow schema of
+[docs/workflows.md](../docs/workflows.md).
+
+**Demo household.** `compose.yaml` defines the stack and `seed/demo_profile.json` is the canonical
+household snapshot: quantity units, locations, shopping lists and shopping locations, products
+and barcodes, shopping-list entries, recipes, and a few tasks, chores, batteries, equipment items
+and meal-plan entries. A reset stops the stack, wipes `testbed/runtime/`, starts it fresh and
+seeds the household again.
+
+**Scenarios.** Each manifest in `scenarios/*.json` names the seed profile, the task type
+(`receipt_stock`, `pantry_audit` or `recipe_url_shopping`), the input asset, the golden
+normalized items, the confirmation file, the expected outcome, and the modes and extraction
+sources it supports. Ambiguous matches never apply automatically, unmatched items never disappear
+silently, and a mutating scenario is fully explicit before its apply step.
+
+**Execution.** CLI mode runs real `grocy --json ...` subprocesses. MCP mode calls the FastMCP tools
+in process in the `pr` suite, and adds a real stdio transport through `fastmcp.client` in the
+`nightly` and `release` suites. Every final assertion reads the Grocy state through `GrocyClient`,
+never the commands' text output.
+
+**Recipe scenarios** add confirmed items to a shopping list one at a time. Once a
+shopping-list preview/apply pair exists in the workflow tools, they move to the same contract
+style as receipt-to-stock.
+
 ## Notes
 
 - The disposable testbed does not depend on a real long-lived Grocy API key. Instead, the runner logs into the demo Grocy frontend with disposable admin credentials and exposes a fixed local testbed key through an auth shim so the real CLI and MCP surfaces still operate in API-key mode.

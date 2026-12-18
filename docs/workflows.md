@@ -4,8 +4,9 @@ The workflow tools are for flows that start outside Grocy, such as a receipt, a 
 message, and end in a change to stock or to a shopping list. They are built so that nothing is
 written before a person or an agent has confirmed what will be written.
 
-The full contract is in the
-[workflow design](./specs/2026-04-01-grocy-mcp-workflow-design.md).
+The JSON contracts below are a stable surface: [SUPPORT.md](../SUPPORT.md) treats a change to them
+as compatibility-sensitive, and a change that adds a contract updates this page in the same pull
+request.
 
 ## What this project does and what stays outside
 
@@ -21,7 +22,9 @@ stack.
 
 ## JSON contracts
 
-Normalized input items are used for preview only:
+### Normalized input item
+
+Used by the preview tools only; a preview never changes Grocy.
 
 ```json
 {
@@ -33,7 +36,14 @@ Normalized input items are used for preview only:
 }
 ```
 
-Preview results return `matched`, `ambiguous`, or `unmatched` plus candidate Grocy products:
+- `label` is required and must not be empty; its whitespace is collapsed.
+- `quantity` defaults to `1.0` and must be greater than `0`.
+- `unit_text`, `barcode` and `note` are optional.
+- Any other field is refused.
+
+### Preview result item
+
+Returned by the product-match and stock-intake previews.
 
 ```json
 {
@@ -48,7 +58,14 @@ Preview results return `matched`, `ambiguous`, or `unmatched` plus candidate Gro
 }
 ```
 
-Apply steps accept explicit IDs only:
+- `status` is `matched`, `ambiguous` or `unmatched`.
+- `matched_product_id` and `matched_product_name` are present only for `matched`.
+- `candidates` holds every plausible product from the matching stage that decided.
+- `suggested_amount` is the input item's `quantity`.
+
+### Confirmed apply item
+
+Used by the stock-intake apply and by the shopping-reconcile preview.
 
 ```json
 {
@@ -58,14 +75,59 @@ Apply steps accept explicit IDs only:
 }
 ```
 
-Matching policy for preview tools:
+- Only explicit Grocy IDs are accepted; apply steps never resolve names.
+- `amount` must be greater than `0`.
+- Optional: `price`, `best_before_date`, `location_id`, `purchased_date`,
+  `shopping_location_id`, which are booked with the stock, and `note`, which is echoed in the
+  result but not stored in Grocy.
+- Any other field is refused.
+
+### Shopping reconcile actions
+
+The preview returns actions such as:
+
+```json
+{
+  "shopping_item_id": 5,
+  "action": "set_amount",
+  "previous_amount": 3,
+  "new_amount": 1
+}
+```
+
+The apply takes the same shape, `previous_amount` optional, so the preview's actions can be passed
+on unchanged.
+
+- `action` is `remove` or `set_amount`.
+- `new_amount` is required for `set_amount`, and must be greater than `0`.
+- Apply actions come from a prior preview; nothing is matched again.
+
+### Matching policy
+
+Preview tools try these stages in order:
 
 1. exact barcode match
 2. exact normalized product-name match
 3. case-insensitive substring match
 
-If a stage returns multiple plausible products, the result is `ambiguous` and should be confirmed
-before any apply step.
+A stage with exactly one product gives `matched`, one with more than one gives `ambiguous`, and one
+with none moves on to the next stage. If every stage finds nothing, the result is `unmatched`. An
+`ambiguous` or `unmatched` item is confirmed with the user before any apply step.
+
+### Tools
+
+`workflow_stock_apply_tool` applies a confirmed batch of consume, open, inventory and transfer
+actions in the order given; a failing action does not stop the others, and each gets its own
+result. Its parameters are in the tool's description.
+
+| MCP tool | CLI command |
+| --- | --- |
+| `workflow_match_products_preview_tool` | `grocy workflow match-products-preview` |
+| `workflow_stock_intake_preview_tool` | `grocy workflow stock-intake-preview` |
+| `workflow_stock_intake_apply_tool` | `grocy workflow stock-intake-apply` |
+| `workflow_stock_apply_tool` | `grocy workflow stock-apply` |
+| `workflow_shopping_reconcile_preview_tool` | `grocy workflow shopping-reconcile-preview` |
+| `workflow_shopping_reconcile_apply_tool` | `grocy workflow shopping-reconcile-apply` |
 
 ## Examples
 

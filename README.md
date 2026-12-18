@@ -164,20 +164,19 @@ built.
 | | |
 | --- | --- |
 | [Usage examples](./docs/usage.md) | Tool chains for an agent, and the CLI's command groups |
-| [Workflows](./docs/workflows.md) | Preview, confirm, apply: the JSON contracts, examples and sample prompts |
+| [Workflows](./docs/workflows.md) | Preview, confirm, apply: the stable JSON contracts, the matching policy, examples and sample prompts |
 | [Container image](./docs/container.md) | Tags, default command, how the image is built |
 | [Troubleshooting](./docs/troubleshooting.md) | The common error messages and what to do about them |
 | [Changelog](./CHANGELOG.md) | What changed since the last release |
 | [Support policy](./SUPPORT.md) | What is kept stable, versioning, how a release is made |
 | [Security policy](./SECURITY.md) | How to report a vulnerability |
 | [Roadmap](./ROADMAP.md) | What is planned |
-| [Design notes](./docs/specs/) | Dated design and implementation records, the workflow and testbed designs among them |
 
 ## Status
 
 In active development and moving toward a stable `1.0`. `pyproject.toml` has the version.
 [SUPPORT.md](./SUPPORT.md) lists the surfaces that are treated as compatibility-sensitive (MCP
-tool names, CLI command names, the workflow JSON contracts) and the versioning rule.
+tool names, CLI command names, the [workflow JSON contracts](./docs/workflows.md#json-contracts)) and the versioning rule.
 
 ## Contributing
 

@@ -38,8 +38,8 @@ Read the tree itself for what exists; this is only where things go.
 - `tools/`: scripts for the `codeql` workflow and the gate's lint (what is uploaded to code
   scanning, its verdict, the review and the lint of suppression comments), tested in `tests/tools/`
 - `testbed/`: end-to-end workflow validation against a disposable Grocy (see `testbed/README.md`)
-- `docs/`: user documentation the README links to (usage, workflows, container image,
-  troubleshooting); `docs/specs/`: design and implementation specs
+- `docs/`: user documentation the README links to (usage, workflows and their JSON contracts,
+  container image, troubleshooting)
 
 ## Common Commands
 
@@ -82,6 +82,16 @@ CI's `gate` workflow runs these checks plus the deterministic testbed suite (whi
 2. **`mcp/server.py`** — FastMCP tool definitions that call into `core/` modules. Each tool creates a `GrocyClient` from config, calls core logic, and formats the response as a string.
 3. **`cli/app.py`** — Typer commands that call into `core/` modules. Same pattern: create client, call core, print output.
 4. **`client.py`** — Async HTTP wrapper over the Grocy REST API with retry logic and error mapping.
+
+**Principles:** one implementation for both interfaces; names instead of raw IDs where practical;
+structured JSON contracts for preview/apply workflows ([docs/workflows.md](./docs/workflows.md));
+read-only views before risky mutations in a new area; model interpretation (images, OCR, prompts)
+stays outside this repository.
+
+**Name resolution** (`core/resolve.py`): an ASCII-digit string is an ID; otherwise all records
+are fetched and matched case-insensitively by substring, a single exact match winning over
+broader ones; ambiguity raises `GrocyResolveError` with the candidates. Areas Grocy covers that
+have no first-class tools are reached through the generic entity tools.
 
 **Config resolution order** (highest priority first):
 1. CLI arguments / function parameters
