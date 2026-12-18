@@ -100,6 +100,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `tests` and `testbed` as the gate's `types` job, and the 54 errors it found are fixed. One fix
   changes behaviour: a stock row without `product_id` now raises `KeyError` instead of being
   summed under the key `None`
+- **Installation**: this fork is installed from its repository
+  (`uv tool install git+https://github.com/mfrnd/grocy-mcp`) or run as the container image
+  `ghcr.io/mfrnd/grocy-mcp`. It is not published to PyPI; the `grocy-mcp` package there is the
+  original project's. The README names the original project and the forks whose work is adopted
+  here
 
 ### Added (earlier)
 
