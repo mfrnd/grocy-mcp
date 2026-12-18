@@ -10,12 +10,13 @@ cd grocy-mcp
 uv sync --locked --extra dev
 ```
 
-This needs [uv](https://docs.astral.sh/uv/). Dependencies are locked in `uv.lock`. Change a
-dependency in `pyproject.toml` and run `uv lock` in the same commit.
+This needs [uv](https://docs.astral.sh/uv/). Dependencies are locked in `uv.lock`; CI installs
+exactly that tree. Change a dependency in `pyproject.toml` and run `uv lock` in the same commit.
 
 ## Running checks
 
-Before submitting a PR, make sure everything passes:
+Before submitting a PR, make sure everything passes. The `gate` workflow runs these, plus the
+deterministic testbed suite and the build; every merge to `main` requires its `gate passed` check:
 
 ```bash
 uv run --locked ruff check src tests

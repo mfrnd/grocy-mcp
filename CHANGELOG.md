@@ -90,6 +90,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Development**: dependencies are locked in `uv.lock`. Set up with
   `uv sync --locked --extra dev` and run the tools with `uv run --locked`, so every checkout
   uses the same versions; README, CONTRIBUTING, SUPPORT and CLAUDE.md give those commands
+- **CI**: the `gate` workflow replaces `ci.yml`. It installs exactly `uv.lock` and runs lint, the
+  format check, the tests on Python 3.11-3.13, the deterministic testbed suite and the build,
+  and reports one `gate passed` check, which every merge to `main` requires
 
 ### Added (earlier)
 

@@ -1,61 +1,134 @@
-name: CI
+# The checks every change to main has to pass.
+#
+# **One check is the one a merge waits for**: `gate passed`. It needs every other job and passes only
+# when all of them did, so the ruleset on main names that one check rather than a list of jobs that
+# would go stale the first time a job is added.
+#
+# **Pull requests, and pushes to main only.** Every change reaches main through a pull request, which
+# is checked once as the merge it would make; main is checked again after every merge. A pull
+# request's run gives way to a newer push to it. Every push to main runs in a group of its own, named
+# for the commit, so no merge's check is canceled by the next one.
+#
+# **Installed from uv.lock**, never resolved afresh: a run checks exactly the dependency tree a
+# developer gets from `uv sync --locked`, and a new release of a dependency cannot turn a green
+# commit red after the fact.
+#
+# **The actions are pinned by commit**, with the release beside it, because a tag is whatever its
+# maintainers move it to next. Dependabot proposes new pins.
+#
+# **Read access and nothing more.** No job writes to the repository.
+
+name: gate
 
 on:
   push:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: gate-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  # The uv every job uses, so a new uv release cannot change a run without a commit here.
+  UV_VERSION: "0.11.21"
+
 jobs:
   lint:
+    name: lint
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.11"
-      - run: pip install -e ".[dev]"
-      - run: ruff check src/ tests/
-      - run: ruff format --check src/ tests/
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --locked --extra dev
+      - run: uv run --locked ruff check src tests
+      - run: uv run --locked ruff format --check src tests
 
   test:
+    name: test (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
+      # Every version reports for itself; one failure hiding the others would mean a second push to
+      # learn the second thing.
+      fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12", "3.13"]
+        python: ["3.11", "3.12", "3.13"]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: ${{ matrix.python-version }}
-      - run: pip install -e ".[dev]"
-      - run: pytest -v
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+      - run: uv sync --locked --extra dev
+      - run: uv run --locked pytest -v
 
   testbed:
+    name: testbed (deterministic suite)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       TESTBED_MANAGE_ENV: "true"
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.11"
-      - run: pip install -e ".[dev]"
-      - run: python -m testbed.runners.run_suite pr
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --locked --extra dev
+      - run: uv run --locked python -m testbed.runners.run_suite pr
       - name: Upload testbed reports
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: testbed-reports
           path: testbed/runtime/reports/
           if-no-files-found: warn
 
   build:
+    name: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.11"
-      - run: pip install build
-      - run: python -m build
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv build
       - run: ls -la dist/
+
+  # Always run, because a job skipped after a failure above it reports as skipped, and a skipped
+  # required check is one a merge does not wait on. Anything but success from every job is a failure
+  # here, a cancellation and a skip included.
+  passed:
+    name: gate passed
+    needs: [lint, test, testbed, build]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "job results: $RESULTS"
+          if [ "$(jq -r 'map(select(. != "success")) | length' <<< "$RESULTS")" != 0 ]; then
+            echo "::error::Not every job of the gate succeeded."
+            exit 1
+          fi
