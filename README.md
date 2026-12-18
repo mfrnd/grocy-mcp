@@ -121,10 +121,10 @@ owner. Replace the owner in the example if you use a fork.
 | `sha-<short commit>` | one specific commit, for pinning (e.g. `sha-cc4eec1`) |
 | `1.2.3`, `1.2` | a released `v1.2.3` tag |
 
-Pull requests that touch the image build it for both architectures and smoke-test it, but publish
-nothing; so do pull requests that change `uv.lock`. The image installs exactly the runtime
-dependency versions pinned in `uv.lock` (hash-checked); only the build backend, hatchling, is
-fetched when the wheel is built. The installed package carries the `LICENSE`. To build the image
+Every pull request builds the image for both architectures and smoke-tests it, as part of the
+gate, and publishes nothing. The image installs exactly the runtime
+dependency versions pinned in `uv.lock` (hash-checked), and is built with the uv that `uv.lock`
+pins; only the build backend, hatchling, is fetched unpinned when the wheel is built. The installed package carries the `LICENSE`. To build the image
 locally: `docker build -t grocy-mcp .`.
 
 ## Quick start

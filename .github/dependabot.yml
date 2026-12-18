@@ -9,7 +9,8 @@
 #
 # **uv: the lock file only.** pyproject.toml states what the package accepts and is changed by a
 # person; the updates move the tree uv.lock pins inside those bounds, which is what CI and the
-# image install.
+# image install. uv itself is in that tree, as the `ci` group: its locked version is the uv of
+# every workflow and the uv the image is built with.
 #
 # **Actions: commit pins.** The workflows pin each action by commit with its release beside it;
 # Dependabot moves both together.
@@ -40,7 +41,9 @@ updates:
       python:
         patterns: ["*"]
 
-  # The Dockerfile's images, each a tag and its digest: the python base and the uv it builds with.
+  # The Dockerfile's python base, a tag and its digest. The uv image there is left alone: it only
+  # reads uv.lock to install the uv the lock pins, which the uv updates above move. Its registry,
+  # ghcr.io, also gives Dependabot no publication date, so the cooldown would not hold for it.
   # A python newer than the newest one the package supports is not proposed: the image moves to
   # it by hand, in the pull request that adds it to the supported versions and the gate.
   - package-ecosystem: docker
@@ -53,6 +56,7 @@ updates:
     ignore:
       - dependency-name: python
         versions: [">=3.16"]
+      - dependency-name: astral-sh/uv
     groups:
       images:
         patterns: ["*"]
