@@ -78,7 +78,7 @@ uv run --locked mypy
 grocy-mcp --transport stdio
 
 # Run MCP server (HTTP transport)
-grocy-mcp --transport streamable-http --host 0.0.0.0 --port 8000
+grocy-mcp --transport streamable-http --host 127.0.0.1 --port 8000
 
 # Run CLI
 grocy stock overview
