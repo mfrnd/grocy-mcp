@@ -201,4 +201,5 @@ comes from:
 ## License
 
 MIT, see [LICENSE](./LICENSE). The original project and every fork whose work is adopted here
-carry the same license.
+carry the same license. The copyright notice names the original author and, in one line, everyone
+who has contributed since.

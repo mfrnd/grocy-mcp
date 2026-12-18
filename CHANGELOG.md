@@ -167,6 +167,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   image, troubleshooting. The tool count is corrected to about 100
 - **Docs**: the README, `CONTRIBUTING.md` and the issue templates no longer address the reader
   directly, as the commit rules already ask of new text
+- **License**: the copyright notice gains a second line, "grocy-mcp contributors", below the
+  original author's, which is unchanged. The package metadata names "grocy-mcp contributors" as
+  its authors
 
 ### Removed
 

@@ -10,7 +10,7 @@ description = "MCP server and CLI for Grocy with workflow tools, planning helper
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
-authors = [{ name = "Moustafa Attia" }]
+authors = [{ name = "grocy-mcp contributors" }]
 keywords = ["grocy", "mcp", "cli", "home-automation", "ai-agents"]
 classifiers = [
     "Development Status :: 3 - Alpha",
