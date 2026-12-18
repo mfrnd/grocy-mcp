@@ -40,8 +40,9 @@ updates:
       python:
         patterns: ["*"]
 
-  # The Dockerfile's images: the python base (a tag) and the uv it builds with (a tag and its
-  # digest).
+  # The Dockerfile's images, each a tag and its digest: the python base and the uv it builds with.
+  # A python newer than the newest one the package supports is not proposed: the image moves to
+  # it by hand, in the pull request that adds it to the supported versions and the gate.
   - package-ecosystem: docker
     directory: /
     schedule:
@@ -49,6 +50,9 @@ updates:
       day: monday
     cooldown:
       default-days: 7
+    ignore:
+      - dependency-name: python
+        versions: [">=3.16"]
     groups:
       images:
         patterns: ["*"]

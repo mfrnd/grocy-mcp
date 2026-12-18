@@ -92,3 +92,15 @@ def test_readme_explains_that_the_image_namespace_is_the_repository_owner():
     flat = " ".join(section.split())
     assert "ghcr.io/<owner>/grocy-mcp" in flat and "a fork publishes under its own owner" in flat
     assert "a release tag does not move it" in flat
+
+
+def test_testbed_runs_on_the_python_the_image_has():
+    gate = (ROOT / ".github" / "workflows" / "gate.yml").read_text()
+    pyproject = (ROOT / "pyproject.toml").read_text()
+    bases = set(re.findall(r"^FROM python:(\d+\.\d+)-slim@sha256:", DOCKERFILE, flags=re.MULTILINE))
+    assert len(bases) == 1, f"both stages must use one digest-pinned python image, found {bases}"
+    (image_python,) = bases
+    assert f'\n  IMAGE_PYTHON_VERSION: "{image_python}"\n' in gate
+    testbed_job = gate.split("\n  testbed:\n")[1].split("\n  build:\n")[0]
+    assert "python-version: ${{ env.IMAGE_PYTHON_VERSION }}" in testbed_job
+    assert f"Programming Language :: Python :: {image_python}" in pyproject

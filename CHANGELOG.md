@@ -128,9 +128,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and how work adopted from another fork is committed and credited
 - **Python versions**: supported are Python 3.12 to 3.15. Python 3.11 is no longer supported and
   `requires-python` refuses it; 3.14 and 3.15 are new. The gate runs the tests on all four and
-  everything else (lint, types, the testbed, the build) on 3.12, where it used whatever Python
-  the runner had. uv moves from 0.11.21, which does not know Python 3.15, to 0.13.14 in the gate
-  and in the image build
+  lint, types and the build on 3.12, where they used whatever Python the runner had. uv moves
+  from 0.11.21, which does not know Python 3.15, to 0.13.14 in the gate and in the image build
+- **Container image**: runs Python 3.15 (was 3.12), with the base image pinned by digest, and
+  the gate runs the testbed on that same version. Dependabot proposes new builds of the base but
+  no Python newer than the supported range
 
 ### Removed
 

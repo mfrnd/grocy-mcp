@@ -36,9 +36,12 @@ env:
   # The uv every job uses, so a new uv release cannot change a run without a commit here.
   # Dependabot moves the uv image in the Dockerfile but not this; raise it by hand to match.
   UV_VERSION: "0.13.14"
-  # The Python of every job but `test`: the oldest supported one, so lint, types, the testbed and
-  # the build run on the floor that `requires-python` promises and not on whatever the runner has.
+  # The Python of lint, types and the build: the oldest supported one, the floor that
+  # `requires-python` promises, where syntax too new for it is caught.
   PYTHON_VERSION: "3.12"
+  # The Python of the testbed: the one the container image runs, so the end-to-end suite runs on
+  # what is deployed. It is the base image's version in the Dockerfile; raise both together.
+  IMAGE_PYTHON_VERSION: "3.15"
 
 jobs:
   lint:
@@ -111,7 +114,7 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: ${{ env.IMAGE_PYTHON_VERSION }}
           enable-cache: true
       - run: uv sync --locked --extra dev
       - run: uv run --locked python -m testbed.runners.run_suite pr
