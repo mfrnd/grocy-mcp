@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Agent instructions in AGENTS.md**: the instructions for coding agents moved from `CLAUDE.md`
+  to `AGENTS.md`, which Codex, Kiro, GitHub Copilot and others read. `CLAUDE.md` now only imports
+  it for Claude Code. Both files were listed in `.gitignore`, which would have hidden a new
+  `AGENTS.md` from `git add`; that entry is gone. `AGENTS.md` also gives the pull request rules in
+  short, and points to the tree where it used to repeat tool counts and a file list.
 - **Code scanning**: CodeQL runs the `security-and-quality` queries on the Python code and the
   GitHub Actions workflows for every pull request, every push to `main` and weekly
 - **Container image**: a `Dockerfile` and a workflow that build and publish a multi-architecture
@@ -91,7 +96,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `entity_update_tool` rejects a `userfields` key up front and points to `userfields_set_tool`
 - **Development**: dependencies are locked in `uv.lock`. Set up with
   `uv sync --locked --extra dev` and run the tools with `uv run --locked`, so every checkout
-  uses the same versions; README, CONTRIBUTING, SUPPORT and CLAUDE.md give those commands
+  uses the same versions; README, CONTRIBUTING, SUPPORT and AGENTS.md give those commands
 - **CI**: the `gate` workflow replaces `ci.yml`. It installs exactly `uv.lock` and runs lint, the
   format check, the tests on Python 3.11-3.13, the deterministic testbed suite and the build,
   and reports one `gate passed` check, which every merge to `main` requires

@@ -29,6 +29,4 @@ Thumbs.db
 
 # Config (may contain secrets)
 config.toml
-CLAUDE.md
-AGENTS.md
 testbed/runtime/

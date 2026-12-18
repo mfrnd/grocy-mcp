@@ -1,8 +1,15 @@
-# CLAUDE.md
+# AGENTS.md
+
+Instructions for coding agents working in this repository: Claude Code, Codex, Kiro, GitHub Copilot
+and others. This is the single source; `CLAUDE.md` only imports it, for agents that read that file
+and not this one.
 
 ## Project Overview
 
-**grocy-mcp** is an MCP (Model Context Protocol) server and CLI for controlling [Grocy](https://grocy.info/), a self-hosted pantry/household management system. It currently exposes about 50 MCP tools across stock management, shopping lists, recipes, chores, locations, tasks, meal planning, and entity CRUD — usable by AI agents via stdio/HTTP transport or directly via CLI.
+**grocy-mcp** is an MCP (Model Context Protocol) server and CLI for controlling [Grocy](https://grocy.info/), a self-hosted pantry/household management system. Its MCP tools cover stock management, shopping lists, recipes, chores, locations, tasks, meal planning and entity CRUD, usable by AI agents via stdio/HTTP transport or directly via CLI.
+
+This repository is the fork `mfrnd/grocy-mcp`. It is installed from git or run as a container image,
+and it is not published to PyPI.
 
 ## Tech Stack
 
@@ -18,42 +25,18 @@
 
 ## Repository Structure
 
-```
-src/grocy_mcp/
-├── __init__.py          # Package init, version (0.1.x)
-├── client.py            # Async HTTP client wrapping Grocy REST API
-├── config.py            # Config resolution: CLI args > env vars > TOML file
-├── models.py            # Pydantic models for all Grocy entities
-├── exceptions.py        # Typed exception hierarchy (GrocyError base)
-├── cli/
-│   └── app.py           # Typer CLI with command groups
-├── core/                # Business logic (transport-independent)
-│   ├── stock.py         # Stock operations (add, consume, transfer, search, etc.)
-│   ├── shopping.py      # Shopping list management
-│   ├── recipes.py       # Recipe listing, fulfillment, creation, editing
-│   ├── chores.py        # Chore tracking and execution
-│   ├── locations.py     # Storage location listing and creation
-│   ├── tasks.py         # Task management
-│   ├── meal_plan.py     # Meal plan management and shopping workflow
-│   ├── stock_journal.py # Stock history / transaction log
-│   ├── system.py        # System info and generic entity CRUD
-│   └── resolve.py       # Name-to-ID resolution for products, recipes, etc.
-└── mcp/
-    └── server.py        # FastMCP server defining 30 tools
-tests/
-├── conftest.py          # Shared fixtures (base_url, api_key, mock_api)
-├── test_client.py       # HTTP client tests
-├── test_config.py       # Config loading tests
-├── test_mcp.py          # MCP server tool tests
-├── test_cli.py          # CLI command tests
-├── test_stock.py        # Stock module tests
-├── test_shopping.py     # Shopping list tests
-├── test_recipes.py      # Recipe tests
-├── test_chores.py       # Chore tests
-├── test_system.py       # System/entity tests
-└── test_resolve.py      # Name resolution tests
-docs/specs/              # Design and implementation specs
-```
+Read the tree itself for what exists; this is only where things go.
+
+- `src/grocy_mcp/client.py`: async HTTP client wrapping the Grocy REST API
+- `src/grocy_mcp/config.py`: config resolution (CLI args > env vars > TOML file)
+- `src/grocy_mcp/models.py`, `workflow_models.py`: Pydantic models
+- `src/grocy_mcp/exceptions.py`: typed exception hierarchy (`GrocyError` base)
+- `src/grocy_mcp/core/`: business logic, transport-independent, one module per Grocy area
+- `src/grocy_mcp/mcp/server.py`: the FastMCP server and its tools
+- `src/grocy_mcp/cli/app.py`: the Typer CLI with its command groups
+- `tests/`: `test_<module>.py` per module, shared fixtures in `conftest.py`
+- `testbed/`: end-to-end workflow validation against a disposable Grocy (see `testbed/README.md`)
+- `docs/specs/`: design and implementation specs
 
 ## Common Commands
 
@@ -61,29 +44,31 @@ docs/specs/              # Design and implementation specs
 # Install in development mode (exactly the tree in uv.lock)
 uv sync --locked --extra dev
 
-# Run tests
+# The checks to run before pushing: lint, format, types, tests
+uv run --locked ruff check src tests
+uv run --locked ruff format --check src tests
+uv run --locked mypy
 uv run --locked pytest -v
+
+# Apply the formatter
+uv run --locked ruff format src tests
 
 # Run a specific test file
 uv run --locked pytest tests/test_stock.py -v
 
-# Lint and format
-uv run --locked ruff check src tests
-uv run --locked ruff format src tests
-
-# Type check (files and settings in pyproject.toml)
-uv run --locked mypy
-
 # Run MCP server (stdio transport, for Claude Desktop/Code)
-grocy-mcp --transport stdio
+uv run --locked grocy-mcp --transport stdio
 
-# Run MCP server (HTTP transport)
-grocy-mcp --transport streamable-http --host 127.0.0.1 --port 8000
+# Run MCP server (HTTP transport; it has no authentication, so bind loopback)
+uv run --locked grocy-mcp --transport streamable-http --host 127.0.0.1 --port 8000
 
 # Run CLI
-grocy stock overview
-grocy shopping view
+uv run --locked grocy stock overview
+uv run --locked grocy shopping view
 ```
+
+CI's `gate` workflow runs the four checks plus the deterministic testbed suite (which needs Docker)
+and `uv build`. After changing a dependency in `pyproject.toml`, run `uv lock` in the same commit.
 
 ## Architecture
 
@@ -123,11 +108,47 @@ grocy shopping view
 - All I/O is async — tests use `pytest-asyncio` with `asyncio_mode = "auto"`
 - HTTP calls mocked with `respx` — no real Grocy instance needed
 - Fixtures in `conftest.py`: `base_url`, `api_key`, `mock_api`
-- Each core module has a corresponding `test_{module}.py`
+- Tests are in `tests/test_{module}.py`; a new core module gets one
 
 ### Models
 - All Pydantic models use `model_config = {"extra": "allow"}` for forward compatibility with Grocy API changes
 - Some models use `populate_by_name = True` for alias support
+
+## Pull Requests
+
+[CONTRIBUTING.md](./CONTRIBUTING.md#pull-requests) has the rules in full. In short:
+
+- **Target**: a pull request goes to `main` of `mfrnd/grocy-mcp`, never to the repository this one
+  was forked from, which GitHub and `gh` offer as the target:
+  `gh pr create --repo mfrnd/grocy-mcp --base main`. Never open, comment on or push to anything in
+  another fork.
+- **One at a time**: open the next pull request when the one before it is merged, on a branch
+  rebased onto the new `main`. No pull request targets another one's branch.
+- **Complete**: a pull request also changes every test, document, comment, setting and changelog
+  entry that it makes untrue. Search the whole repository for each claim the change touches.
+- **Checks**: every change reaches `main` through a pull request whose `gate passed` check is
+  green. Run the checks above before pushing.
+- **Merging**: with a merge commit, on a branch rebased onto `main` (`git rebase main`, then
+  force-push). Never squash, never use "Update branch", and leave the merging to the maintainer.
+- **Changelog**: add a `CHANGELOG.md` entry under `Unreleased`, at the end of its section, and fill
+  in the pull request template.
+- **Commits**: one logical change each, passing the checks on its own. Subject in the imperative,
+  at most 72 characters; body wrapped at 72, saying what and why; plain ASCII punctuation; file
+  names, commands and identifiers in backticks. Do not address the reader ("you", "your") in commit
+  messages, documentation or pull request descriptions. Commit with the identity the clone is
+  configured with, and do not change it.
+- **Work from other forks**: adopt a change as a new commit, never as a merge or an unchanged
+  cherry-pick. End it with `Co-authored-by: Name <ID+login@users.noreply.github.com>` for the
+  original author, name the original in the message in plain words ("Adopted from commit
+  `<full id>` in owner/repo by Name") and say what was changed against it. Write the message here
+  and copy nothing from the original that acts on a repository: no `#123`, no closing keyword such
+  as "Fixes", no URL of an issue, a pull request or a commit.
+- **No notifications**: never write an at-mention or an `owner/repo#123` reference in a commit
+  message, a pull request or a comment: both notify people. Credit the authors of other forks in
+  plain text.
+- **Tags and releases**: never push with `--tags`; every `v*` tag that reaches the repository
+  publishes an image. A release is the maintainer's step, described in `SUPPORT.md`. This fork is
+  not published to PyPI; do not add publishing steps.
 
 ## Entry Points
 
