@@ -34,7 +34,8 @@ permissions:
 
 env:
   # The uv every job uses, so a new uv release cannot change a run without a commit here.
-  # Dependabot moves the uv image in the Dockerfile but not this; raise it by hand to match.
+  # Dependabot moves the uv image in the Dockerfile but not this; raise it by hand to match, here
+  # and in codeql.yml.
   UV_VERSION: "0.13.14"
   # The Python of lint, types and the build: the oldest supported one, the floor that
   # `requires-python` promises, where syntax too new for it is caught.
@@ -58,8 +59,11 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: true
       - run: uv sync --locked --extra dev
-      - run: uv run --locked ruff check src tests
-      - run: uv run --locked ruff format --check src tests
+      - run: uv run --locked ruff check src tests tools
+      - run: uv run --locked ruff format --check src tests tools
+      # The one spelling of a CodeQL suppression comment, which CONTRIBUTING.md gives under
+      # "Code scanning": every other one is refused here, before CodeQL reads it.
+      - run: uv run --locked python tools/suppressions.py
 
   # ruff does no type inference, so it finds none of what a type checker reports (a wrong argument
   # type, an Optional dereference, a typo'd attribute). Files and settings are in pyproject.toml.

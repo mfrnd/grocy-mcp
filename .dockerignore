@@ -14,6 +14,7 @@ dist
 build
 tests
 testbed
+tools
 docs
 .idea
 .vscode

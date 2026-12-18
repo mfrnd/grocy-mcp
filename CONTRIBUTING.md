@@ -19,11 +19,15 @@ Before submitting a PR, make sure everything passes. The `gate` workflow runs th
 deterministic testbed suite and the build; every merge to `main` requires its `gate passed` check:
 
 ```bash
-uv run --locked ruff check src tests
-uv run --locked ruff format --check src tests
+uv run --locked ruff check src tests tools
+uv run --locked ruff format --check src tests tools
 uv run --locked mypy
+uv run --locked python tools/suppressions.py
 uv run --locked pytest -v
 ```
+
+`tools/suppressions.py` checks how CodeQL suppression comments are written; see
+[Code scanning](#code-scanning).
 
 ## Code style
 
@@ -58,6 +62,37 @@ call into these shared modules. If you add a new feature:
 - Mock HTTP calls with `respx` or `unittest.mock.AsyncMock`
 - No real Grocy instance is needed for unit tests
 - Integration tests in `test_integration.py` are opt-in (set `GROCY_URL` and `GROCY_API_KEY`)
+
+## Code scanning
+
+The `codeql` workflow analyses the Python code and the workflows with CodeQL's
+`security-and-quality` queries on every pull request, on every push to `main` and once a week. Its
+`code scanning passed` check fails on any finding that nothing suppresses, anywhere in the code and
+not only on the lines a pull request changes.
+
+- Fix a finding, or suppress it where it is, with the reason. The one spelling is a comment of its
+  own directly above the line the finding is on, naming the rule and then saying why the finding
+  stays: `# codeql[py/rule-id] reason`. Two findings on one line get a marker each in the same
+  comment: `# codeql[py/one] codeql[py/two] reason`.
+- `tools/suppressions.py`, which the gate's `lint` job runs, refuses every other spelling: a list
+  in one marker, a rule in upper case, a marker after code on its line or with a blank line or
+  another comment under it, a missing reason, `lgtm` in any form and a `noqa` without codes. The
+  last two suppress more than they appear to: CodeQL reads a bare `noqa` as a suppression of every
+  rule on its line, so name the ruff codes after it (`# noqa: F401`).
+- A pull request that adds, changes or removes a suppression gets a review thread on it from the
+  workflow, naming the rule, its severity and the reason, and one comment that lists what the
+  pull request suppresses. Resolve the thread once the suppression is accepted. A thread whose
+  suppression is no longer in the pull request is deleted again, unless somebody answered in it
+  or resolved it.
+- A finding in a workflow cannot be suppressed, because CodeQL has no suppression query for GitHub
+  Actions. It is fixed.
+- On `main` and on the weekly run, the alert of every suppressed finding is dismissed in the
+  Security tab with the reason from its comment, and opened again once the code no longer
+  suppresses it.
+- On a pull request from a fork the check fails: the workflow's token may not write to such a
+  pull request, and the review fails rather than leave a suppression unseen.
+
+The scripts are in `tools/`, with their tests in `tests/tools/`.
 
 ## Security
 

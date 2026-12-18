@@ -37,6 +37,12 @@ dev = [
     "pytest-asyncio>=0.24",
     "respx>=0.22",
     "ruff>=0.17.4",
+    # Only `tools/suppressions.py` reads them: a grammar of Python, the one language here that
+    # CodeQL takes suppressions in, so that a comment is found where the language has one and
+    # never inside a string. tree-sitter and the floors come from `mfrnd/KeePassGate`, where the
+    # tools were written.
+    "tree-sitter>=0.26",
+    "tree-sitter-python>=0.25",
 ]
 
 [project.scripts]
@@ -51,11 +57,18 @@ Issues = "https://github.com/mfrnd/grocy-mcp/issues"
 [tool.ruff]
 target-version = "py312"
 line-length = 100
+# Where first-party imports are looked for: the defaults, and `tools`, whose scripts import each
+# other by name.
+src = [".", "src", "tools"]
 
 [tool.mypy]
 python_version = "3.12"
-files = ["src", "tests", "testbed"]
+files = ["src", "tests", "testbed", "tools"]
+# The tools are scripts rather than a package, and import each other by name.
+mypy_path = "tools"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+# The tools are scripts rather than a package, so their tests import them from where they are.
+pythonpath = ["tools"]

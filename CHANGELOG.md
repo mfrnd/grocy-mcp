@@ -139,6 +139,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Container image**: runs Python 3.15 (was 3.12), with the base image pinned by digest, and
   the gate runs the testbed on that same version. Dependabot proposes new builds of the base but
   no Python newer than the supported range
+- **Code scanning**: the `codeql` workflow now reports one `code scanning passed` check, which
+  fails on any CodeQL finding that nothing suppresses, anywhere in the code. A finding is fixed,
+  or suppressed where it is with `# codeql[py/rule-id] reason`; `tools/suppressions.py`, which
+  the gate's `lint` job runs, refuses every other spelling. A pull request that adds, changes or
+  removes a suppression gets a review thread and a summary comment from the workflow, and on
+  `main` the Security tab lists every suppression as a dismissed alert with its reason. The
+  scripts are in `tools/`, adopted from mfrnd/KeePassGate without its C# support; ruff, mypy and
+  pytest cover `tools` and `tests/tools`, and `tree-sitter` and `tree-sitter-python` are new dev
+  dependencies. `CONTRIBUTING.md` has the rules under "Code scanning"
 
 ### Removed
 
