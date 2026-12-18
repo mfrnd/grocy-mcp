@@ -109,6 +109,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reaches the port can use every tool with the server's Grocy API key. Its example for a local
   HTTP server binds `127.0.0.1`, and the container section says to keep the port unpublished behind
   a reverse proxy that authenticates
+- **Dependency updates**: Dependabot proposes one grouped pull request a week per ecosystem for
+  `uv.lock` (lock file only), the commit-pinned actions and the Dockerfile's images (the python
+  base and the uv it builds with); a version update waits until the release is seven days old.
+  `docker.yml`'s actions are pinned by commit. `ruff` and `mypy` are given as ranges in
+  `pyproject.toml` like every other dependency, so the lock holds their versions and those updates
+  reach them
 
 ### Removed
 

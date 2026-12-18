@@ -11,7 +11,7 @@
 #
 # **Installed from uv.lock**, never resolved afresh: a run checks exactly the dependency tree a
 # developer gets from `uv sync --locked`, and a new release of a dependency cannot turn a green
-# commit red after the fact.
+# commit red after the fact. Updating the lock is a pull request of its own (see dependabot.yml).
 #
 # **The actions are pinned by commit**, with the release beside it, because a tag is whatever its
 # maintainers move it to next. Dependabot proposes new pins.
@@ -34,6 +34,7 @@ permissions:
 
 env:
   # The uv every job uses, so a new uv release cannot change a run without a commit here.
+  # Dependabot moves the uv image in the Dockerfile but not this; raise it by hand to match.
   UV_VERSION: "0.11.21"
 
 jobs:
