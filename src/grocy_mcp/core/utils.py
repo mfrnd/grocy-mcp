@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
+from typing import Any
 
 _DATETIME_FORMATS = [
     "%Y-%m-%d %H:%M:%S",
@@ -34,7 +35,7 @@ def is_iso_date(value: str) -> bool:
 AMOUNT_DECIMALS = 6
 
 
-def tidy_amount(value: object) -> float | None:
+def tidy_amount(value: Any) -> float | None:
     """Round an amount to remove float noise (e.g. 1.0000000000000007); None if not a number."""
     try:
         return round(float(value), AMOUNT_DECIMALS) + 0.0
