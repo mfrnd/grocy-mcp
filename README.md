@@ -61,7 +61,8 @@ Grocy already has a solid REST API, but most day-to-day interactions still requi
 
 ## Current status
 
-This project is in active development; the current version is `0.2.0`.
+This project is in active development. `pyproject.toml` has the version, and
+[CHANGELOG.md](./CHANGELOG.md) has what changed since the last release.
 
 - Python: `3.12` to `3.15`
 - Grocy: `v4.4.1+`
