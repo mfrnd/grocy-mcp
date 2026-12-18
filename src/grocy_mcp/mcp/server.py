@@ -6,6 +6,7 @@ import argparse
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastmcp import FastMCP
 
@@ -127,7 +128,7 @@ async def _get_client() -> AsyncIterator[GrocyClient]:
         yield client
 
 
-def _parse_json_arg(value: str, label: str) -> dict | list:
+def _parse_json_arg(value: str, label: str) -> Any:
     """Parse a JSON tool argument and raise a user-facing validation error on failure."""
     try:
         return json.loads(value)

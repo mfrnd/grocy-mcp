@@ -21,6 +21,7 @@ deterministic testbed suite and the build; every merge to `main` requires its `g
 ```bash
 uv run --locked ruff check src tests
 uv run --locked ruff format --check src tests
+uv run --locked mypy
 uv run --locked pytest -v
 ```
 

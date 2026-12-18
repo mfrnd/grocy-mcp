@@ -491,6 +491,7 @@ Run checks (CI's `gate` workflow runs these, plus the testbed suite and the buil
 uv run --locked pytest -v
 uv run --locked ruff check src tests
 uv run --locked ruff format --check src tests
+uv run --locked mypy
 ```
 
 Run a specific test:

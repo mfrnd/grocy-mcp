@@ -6,12 +6,13 @@ import argparse
 import asyncio
 
 from testbed.config import TestbedConfig
+from testbed.models import SupportedMode, SupportedSource
 from testbed.runners.common import source_ready
 from testbed.runners.run_scenario import run_scenario
 from testbed.seed.manage import ensure_demo_environment, reset_demo_data
 
 
-SUITES = {
+SUITES: dict[str, list[tuple[str, SupportedMode, SupportedSource, str]]] = {
     "pr": [
         ("receipt-stock-basic", "cli", "golden", "in_process"),
         ("receipt-stock-basic", "mcp", "golden", "in_process"),

@@ -59,6 +59,7 @@ async def shopping_list_add(
     if not product and not (note or "").strip():
         raise GrocyValidationError("Give a product, or a note for a note-only line.")
     if not product:
+        assert note is not None  # the check above requires a note when there is no product
         wanted = _normalize_note(note)
         match = None
         if skip_if_present:

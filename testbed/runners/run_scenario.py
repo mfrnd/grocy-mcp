@@ -15,7 +15,13 @@ from grocy_mcp.mcp.server import create_mcp_server
 from testbed.config import TestbedConfig
 from testbed.evaluators.report import write_report
 from testbed.evaluators.state import assert_expected_outcome, capture_state
-from testbed.models import RunReport, ScenarioConfirmation, ScenarioManifest
+from testbed.models import (
+    RunReport,
+    ScenarioConfirmation,
+    ScenarioManifest,
+    SupportedMode,
+    SupportedSource,
+)
 from testbed.runners.common import (
     build_stock_apply_items,
     flatten_shopping_actions,
@@ -340,8 +346,8 @@ def json_dumps(value: object) -> str:
 
 async def run_scenario(
     scenario_id: str,
-    mode: str,
-    source: str,
+    mode: SupportedMode,
+    source: SupportedSource,
     provider_model: str | None = None,
     mcp_transport: str = "in_process",
 ) -> RunReport:

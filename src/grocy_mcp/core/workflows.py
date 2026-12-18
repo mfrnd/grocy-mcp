@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from collections import defaultdict
-from typing import TypeVar
+from typing import Literal, TypeVar
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
@@ -127,7 +127,7 @@ async def workflow_match_products_preview_data(
             ]
             matched_products = _dedupe_products(substring_matches)
 
-        status = "unmatched"
+        status: Literal["matched", "ambiguous", "unmatched"] = "unmatched"
         matched_product_id: int | None = None
         matched_product_name: str | None = None
         if len(matched_products) == 1:
@@ -261,14 +261,14 @@ async def workflow_shopping_reconcile_preview_data(
     shopping_items = await client.get_shopping_list(list_id)
 
     state_by_product: dict[int, list[dict]] = defaultdict(list)
-    for item in shopping_items:
-        product_id = item.get("product_id")
+    for shopping_item in shopping_items:
+        product_id = shopping_item.get("product_id")
         if product_id is None:
             continue
         state_by_product[int(product_id)].append(
             {
-                "shopping_item_id": int(item["id"]),
-                "remaining_amount": float(item.get("amount", 0)),
+                "shopping_item_id": int(shopping_item["id"]),
+                "remaining_amount": float(shopping_item.get("amount", 0)),
             }
         )
 
@@ -306,7 +306,7 @@ async def workflow_shopping_reconcile_preview_data(
                 state["remaining_amount"] = new_amount
                 remaining_purchase = 0
 
-        status = "unmatched"
+        status: Literal["matched", "partial", "unmatched"] = "unmatched"
         if actions and remaining_purchase == 0:
             status = "matched"
         elif actions:

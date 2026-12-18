@@ -8,6 +8,7 @@ import os
 import subprocess
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 from grocy_mcp.workflow_models import WorkflowNormalizedInputItem
 from testbed.adapters import create_adapter
@@ -168,7 +169,7 @@ def temporary_env(updates: dict[str, str]) -> Iterator[None]:
                 os.environ[key] = value
 
 
-def run_cli_json(config: TestbedConfig, args: list[str]) -> dict | list:
+def run_cli_json(config: TestbedConfig, args: list[str]) -> Any:
     env = {
         **os.environ,
         "GROCY_URL": config.proxy_url,

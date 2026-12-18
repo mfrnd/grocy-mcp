@@ -99,15 +99,15 @@ def assert_expected_outcome(
     shopping_snapshot = after.get("shopping_lists", {})
     for shopping_list in expected.shopping_lists:
         list_snapshot = shopping_snapshot.get(shopping_list.list_name, {})
-        for item in shopping_list.items:
-            actual_amount = float(list_snapshot.get(item.product, 0))
+        for shopping_item in shopping_list.items:
+            actual_amount = float(list_snapshot.get(shopping_item.product, 0))
             assertions.append(
                 {
-                    "name": f"shopping:{shopping_list.list_name}:{item.product}",
+                    "name": f"shopping:{shopping_list.list_name}:{shopping_item.product}",
                     "passed": math.isclose(
-                        actual_amount, float(item.amount), rel_tol=1e-9, abs_tol=1e-9
+                        actual_amount, float(shopping_item.amount), rel_tol=1e-9, abs_tol=1e-9
                     ),
-                    "expected": item.amount,
+                    "expected": shopping_item.amount,
                     "actual": actual_amount,
                 }
             )

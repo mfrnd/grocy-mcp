@@ -44,7 +44,8 @@ Before cutting a release:
 1. Run `uv run --locked pytest -q`
 2. Run `uv run --locked ruff check src tests`
 3. Run `uv run --locked ruff format --check src tests`
-4. Ensure README, roadmap, and current design/implementation docs match the code
-5. Ensure any changed workflow JSON contract is reflected in the workflow design doc
-6. Update `CHANGELOG.md`
-7. Confirm CLI and MCP parity for newly added first-class surfaces
+4. Run `uv run --locked mypy`
+5. Ensure README, roadmap, and current design/implementation docs match the code
+6. Ensure any changed workflow JSON contract is reflected in the workflow design doc
+7. Update `CHANGELOG.md`
+8. Confirm CLI and MCP parity for newly added first-class surfaces

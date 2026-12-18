@@ -14,6 +14,7 @@
 - **Build System**: Hatchling
 - **Test Framework**: pytest + pytest-asyncio + respx (HTTP mocking)
 - **Linter/Formatter**: Ruff
+- **Type checker**: mypy (`[tool.mypy]` in pyproject.toml; checks src, tests and testbed)
 
 ## Repository Structure
 
@@ -69,6 +70,9 @@ uv run --locked pytest tests/test_stock.py -v
 # Lint and format
 uv run --locked ruff check src tests
 uv run --locked ruff format src tests
+
+# Type check (files and settings in pyproject.toml)
+uv run --locked mypy
 
 # Run MCP server (stdio transport, for Claude Desktop/Code)
 grocy-mcp --transport stdio
@@ -134,4 +138,4 @@ Defined in `pyproject.toml`:
 ## Dependencies
 
 **Runtime**: fastmcp, httpx, typer, pydantic, platformdirs
-**Dev**: pytest, pytest-asyncio, respx, ruff
+**Dev**: pytest, pytest-asyncio, respx, ruff, mypy
