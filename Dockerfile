@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # uv, pinned by version and digest; Dependabot moves both together.
-FROM ghcr.io/astral-sh/uv:0.11.21@sha256:ff07b86af50d4d9391d9daf4ff89ce427bc544f9aae87057e69a1cc0aa369946 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8 AS uv
 
 # ---- build: the wheel, plus the runtime requirements exported from uv.lock --------------------
 FROM python:3.12-slim AS build

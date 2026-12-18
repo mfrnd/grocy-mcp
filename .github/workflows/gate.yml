@@ -35,7 +35,7 @@ permissions:
 env:
   # The uv every job uses, so a new uv release cannot change a run without a commit here.
   # Dependabot moves the uv image in the Dockerfile but not this; raise it by hand to match.
-  UV_VERSION: "0.11.21"
+  UV_VERSION: "0.13.14"
 
 jobs:
   lint:
