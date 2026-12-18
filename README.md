@@ -2,7 +2,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/grocy-mcp)](https://pypi.org/project/grocy-mcp/)
 [![Python](https://img.shields.io/pypi/pyversions/grocy-mcp)](https://pypi.org/project/grocy-mcp/)
-[![CI](https://github.com/moustafattia/grocy-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/moustafattia/grocy-mcp/actions/workflows/ci.yml)
+[![gate](https://github.com/mfrnd/grocy-mcp/actions/workflows/gate.yml/badge.svg)](https://github.com/mfrnd/grocy-mcp/actions/workflows/gate.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/moustafattia/grocy-mcp/blob/main/LICENSE)
 
 Python MCP server and CLI for [Grocy](https://grocy.info/).
@@ -482,7 +482,7 @@ cd grocy-mcp
 uv sync --locked --extra dev
 ```
 
-Run checks:
+Run checks (CI's `gate` workflow runs these, plus the testbed suite and the build):
 
 ```bash
 uv run --locked pytest -v
