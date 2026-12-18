@@ -20,15 +20,15 @@ It covers both intended integration paths:
 From the repo root:
 
 ```bash
-python -m testbed.seed.reset_demo_env
-python -m testbed.runners.run_suite pr
+uv run --locked python -m testbed.seed.reset_demo_env
+uv run --locked python -m testbed.runners.run_suite pr
 ```
 
 Run a single scenario:
 
 ```bash
-python -m testbed.runners.run_scenario receipt-stock-basic --mode cli --source golden
-python -m testbed.runners.run_scenario receipt-stock-basic --mode mcp --source golden
+uv run --locked python -m testbed.runners.run_scenario receipt-stock-basic --mode cli --source golden
+uv run --locked python -m testbed.runners.run_scenario receipt-stock-basic --mode mcp --source golden
 ```
 
 Run the nightly/manual matrix once provider credentials are configured:
@@ -38,7 +38,7 @@ export OPENAI_API_KEY=...
 export TESTBED_OPENAI_MODEL=...
 export ANTHROPIC_API_KEY=...
 export TESTBED_ANTHROPIC_MODEL=...
-python -m testbed.runners.run_suite nightly
+uv run --locked python -m testbed.runners.run_suite nightly
 ```
 
 ## Environment variables

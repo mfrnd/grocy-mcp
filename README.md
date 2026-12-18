@@ -474,34 +474,34 @@ tests/
 
 ## Development
 
-Clone and install for local development:
+Clone and install for local development (this needs [uv](https://docs.astral.sh/uv/)):
 
 ```bash
 git clone https://github.com/moustafattia/grocy-mcp
 cd grocy-mcp
-pip install -e ".[dev]"
+uv sync --locked --extra dev
 ```
 
 Run checks:
 
 ```bash
-pytest -v
-ruff check src/ tests/
-ruff format --check src/ tests/
+uv run --locked pytest -v
+uv run --locked ruff check src tests
+uv run --locked ruff format --check src tests
 ```
 
 Run a specific test:
 
 ```bash
-pytest tests/test_stock.py -v
-pytest tests/test_stock.py::test_stock_overview -v
+uv run --locked pytest tests/test_stock.py -v
+uv run --locked pytest tests/test_stock.py::test_stock_overview -v
 ```
 
 Run the deterministic end-to-end testbed:
 
 ```bash
-python -m testbed.seed.reset_demo_env
-python -m testbed.runners.run_suite pr
+uv run --locked python -m testbed.seed.reset_demo_env
+uv run --locked python -m testbed.runners.run_suite pr
 ```
 
 ## Troubleshooting

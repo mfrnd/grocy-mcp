@@ -87,6 +87,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `stock_open_tool` returns a clear message (product, unopened and opened amounts) instead of a raw
   API error when there is not enough unopened stock
 - `entity_update_tool` rejects a `userfields` key up front and points to `userfields_set_tool`
+- **Development**: dependencies are locked in `uv.lock`. Set up with
+  `uv sync --locked --extra dev` and run the tools with `uv run --locked`, so every checkout
+  uses the same versions; README, CONTRIBUTING, SUPPORT and CLAUDE.md give those commands
 
 ### Added (earlier)
 

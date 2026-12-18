@@ -57,18 +57,18 @@ docs/specs/              # Design and implementation specs
 ## Common Commands
 
 ```bash
-# Install in development mode
-pip install -e ".[dev]"
+# Install in development mode (exactly the tree in uv.lock)
+uv sync --locked --extra dev
 
 # Run tests
-pytest -v
+uv run --locked pytest -v
 
 # Run a specific test file
-pytest tests/test_stock.py -v
+uv run --locked pytest tests/test_stock.py -v
 
 # Lint and format
-ruff check src/ tests/
-ruff format src/ tests/
+uv run --locked ruff check src tests
+uv run --locked ruff format src tests
 
 # Run MCP server (stdio transport, for Claude Desktop/Code)
 grocy-mcp --transport stdio
