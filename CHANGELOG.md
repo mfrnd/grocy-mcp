@@ -161,6 +161,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a second pin in the `Dockerfile`. Dependabot moves it with the rest of the lock, after its
   cooldown. The uv image in the `Dockerfile` is now a fixed bootstrap that only installs the
   locked uv
+- **Docs**: the README, `CONTRIBUTING.md` and the issue templates no longer address the reader
+  directly, as the commit rules already ask of new text. The README headings "Choose your path"
+  and "Pick your path" are now "Where to start" and "Start the server or use the CLI", and the
+  placeholder for the API key reads `grocy-api-key-here`
 
 ### Removed
 

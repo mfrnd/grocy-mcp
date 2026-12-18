@@ -11,18 +11,18 @@ Python MCP server and CLI for [Grocy](https://grocy.info/).
 - an MCP server for tools like Claude Desktop, Claude Code, and other MCP clients
 - a `grocy` CLI for direct command-line use
 
-## Choose your path
+## Where to start
 
-- Want to connect Grocy to Claude, ChatGPT, or another MCP client? Install `grocy-mcp`, run the MCP server, and point your client at it.
-- Want to manage Grocy from the terminal? Install the package and use the `grocy` CLI directly.
-- Want to build chat, OCR, or photo-driven flows? Normalize items outside this repo, then call the workflow preview/apply tools here.
+- To connect Grocy to Claude, ChatGPT, or another MCP client: install `grocy-mcp`, run the MCP server, and point the client at it.
+- To manage Grocy from the terminal: install the package and use the `grocy` CLI directly.
+- To build chat, OCR, or photo-driven flows: normalize items outside this repo, then call the workflow preview/apply tools here.
 
-If you only want the fastest possible first run, this is enough:
+For the fastest possible first run, this is enough:
 
 ```bash
 uv tool install git+https://github.com/mfrnd/grocy-mcp
 export GROCY_URL="https://grocy.example.com"
-export GROCY_API_KEY="your-api-key-here"
+export GROCY_API_KEY="grocy-api-key-here"
 grocy stock overview
 ```
 
@@ -113,7 +113,7 @@ arguments as the `command:` to change it, or use `--entrypoint grocy` to run the
 
 The image is published under the owner of the repository that runs the workflow, so the name is
 `ghcr.io/<owner>/grocy-mcp`: `mfrnd` for this repository, and a fork publishes under its own
-owner. Replace the owner in the example if you use a fork.
+owner. For a fork, replace the owner in the example.
 
 | Tag | Meaning |
 | --- | --- |
@@ -131,20 +131,20 @@ locally: `docker build -t grocy-mcp .`.
 
 ### 1. Configure access to Grocy
 
-Use whichever option fits your environment best.
+Any one of these options is enough.
 
 Bash / zsh:
 
 ```bash
 export GROCY_URL="https://grocy.example.com"
-export GROCY_API_KEY="your-api-key-here"
+export GROCY_API_KEY="grocy-api-key-here"
 ```
 
 PowerShell:
 
 ```powershell
 $env:GROCY_URL = "https://grocy.example.com"
-$env:GROCY_API_KEY = "your-api-key-here"
+$env:GROCY_API_KEY = "grocy-api-key-here"
 ```
 
 Or create a config file:
@@ -152,7 +152,7 @@ Or create a config file:
 ```toml
 [grocy]
 url = "https://grocy.example.com"
-api_key = "your-api-key-here"
+api_key = "grocy-api-key-here"
 ```
 
 Expected config path:
@@ -161,9 +161,9 @@ Expected config path:
 - macOS: `~/Library/Application Support/grocy-mcp/config.toml`
 - Windows: platform-specific `grocy-mcp/config.toml` config dir via `platformdirs`
 
-### 2. Pick your path
+### 2. Start the server or use the CLI
 
-If you want to use an MCP client such as Claude Desktop or Claude Code, start the server:
+For an MCP client such as Claude Desktop or Claude Code, start the server:
 
 Local stdio clients:
 
@@ -182,7 +182,7 @@ including those that change or delete data, with the server's Grocy API key. `--
 `0.0.0.0` (all interfaces), so give `127.0.0.1` unless something that authenticates its callers,
 such as a reverse proxy, sits in front. See [Container image](#container-image).
 
-If you just want the CLI, run a command immediately:
+For the CLI alone, run a command immediately:
 
 ```bash
 grocy stock overview
@@ -191,7 +191,7 @@ grocy recipes list
 grocy chores overdue
 ```
 
-If you want structured output for scripts or LLM clients:
+For structured output for scripts or LLM clients:
 
 ```bash
 grocy --json stock overview
@@ -210,7 +210,7 @@ Example Claude Desktop / Claude Code-style MCP configuration:
       "args": ["--transport", "stdio"],
       "env": {
         "GROCY_URL": "https://grocy.example.com",
-        "GROCY_API_KEY": "your-api-key-here"
+        "GROCY_API_KEY": "grocy-api-key-here"
       }
     }
   }
@@ -317,15 +317,15 @@ Entry IDs are **not stable**: any booking (transfer, consume, open, inventory, u
 edit) can replace or split entries, and undoing a consume brings the unit back as a *new* entry.
 List the entries again right before every edit instead of reusing an ID. The edit tool reads the
 entry itself and refuses to write (nothing is written) if it changes *while the edit is in
-progress*; it cannot know what you saw when you listed it, so an entry that kept its ID but changed
-since your listing would receive a correction based on the old view. Both tools rewrite history, so
+progress*; it cannot know what the listing showed earlier, so an entry that kept its ID but changed
+since that listing would receive a correction based on the old view. Both tools rewrite history, so
 confirm with the user first.
 
 ### "Add a new recipe from a description"
 
 1. `stock_search_tool("flour")` — find product IDs for ingredients
 2. `recipe_create_tool("Banana Bread", "Easy banana bread", '[{"product_id": 3, "amount": 2}, ...]')` — create the recipe
-3. `recipe_fulfillment_tool("Banana Bread")` — check if you can make it right away
+3. `recipe_fulfillment_tool("Banana Bread")` — check whether it can be made right away
 
 ## Workflow-oriented chat and vision examples
 
@@ -526,11 +526,11 @@ uv run --locked python -m testbed.runners.run_suite pr
 
 **"Grocy URL not configured"**
 Set `GROCY_URL` via environment variable, config file, or `--url` flag. The URL
-should be the base URL of your Grocy instance (e.g. `https://grocy.example.com`),
+should be the base URL of the Grocy instance (e.g. `https://grocy.example.com`),
 not the API endpoint.
 
 **"Auth failed (401)"**
-Your API key is invalid or expired. Generate a new one in Grocy under
+The API key is invalid or expired. Generate a new one in Grocy under
 Settings → Manage API keys. Pass it via `GROCY_API_KEY`, config file, or `--api-key`.
 
 **"Connection failed" or timeouts**
@@ -540,13 +540,13 @@ forwarding.
 
 **"No products found matching '...'"**
 The name resolver uses case-insensitive substring matching. Check `grocy stock search`
-to see available product names. You can also pass numeric IDs directly.
+to see available product names. Numeric IDs can also be passed directly.
 
 **"Multiple products match '...'"**
 Be more specific with the name, or use the numeric ID shown in the error message.
 
 **MCP server not connecting in Claude Desktop**
-Make sure the `command` in your MCP config points to the `grocy-mcp` executable
+Make sure the `command` in the MCP config points to the `grocy-mcp` executable
 and that `GROCY_URL` and `GROCY_API_KEY` are set in the `env` block. Check
 Claude Desktop logs for error details.
 

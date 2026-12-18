@@ -1,6 +1,6 @@
 # Contributing to grocy-mcp
 
-Thank you for your interest in contributing. This guide covers the basics.
+Contributions are welcome. This guide covers the basics.
 
 ## Getting started
 
@@ -49,7 +49,7 @@ Instructions for coding agents (Claude Code, Codex, Kiro, GitHub Copilot and oth
 ## Architecture
 
 All business logic lives in `src/grocy_mcp/core/`. Both the MCP server and CLI
-call into these shared modules. If you add a new feature:
+call into these shared modules. For a new feature:
 
 1. Add the core logic in `core/`
 2. Wire it into `mcp/server.py` (MCP tool)
