@@ -13,6 +13,9 @@
 # developer gets from `uv sync --locked`, and a new release of a dependency cannot turn a green
 # commit red after the fact. Updating the lock is a pull request of its own (see dependabot.yml).
 #
+# **The image is built and run here too**, for both architectures, on every pull request: a change
+# that breaks it is held before the merge, whichever files it touches. docker.yml publishes it.
+#
 # **The actions are pinned by commit**, with the release beside it, because a tag is whatever its
 # maintainers move it to next. Dependabot proposes new pins.
 #
@@ -146,12 +149,45 @@ jobs:
       - run: uv build
       - run: ls -la dist/
 
+  # The container image, built as docker.yml publishes it and run by the same script. The copy for
+  # one platform is built first and run; the build for both reuses its layers. Nothing is pushed.
+  image:
+    name: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build for the smoke test
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: grocy-mcp:smoke
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Smoke test
+        run: bash .github/scripts/smoke-image.sh grocy-mcp:smoke
+      - name: Build (amd64, arm64)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
   # Always run, because a job skipped after a failure above it reports as skipped, and a skipped
   # required check is one a merge does not wait on. Anything but success from every job is a failure
   # here, a cancellation and a skip included.
   passed:
     name: gate passed
-    needs: [lint, types, test, testbed, build]
+    needs: [lint, types, test, testbed, build, image]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

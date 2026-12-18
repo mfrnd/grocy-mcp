@@ -1,8 +1,8 @@
 """Guards the container image's contract with the rest of the project.
 
-The image itself is built and smoke-tested by the Container image workflow; these tests catch the
-cheap mistakes earlier: a default command the server no longer accepts, or a build context that
-leaves out a file the wheel build needs.
+The image itself is built and smoke-tested by the gate's `image` job and again by the Container
+image workflow before it publishes; these tests catch the cheap mistakes earlier: a default command
+the server no longer accepts, or a build context that leaves out a file the wheel build needs.
 """
 
 import json
@@ -67,15 +67,15 @@ def test_dockerignore_keeps_everything_the_wheel_build_copies():
 def test_workflow_publishes_both_architectures_only_from_main_and_version_tags():
     workflow = (ROOT / ".github" / "workflows" / "docker.yml").read_text()
     assert "linux/amd64,linux/arm64" in workflow
+    # pull requests are the gate's to build; nothing here runs for one
+    assert "pull_request" not in workflow
     # one condition decides publishing, and everything that publishes or logs in uses it
-    assert "github.event_name != 'pull_request'" in workflow
     assert "github.ref == 'refs/heads/main'" in workflow
     assert "startsWith(github.ref, 'refs/tags/v')" in workflow
     assert workflow.count("env.PUBLISH == 'true'") == 4  # login, name, push, summary
-    # no step may publish on the weaker "not a pull request" condition alone
     for line in workflow.splitlines():
-        if line.strip().startswith(("if:", "push:")):
-            assert "github.event_name != 'pull_request'" not in line, line
+        if line.strip().startswith("push: "):
+            assert line.strip() == "push: ${{ env.PUBLISH == 'true' }}", line
 
 
 def test_release_tags_do_not_move_latest():
@@ -104,3 +104,15 @@ def test_testbed_runs_on_the_python_the_image_has():
     testbed_job = gate.split("\n  testbed:\n")[1].split("\n  build:\n")[0]
     assert "python-version: ${{ env.IMAGE_PYTHON_VERSION }}" in testbed_job
     assert f"Programming Language :: Python :: {image_python}" in pyproject
+
+
+def test_gate_builds_and_runs_the_image_as_the_publishing_workflow_does():
+    workflows = ROOT / ".github" / "workflows"
+    gate = (workflows / "gate.yml").read_text()
+    image_job = gate.split("\n  image:\n")[1].split("\n  passed:\n")[0]
+    smoke = "run: bash .github/scripts/smoke-image.sh grocy-mcp:smoke"
+    assert smoke in image_job and smoke in (workflows / "docker.yml").read_text()
+    assert "platforms: linux/amd64,linux/arm64" in image_job
+    assert "push: false" in image_job and "push: true" not in image_job
+    assert "needs: [lint, types, test, testbed, build, image]" in gate
+    assert (ROOT / ".github" / "scripts" / "smoke-image.sh").is_file()

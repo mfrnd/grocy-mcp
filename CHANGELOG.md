@@ -152,6 +152,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   copy to keep in step by hand, is removed; `importlib.metadata.version("grocy-mcp")` gives the
   installed version. A release sets it with `uv version`, and `SUPPORT.md` states the versioning
   rule: while the version is `0.x.y`, a breaking change raises the minor version
+- **Gate**: builds the container image for both architectures and smoke-tests it on every pull
+  request, as an `image` job that `gate passed` needs; before, only pull requests touching the
+  image's files built it, in a check a merge did not wait for. The `Container image` workflow
+  now runs only where it publishes, and both use `.github/scripts/smoke-image.sh`
 
 ### Removed
 
