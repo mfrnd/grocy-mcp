@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 
@@ -293,7 +292,7 @@ async def _recipe_details_json(client: GrocyClient, recipe: str) -> dict:
 async def _chores_overdue_json(client: GrocyClient) -> list[dict]:
     """Return only overdue chores for JSON output."""
     chores = await client.get_chores()
-    now = datetime.now(tz=UTC)
+    now = await client.get_local_time()
     return [
         entry
         for entry in chores

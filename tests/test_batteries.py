@@ -1,5 +1,6 @@
 """Tests for battery helpers."""
 
+from datetime import datetime
 from unittest.mock import AsyncMock
 
 from grocy_mcp.core.batteries import (
@@ -21,10 +22,29 @@ async def test_batteries_due_data():
             "next_estimated_charge_time": "2999-12-31 23:59:59",
         }
     ]
+    client.get_local_time.return_value = datetime(2026, 12, 19, 18, 30)
 
     result = await batteries_due_data(client, days=7)
 
     assert result == []
+
+
+async def test_batteries_due_and_overdue_go_by_grocys_local_time():
+    client = AsyncMock()
+    client.get_objects.return_value = [{"id": 1, "name": "Remote"}, {"id": 2, "name": "Scale"}]
+    client.get_batteries.return_value = [
+        {"battery_id": 1, "next_estimated_charge_time": "2026-12-19 18:00:00"},
+        {"battery_id": 2, "next_estimated_charge_time": "2026-12-19 19:00:00"},
+    ]
+    client.get_local_time.return_value = datetime(2026, 12, 19, 18, 30)
+
+    overdue = await batteries_overdue_data(client)
+    due = await batteries_due_data(client, days=1)
+
+    assert [b["name"] for b in overdue] == ["Remote"]
+    assert [(b["name"], b["next_estimated_charge_time"]) for b in due] == [
+        ("Scale", "2026-12-19T19:00:00")
+    ]
 
 
 async def test_batteries_overdue_data():
@@ -39,6 +59,7 @@ async def test_batteries_overdue_data():
             "next_estimated_charge_time": "2000-01-01 00:00:00",
         }
     ]
+    client.get_local_time.return_value = datetime(2026, 12, 19, 18, 30)
 
     result = await batteries_overdue_data(client)
 

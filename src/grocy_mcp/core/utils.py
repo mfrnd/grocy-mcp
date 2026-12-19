@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from html.parser import HTMLParser
 from typing import Any
 
@@ -15,12 +15,17 @@ _DATETIME_FORMATS = [
 
 
 def parse_datetime(value: str | None) -> datetime | None:
-    """Parse a datetime string from Grocy, returning None if unparseable."""
+    """Parse a datetime string from Grocy, returning None if unparseable.
+
+    Grocy writes its times without a time zone, as the wall-clock time where it runs. The result
+    has no time zone either and is compared with `GrocyClient.get_local_time()`, never with this
+    machine's clock.
+    """
     if not value:
         return None
     for fmt in _DATETIME_FORMATS:
         try:
-            return datetime.strptime(value, fmt).replace(tzinfo=UTC)
+            return datetime.strptime(value, fmt)
         except ValueError:
             continue
     return None

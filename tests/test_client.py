@@ -2,6 +2,7 @@
 
 import json
 import ssl
+from datetime import datetime
 
 import httpx
 import pytest
@@ -273,6 +274,24 @@ async def test_url_trailing_slash_normalization(base_url, api_key):
     client = GrocyClient(base_url + "/", api_key)
     assert client._base == base_url + "/api"
     await client._client.aclose()
+
+
+async def test_local_time_is_grocys_own(client, mock_api):
+    route = mock_api.get("/system/time").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "timezone": "Europe/Berlin",
+                "time_local": "2026-12-19 18:30:00",
+                "time_utc": "2026-12-19 17:30:00",
+                "timestamp": 1797701400,
+                "offset": 0,
+            },
+        )
+    )
+    assert await client.get_local_time() == datetime(2026, 12, 19, 18, 30)
+    await client.get_local_time()
+    assert route.call_count == 2  # asked every time: Grocy's time zone can change
 
 
 async def test_completing_a_task_accepts_grocys_empty_answer(client, mock_api):

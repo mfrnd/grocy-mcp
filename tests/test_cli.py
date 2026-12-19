@@ -1,5 +1,6 @@
 """Tests for the CLI application."""
 
+from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from typer.testing import CliRunner
@@ -283,6 +284,7 @@ def test_chores_overdue_json_output():
                 },
             ]
         )
+        mock_client.get_local_time = AsyncMock(return_value=datetime(2026, 12, 19, 18, 30))
         mock_client_factory.return_value.__aenter__.return_value = mock_client
         result = runner.invoke(app, ["--json", "chores", "overdue"])
 

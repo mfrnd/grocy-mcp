@@ -1,6 +1,6 @@
 """Tests for the per-product usage statistics."""
 
-from datetime import UTC, datetime
+from datetime import datetime
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -8,7 +8,7 @@ import pytest
 from grocy_mcp.core.stock_usage import stock_usage_stats_data
 from grocy_mcp.exceptions import GrocyValidationError
 
-NOW = datetime(2026, 11, 10, 12, 0, tzinfo=UTC)
+NOW = datetime(2026, 11, 10, 12, 0)  # Grocy's local time, as Grocy writes its timestamps
 
 
 def _row(day, kind, amount, **extra):
@@ -116,15 +116,18 @@ async def test_usage_stats_booking_newer_than_now_is_today_not_minus_one(client)
     assert stats["purchases"]["count"] == 1  # still counted: it is a real booking
 
 
-async def test_usage_stats_keeps_recent_bookings_from_a_server_ahead_of_utc(client):
-    # Grocy in UTC+1 writes local time: a booking 30 minutes ago looks like 30 minutes ahead
+async def test_usage_stats_window_ends_at_grocys_local_time(client):
+    # Grocy's clock, not this machine's: a booking a week and an hour before Grocy's "now" is
+    # outside a 7-day window, one a week minus an hour before is inside
+    client.get_local_time.return_value = NOW
     client.get_objects.return_value = [
-        {**_row("2026-11-10", "consume", -2), "row_created_timestamp": "2026-11-10 12:30:00"}
+        {**_row("2026-11-03", "consume", -2), "row_created_timestamp": "2026-11-03 11:00:00"},
+        {**_row("2026-11-03", "consume", -3), "row_created_timestamp": "2026-11-03 13:00:00"},
     ]
     with patch("grocy_mcp.core.stock_usage.resolve_product", return_value=7):
-        stats = await stock_usage_stats_data(client, "Milk", days=7, now=NOW)
-    assert stats["consumes"]["total_amount"] == 2
-    assert stats["days_since_last_movement"] == 0
+        stats = await stock_usage_stats_data(client, "Milk", days=7)
+    assert stats["consumes"]["total_amount"] == 3
+    assert stats["days_since_last_movement"] == 6
 
 
 async def test_usage_stats_mixed_priced_and_unpriced_purchases_are_labelled(client):

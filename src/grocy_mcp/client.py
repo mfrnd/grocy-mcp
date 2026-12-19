@@ -6,6 +6,7 @@ import asyncio
 import functools
 import re
 import ssl
+from datetime import datetime
 from typing import Any, Self
 
 import httpx
@@ -513,6 +514,16 @@ class GrocyClient:
         return self._json(resp)
 
     # --- System ---
+
+    async def get_local_time(self) -> datetime:
+        """The current time on the Grocy server, in its own time zone and without one.
+
+        Grocy's timestamps are wall-clock times where Grocy runs, so they are compared with this,
+        not with this machine's clock: the two can be in different time zones, and Grocy's zone
+        can change while this server runs, so it is asked every time and never cached.
+        """
+        resp = await self._request("GET", "/system/time")
+        return datetime.strptime(self._json(resp)["time_local"], "%Y-%m-%d %H:%M:%S")
 
     async def get_system_info(self) -> dict:
         resp = await self._request("GET", "/system/info")

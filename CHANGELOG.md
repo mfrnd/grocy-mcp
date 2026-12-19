@@ -21,7 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   abort the others and every action gets its own result
 - **Usage summary**: `stock_usage_stats_tool(product, days=90)` returns purchases (count, amount,
   dates, spend, average price), consumes (spoiled kept apart), opens, average daily use, median and
-  last gap in days between events, days since the last movement and current stock
+  last gap in days between events, days since the last movement and current stock. The window
+  ends at Grocy's own current time, as the journal is in Grocy's local time
 - **Finding products by userfield content**: `stock_search_tool` takes `include_userfields` (matches
   userfield text incl. URL-decoded store links and says which field matched);
   `products_list_tool` takes `userfields_match` (comma-separated token, whitespace trimmed) and
@@ -247,6 +248,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     undoes the newest one that is not
   - `chores_list_tool` and `chores_overdue_tool` showed "Chore N" instead of the name, and the list
     shows a chore without a schedule as "not scheduled"
+- **Overdue and due go by Grocy's clock**: Grocy writes its times as the wall-clock time where it
+  runs, and the overdue chores and the due and overdue batteries compared them with UTC, so they
+  were off by Grocy's offset from UTC (an hour late in Berlin in winter, eight hours early on
+  the US West Coast). They now compare with Grocy's own current time (`GET /api/system/time`),
+  asked on every call, because Grocy's time zone can change while this server runs. The due
+  times in the battery views no longer carry a `+00:00` offset
 
 ## [0.2.0] - 2026-04-01
 

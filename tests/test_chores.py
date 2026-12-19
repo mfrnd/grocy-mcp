@@ -1,5 +1,6 @@
 """Tests for the chores core module."""
 
+from datetime import datetime
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -38,6 +39,7 @@ def mock_client():
     ]
     client.undo_chore_execution.return_value = None
     client.create_object.return_value = 5
+    client.get_local_time.return_value = datetime(2026, 3, 31, 12, 0)
     return client
 
 
@@ -64,6 +66,25 @@ async def test_chores_overdue(mock_client):
     assert "Vacuum" in result
     # Mop floors has a future date — should NOT appear
     assert "Mop floors" not in result
+
+
+async def test_chores_overdue_goes_by_grocys_local_time(mock_client):
+    mock_client.get_chores.return_value = [
+        {
+            "chore_id": 1,
+            "chore_name": "Bins",
+            "next_estimated_execution_time": "2026-12-19 18:00:00",
+        },
+        {
+            "chore_id": 2,
+            "chore_name": "Dust",
+            "next_estimated_execution_time": "2026-12-19 19:00:00",
+        },
+    ]
+    # 18:30 where Grocy runs, whatever this machine's clock or time zone says
+    mock_client.get_local_time.return_value = datetime(2026, 12, 19, 18, 30)
+    result = await chores_overdue(mock_client)
+    assert result.splitlines() == ["Overdue chores:", "  Bins — was due: 2026-12-19 18:00:00"]
 
 
 async def test_chore_execute(mock_client):
