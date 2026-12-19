@@ -62,8 +62,8 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: true
       - run: uv sync --locked --extra dev
-      - run: uv run --locked ruff check src tests tools
-      - run: uv run --locked ruff format --check src tests tools
+      - run: uv run --locked ruff check src tests tools testbed
+      - run: uv run --locked ruff format --check src tests tools testbed
       # The one spelling of a CodeQL suppression comment, which CONTRIBUTING.md gives under
       # "Code scanning": every other one is refused here, before CodeQL reads it.
       - run: uv run --locked python tools/suppressions.py
