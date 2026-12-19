@@ -9,7 +9,12 @@ from testbed.config import TestbedConfig
 from testbed.models import SupportedMode, SupportedSource
 from testbed.runners.common import source_ready
 from testbed.runners.run_scenario import run_scenario
-from testbed.seed.manage import ensure_demo_environment, reset_demo_data
+from testbed.seed.manage import (
+    bootstrap_demo_household,
+    check_api_key,
+    reset_demo_data,
+    start_demo_grocy,
+)
 
 
 SUITES: dict[str, list[tuple[str, SupportedMode, SupportedSource, str]]] = {
@@ -51,9 +56,10 @@ async def run_suite(name: str) -> list[str]:
     """Run every scenario in the named suite matrix.
 
     When ``config.manage_environment`` is ``True`` the Docker-backed demo
-    environment is bootstrapped once before the first scenario, then reset
+    environment is started once before the first scenario, then reset
     with a lightweight DB-wipe between subsequent scenarios (avoiding a full
-    Docker Compose down/up cycle each time).
+    Docker Compose down/up cycle each time). Before anything is seeded or run,
+    the API key is checked against Grocy, managed or not.
     """
     config = TestbedConfig.from_env()
     if name not in SUITES:
@@ -64,18 +70,18 @@ async def run_suite(name: str) -> list[str]:
     skipped = 0
     total = len(SUITES[name])
     seed_profile = config.seed_dir / "demo_profile.json"
-    bootstrapped = False
     print(f"Running testbed suite '{name}' with {total} scenario(s).")
+    if config.manage_environment:
+        print("Preparing Docker-backed demo Grocy environment...")
+        start_demo_grocy(config)
+    await check_api_key(config)
+    if config.manage_environment:
+        warnings.extend(bootstrap_demo_household(config, seed_profile))
     for scenario_id, mode, source, transport in SUITES[name]:
         scenario_index = passed + skipped + 1
-        if config.manage_environment:
-            if not bootstrapped:
-                print("Preparing Docker-backed demo Grocy environment...")
-                warnings.extend(ensure_demo_environment(config, seed_profile))
-                bootstrapped = True
-            else:
-                print(f"[{scenario_index}/{total}] Resetting demo data before {scenario_id}...")
-                warnings.extend(reset_demo_data(config, seed_profile))
+        if config.manage_environment and scenario_index > 1:
+            print(f"[{scenario_index}/{total}] Resetting demo data before {scenario_id}...")
+            warnings.extend(reset_demo_data(config, seed_profile))
         if not source_ready(source, config):
             print(
                 f"[{scenario_index}/{total}] Skipped {scenario_id} ({mode}/{source}/{transport}): "

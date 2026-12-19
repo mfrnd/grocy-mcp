@@ -3,29 +3,37 @@
 from __future__ import annotations
 
 import re
+import sqlite3
 import subprocess
+from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import httpx
 import pytest
+import respx
 from fastmcp.client.client import CallToolResult as FastMcpCallToolResult
 
+from grocy_mcp.exceptions import GrocyAuthError
 from testbed.evaluators.state import assert_expected_outcome
 from testbed.loaders import load_confirmation, load_expected_outcome, load_manifest
 from testbed.models import ExpectedOutcome, MutationExpectation, ScenarioConfirmation
 from testbed.runners.common import build_stock_apply_items, flatten_shopping_actions
 from testbed.runners.run_scenario import _StdioMcpRunner
 from testbed.runners.run_suite import run_suite
+from testbed.seed.api import GrocySeedClient
 from testbed.seed.manage import (
     _compose_env,
     _create_named_entities,
+    check_api_key,
     compose_restart,
     compose_up,
+    ensure_demo_environment,
+    install_api_key,
+    reset_demo_data,
     wait_for_grocy,
 )
-from testbed.seed.session import _LoginFormParser
 from testbed.utils import TESTBED_DIR
 
 
@@ -101,24 +109,6 @@ def test_assert_expected_outcome_checks_mutations_and_absent_items():
     assert all(item["passed"] for item in assertions)
 
 
-def test_login_form_parser_finds_password_form():
-    parser = _LoginFormParser()
-    parser.feed(
-        """
-        <html><body>
-        <form action="/login" method="post">
-          <input type="hidden" name="_token" value="abc">
-          <input type="text" name="username">
-          <input type="password" name="password">
-        </form>
-        </body></html>
-        """
-    )
-
-    assert parser.forms[0]["action"] == "/login"
-    assert any(item.get("type") == "password" for item in parser.forms[0]["inputs"])
-
-
 def test_wait_for_grocy_drives_root_route_until_database_ready(monkeypatch, tmp_path):
     responses = iter(
         [
@@ -145,41 +135,102 @@ def test_wait_for_grocy_drives_root_route_until_database_ready(monkeypatch, tmp_
     ]
 
 
-def test_session_login_retries_transient_server_error(monkeypatch):
-    from testbed.seed.session import GrocySessionClient
+def _grocy_database(path: Path) -> Path:
+    """An SQLite file with Grocy's `users` and `api_keys` tables, as its migrations leave them."""
+    with closing(sqlite3.connect(path)) as connection, connection:
+        connection.executescript(
+            """
+            CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL);
+            INSERT INTO users (username) VALUES ('admin');
+            CREATE TABLE api_keys (
+                id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT UNIQUE,
+                api_key TEXT NOT NULL UNIQUE,
+                user_id INTEGER NOT NULL,
+                expires DATETIME,
+                last_used DATETIME,
+                row_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime')),
+                key_type TEXT NOT NULL DEFAULT 'default',
+                description TEXT
+            );
+            """
+        )
+    return path
 
-    class FakeClient:
-        def __init__(self) -> None:
-            self.post_calls = 0
 
-        def post(self, url: str, data: dict[str, str]):
-            self.post_calls += 1
-            status = 500 if self.post_calls == 1 else 200
-            return httpx.Response(status, request=httpx.Request("POST", url))
+def _api_keys(path: Path) -> list[tuple]:
+    with closing(sqlite3.connect(path)) as connection:
+        return connection.execute(
+            "SELECT api_key, user_id, expires, key_type FROM api_keys"
+        ).fetchall()
 
-        def get(self, url: str, headers: dict[str, str] | None = None):
-            return httpx.Response(200, request=httpx.Request("GET", url))
 
-        def close(self) -> None:
-            return
+def test_install_api_key_writes_the_row_grocy_writes_for_a_new_key(tmp_path):
+    database = _grocy_database(tmp_path / "grocy.db")
 
-    session = GrocySessionClient("http://grocy.test", "admin", "admin")
-    fake_client = FakeClient()
-    session.client = fake_client  # type: ignore[assignment]
-    monkeypatch.setattr(
-        session,
-        "_discover_login_form",
-        lambda: ("http://grocy.test/login", {"username": "admin", "password": "admin"}),
+    install_api_key(database, "testbed-demo-key")
+    install_api_key(database, "testbed-demo-key")
+
+    assert _api_keys(database) == [("testbed-demo-key", 1, "2999-12-31 23:59:59", "default")]
+
+
+def test_install_api_key_needs_a_user(tmp_path):
+    database = _grocy_database(tmp_path / "grocy.db")
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("DELETE FROM users")
+
+    with pytest.raises(RuntimeError, match="no user"):
+        install_api_key(database, "testbed-demo-key")
+
+
+@respx.mock
+def test_seed_client_sends_the_api_key():
+    route = respx.post("http://grocy.test/api/objects/locations").respond(
+        200, json={"created_object_id": 4}
     )
-    monkeypatch.setattr("testbed.seed.session.time.sleep", lambda _: None)
 
-    session.login(retries=1, retry_delay=0)
+    with GrocySeedClient("http://grocy.test/", "testbed-demo-key") as grocy:
+        assert grocy.create_object("locations", {"name": "Pantry"}) == 4
 
-    assert fake_client.post_calls == 2
+    assert route.calls.last.request.headers["GROCY-API-KEY"] == "testbed-demo-key"
+
+
+def _grocy_accepting(*keys: str) -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.headers.get("GROCY-API-KEY") in keys:
+            return httpx.Response(200, json={"grocy_version": {"Version": "4.7.0"}})
+        return httpx.Response(401)
+
+    respx.get("http://grocy.test/api/system/info").mock(side_effect=answer)
+
+
+@respx.mock
+async def test_check_api_key_passes_when_only_the_testbed_key_is_accepted():
+    _grocy_accepting("testbed-demo-key")
+    await check_api_key(
+        SimpleNamespace(grocy_base_url="http://grocy.test", grocy_api_key="testbed-demo-key")
+    )
+
+
+@respx.mock
+async def test_check_api_key_fails_when_the_testbed_key_is_refused():
+    _grocy_accepting()
+    with pytest.raises(GrocyAuthError):
+        await check_api_key(
+            SimpleNamespace(grocy_base_url="http://grocy.test", grocy_api_key="testbed-demo-key")
+        )
+
+
+@respx.mock
+async def test_check_api_key_fails_when_any_key_is_accepted():
+    _grocy_accepting("testbed-demo-key", "not-testbed-demo-key")
+    with pytest.raises(RuntimeError, match="never given"):
+        await check_api_key(
+            SimpleNamespace(grocy_base_url="http://grocy.test", grocy_api_key="testbed-demo-key")
+        )
 
 
 def test_create_named_entities_reuses_existing_names_case_insensitively():
-    class FakeSession:
+    class FakeGrocy:
         def __init__(self) -> None:
             self.create_calls: list[tuple[str, dict]] = []
 
@@ -191,10 +242,10 @@ def test_create_named_entities_reuses_existing_names_case_insensitively():
             self.create_calls.append((entity, data))
             return 10 + len(self.create_calls)
 
-    session = FakeSession()
+    grocy = FakeGrocy()
 
     ids, warnings = _create_named_entities(
-        session,
+        grocy,
         "quantity_units",
         "quantity_units",
         [
@@ -205,9 +256,7 @@ def test_create_named_entities_reuses_existing_names_case_insensitively():
 
     assert ids == {"piece": 2, "carton": 11}
     assert warnings == []
-    assert session.create_calls == [
-        ("quantity_units", {"name": "carton", "description": "Cartons"})
-    ]
+    assert grocy.create_calls == [("quantity_units", {"name": "carton", "description": "Cartons"})]
 
 
 def test_compose_env_inherits_host_ids(monkeypatch):
@@ -267,8 +316,8 @@ async def test_stdio_runner_unwraps_fastmcp_call_tool_result():
         SimpleNamespace(
             mcp_bin="grocy-mcp",
             root_dir=Path.cwd(),
-            proxy_url="http://grocy.test",
-            proxy_api_key="testbed-demo-key",
+            grocy_base_url="http://grocy.test",
+            grocy_api_key="testbed-demo-key",
         )
     )
 
@@ -306,13 +355,26 @@ async def test_run_suite_bootstraps_once_then_resets(monkeypatch):
         "testbed.runners.run_suite.SUITES",
         {"pr": [("a", "cli", "golden", "in_process"), ("b", "mcp", "golden", "in_process")]},
     )
+    steps: list[str] = []
+
+    async def check_api_key(config):
+        steps.append("check key")
+
     monkeypatch.setattr(
-        "testbed.runners.run_suite.ensure_demo_environment",
-        lambda config, seed_profile: bootstrap_calls.append(str(seed_profile)) or [],
+        "testbed.runners.run_suite.start_demo_grocy", lambda config: steps.append("start")
+    )
+    monkeypatch.setattr("testbed.runners.run_suite.check_api_key", check_api_key)
+    monkeypatch.setattr(
+        "testbed.runners.run_suite.bootstrap_demo_household",
+        lambda config, seed_profile: (
+            steps.append("seed") or bootstrap_calls.append(str(seed_profile)) or []
+        ),
     )
     monkeypatch.setattr(
         "testbed.runners.run_suite.reset_demo_data",
-        lambda config, seed_profile: reset_calls.append(str(seed_profile)) or [],
+        lambda config, seed_profile: (
+            steps.append("reset") or reset_calls.append(str(seed_profile)) or []
+        ),
     )
     monkeypatch.setattr("testbed.runners.run_suite.run_scenario", run_mock)
     monkeypatch.setattr("testbed.runners.run_suite.source_ready", lambda source, config: True)
@@ -333,6 +395,7 @@ async def test_run_suite_bootstraps_once_then_resets(monkeypatch):
     assert warnings == []
     assert len(bootstrap_calls) == 1, "full bootstrap should run exactly once"
     assert len(reset_calls) == 1, "lightweight reset should run for subsequent scenarios"
+    assert steps == ["start", "check key", "seed", "reset"], "the key is checked before seeding"
     assert run_mock.await_count == 2
 
 
@@ -349,6 +412,8 @@ async def test_run_suite_prints_progress_and_summary(monkeypatch, capsys):
         "testbed.runners.run_suite.SUITES",
         {"pr": [("a", "cli", "golden", "in_process"), ("b", "mcp", "golden", "in_process")]},
     )
+    key_checks = AsyncMock()
+    monkeypatch.setattr("testbed.runners.run_suite.check_api_key", key_checks)
     monkeypatch.setattr("testbed.runners.run_suite.run_scenario", run_mock)
     monkeypatch.setattr("testbed.runners.run_suite.source_ready", lambda source, config: True)
     monkeypatch.setattr(
@@ -374,6 +439,7 @@ async def test_run_suite_prints_progress_and_summary(monkeypatch, capsys):
     assert "[2/2] Passed b in 202ms (mcp/golden/in_process)." in output
     assert "Suite 'pr' completed: 2 passed, 0 skipped, 0 warning(s)." in output
     assert f"Testbed reports written to: {TESTBED_DIR / 'runtime' / 'reports'}" in output
+    assert key_checks.await_count == 1, "the key is checked against a Grocy it does not manage"
 
 
 @pytest.mark.asyncio
@@ -384,6 +450,7 @@ async def test_run_suite_prints_skipped_provider_summary(monkeypatch, capsys):
         "testbed.runners.run_suite.SUITES",
         {"nightly": [("a", "mcp", "openai", "stdio")]},
     )
+    monkeypatch.setattr("testbed.runners.run_suite.check_api_key", AsyncMock())
     monkeypatch.setattr("testbed.runners.run_suite.run_scenario", run_mock)
     monkeypatch.setattr("testbed.runners.run_suite.source_ready", lambda source, config: False)
     monkeypatch.setattr(
@@ -405,6 +472,53 @@ async def test_run_suite_prints_skipped_provider_summary(monkeypatch, capsys):
     assert "[1/1] Skipped a (mcp/openai/stdio): provider not configured." in output
     assert "Suite 'nightly' completed: 0 passed, 1 skipped, 1 warning(s)." in output
     assert run_mock.await_count == 0
+
+
+def _record_lifecycle(monkeypatch) -> list[str]:
+    """Record the demo Grocy's lifecycle steps in `testbed.seed.manage`, in their order."""
+    steps: list[str] = []
+    for name in ("compose_down", "reset_runtime_dirs", "compose_up", "compose_restart"):
+        monkeypatch.setattr(
+            f"testbed.seed.manage.{name}", lambda config, name=name: steps.append(name)
+        )
+    monkeypatch.setattr(
+        "testbed.seed.manage.wait_for_grocy", lambda url, path: steps.append("wait_for_grocy")
+    )
+    monkeypatch.setattr(
+        "testbed.seed.manage.install_api_key", lambda path, key: steps.append(f"install {key}")
+    )
+
+    def seed(config, profile) -> list[str]:
+        steps.append("seed")
+        return []
+
+    monkeypatch.setattr("testbed.seed.manage.bootstrap_demo_household", seed)
+    return steps
+
+
+def _managed_config(tmp_path):
+    return SimpleNamespace(
+        runtime_dir=tmp_path, grocy_base_url="http://grocy.test", grocy_api_key="key"
+    )
+
+
+def test_ensure_demo_environment_installs_the_key_before_seeding(monkeypatch, tmp_path):
+    steps = _record_lifecycle(monkeypatch)
+    ensure_demo_environment(_managed_config(tmp_path), tmp_path / "profile.json")
+    assert steps == [
+        "compose_down",
+        "reset_runtime_dirs",
+        "compose_up",
+        "wait_for_grocy",
+        "install key",
+        "seed",
+    ]
+
+
+def test_reset_demo_data_installs_the_key_again_before_seeding(monkeypatch, tmp_path):
+    steps = _record_lifecycle(monkeypatch)
+    reset_demo_data(_managed_config(tmp_path), tmp_path / "profile.json")
+    assert steps == ["compose_restart", "wait_for_grocy", "install key", "seed"]
 
 
 def _failing_compose(monkeypatch) -> list[list[str]]:

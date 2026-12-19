@@ -172,8 +172,8 @@ def temporary_env(updates: dict[str, str]) -> Iterator[None]:
 def run_cli_json(config: TestbedConfig, args: list[str]) -> Any:
     env = {
         **os.environ,
-        "GROCY_URL": config.proxy_url,
-        "GROCY_API_KEY": config.proxy_api_key,
+        "GROCY_URL": config.grocy_base_url,
+        "GROCY_API_KEY": config.grocy_api_key,
     }
     result = subprocess.run(
         [config.cli_bin, "--json", *args],
@@ -189,8 +189,8 @@ def run_cli_json(config: TestbedConfig, args: list[str]) -> Any:
 def run_cli_text(config: TestbedConfig, args: list[str]) -> str:
     env = {
         **os.environ,
-        "GROCY_URL": config.proxy_url,
-        "GROCY_API_KEY": config.proxy_api_key,
+        "GROCY_URL": config.grocy_base_url,
+        "GROCY_API_KEY": config.grocy_api_key,
     }
     result = subprocess.run(
         [config.cli_bin, *args],
