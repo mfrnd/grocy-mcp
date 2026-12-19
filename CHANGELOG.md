@@ -141,7 +141,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Contributing**: a pull request template, and `CONTRIBUTING.md` gives the rules for landing a
   change: pull requests against this repository's `main`, one at a time and complete, green
   `gate passed` and `code scanning passed`, merge commits only on a branch rebased onto `main`,
-  the form of commit messages, and how work adopted from another fork is committed and credited
+  the form of commit messages, how work adopted from another fork is committed and credited, and
+  that tests check behaviour, not a restated setting or a document's wording
 - **Agent instructions in AGENTS.md**: the instructions for coding agents moved from `CLAUDE.md`
   to `AGENTS.md`, which Codex, Kiro, GitHub Copilot and others read. `CLAUDE.md` now only imports
   it for Claude Code. `AGENTS.md` also gives the pull request rules in short, and points to the

@@ -1,8 +1,10 @@
-"""Guards the container image's contract with the rest of the project.
+"""Checks between the container image and the rest of the project that can drift apart.
 
 The image itself is built and smoke-tested by the gate's `image` job and again by the Container
-image workflow before it publishes; these tests catch the cheap mistakes earlier: a default command
-the server no longer accepts, or a build context that leaves out a file the wheel build needs.
+image workflow before it publishes. These tests catch, without Docker, what an ordinary change
+elsewhere can break: a default command the server no longer accepts, a build context that leaves
+out a file the build copies, a Python bump made in one place only, a workflow that installs a uv
+of its own.
 """
 
 import json
@@ -37,21 +39,6 @@ def test_default_command_is_accepted_by_the_server(monkeypatch):
     )
 
 
-def test_exposed_port_matches_the_default_command():
-    command = json.loads(_instruction("CMD"))
-    assert _instruction("EXPOSE") == command[command.index("--port") + 1]
-
-
-def test_image_runs_as_a_non_root_user():
-    assert _instruction("USER") not in {"root", "0"}
-
-
-def test_entry_points_the_image_relies_on_exist():
-    pyproject = (ROOT / "pyproject.toml").read_text()
-    assert 'grocy-mcp = "grocy_mcp.mcp.server:main"' in pyproject
-    assert 'grocy = "grocy_mcp.cli.app:main"' in pyproject
-
-
 def test_dockerignore_keeps_everything_the_wheel_build_copies():
     ignored = {
         line.strip().rstrip("/")
@@ -62,36 +49,6 @@ def test_dockerignore_keeps_everything_the_wheel_build_copies():
     needed = {path.strip("./") or "." for line in copied for path in line.split()}
     assert needed >= {"pyproject.toml", "uv.lock", "README.md", "LICENSE", "src"}
     assert not (needed & ignored), f"in both COPY and .dockerignore: {needed & ignored}"
-
-
-def test_workflow_publishes_both_architectures_only_from_main_and_version_tags():
-    workflow = (ROOT / ".github" / "workflows" / "docker.yml").read_text()
-    assert "linux/amd64,linux/arm64" in workflow
-    # pull requests are the gate's to build; nothing here runs for one
-    assert "pull_request" not in workflow
-    # one condition decides publishing, and everything that publishes or logs in uses it
-    assert "github.ref == 'refs/heads/main'" in workflow
-    assert "startsWith(github.ref, 'refs/tags/v')" in workflow
-    assert workflow.count("env.PUBLISH == 'true'") == 4  # login, name, push, summary
-    for line in workflow.splitlines():
-        if line.strip().startswith("push: "):
-            assert line.strip() == "push: ${{ env.PUBLISH == 'true' }}", line
-
-
-def test_release_tags_do_not_move_latest():
-    workflow = (ROOT / ".github" / "workflows" / "docker.yml").read_text()
-    # metadata-action adds `latest` to stable semver tags unless flavor says otherwise
-    assert re.search(r"flavor:\s*\|\s*\n\s*latest=false", workflow)
-    # and `latest` is still produced explicitly, for the default branch only
-    assert "type=raw,value=latest,enable={{is_default_branch}}" in workflow
-
-
-def test_docs_explain_that_the_image_namespace_is_the_repository_owner():
-    page = (ROOT / "docs" / "container.md").read_text()
-    section = page.split("## Name and tags")[1].split("\n## ")[0]
-    flat = " ".join(section.split())
-    assert "ghcr.io/<owner>/grocy-mcp" in flat and "a fork publishes under its own owner" in flat
-    assert "a release tag does not move it" in flat
 
 
 def test_testbed_runs_on_the_python_the_image_has():
@@ -106,18 +63,6 @@ def test_testbed_runs_on_the_python_the_image_has():
     assert f"Programming Language :: Python :: {image_python}" in pyproject
 
 
-def test_gate_builds_and_runs_the_image_as_the_publishing_workflow_does():
-    workflows = ROOT / ".github" / "workflows"
-    gate = (workflows / "gate.yml").read_text()
-    image_job = gate.split("\n  image:\n")[1].split("\n  passed:\n")[0]
-    smoke = "run: bash .github/scripts/smoke-image.sh grocy-mcp:smoke"
-    assert smoke in image_job and smoke in (workflows / "docker.yml").read_text()
-    assert "platforms: linux/amd64,linux/arm64" in image_job
-    assert "push: false" in image_job and "push: true" not in image_job
-    assert "needs: [lint, types, test, testbed, build, image]" in gate
-    assert (ROOT / ".github" / "scripts" / "smoke-image.sh").is_file()
-
-
 def test_workflows_take_their_uv_from_the_lock():
     lock = (ROOT / "uv.lock").read_text()
     assert re.search(r'^name = "uv"\nversion = "\d+\.\d+\.\d+"$', lock, flags=re.MULTILINE)
@@ -129,24 +74,4 @@ def test_workflows_take_their_uv_from_the_lock():
             assert "version-file: uv.lock" in inputs, workflow.name
             assert "version:" not in inputs.replace("python-version:", ""), workflow.name
         uses += len(steps)
-    assert uses == 6
-
-
-def test_image_is_built_with_the_uv_the_lock_pins():
-    # one uv image, used only to read the lock; Dependabot does not move it
-    (stage,) = re.findall(
-        r"^FROM ghcr\.io/astral-sh/uv:\S+@sha256:[0-9a-f]{64} AS (\w+)$",
-        DOCKERFILE,
-        flags=re.MULTILINE,
-    )
-    assert stage == "bootstrap"
-    flat = " ".join(DOCKERFILE.replace("\\\n", " ").split())
-    # the bootstrap is mounted for the one step that reads the lock, and copied nowhere
-    mount = "RUN --mount=type=bind,from=bootstrap,source=/uv,target=/usr/local/bin/uv-bootstrap"
-    assert f"{mount} uv-bootstrap export --frozen --only-group ci --no-emit-project" in flat
-    assert "pip install --no-cache-dir --require-hashes --no-deps -r /tmp/uv.txt" in flat
-    assert "--from=bootstrap" not in flat
-    assert flat.count("uv-bootstrap") == 2
-    dependabot = (ROOT / ".github" / "dependabot.yml").read_text()
-    assert "      - dependency-name: astral-sh/uv\n" in dependabot
-    assert 'ci = ["uv' in (ROOT / "pyproject.toml").read_text()
+    assert uses, "no workflow sets up uv any more"

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import sqlite3
 import subprocess
 from contextlib import closing
@@ -546,17 +545,3 @@ def test_compose_restart_fails_with_dockers_output(monkeypatch, tmp_path):
     _failing_compose(monkeypatch)
     with pytest.raises(RuntimeError, match="port 9283 in use"):
         compose_restart(SimpleNamespace(testbed_dir=tmp_path, root_dir=tmp_path))
-
-
-def test_demo_grocy_comes_from_ghcr_pinned_by_digest_and_is_pulled_first():
-    root = TESTBED_DIR.parent
-    compose = (TESTBED_DIR / "compose.yaml").read_text()
-    assert re.search(
-        r"^    image: ghcr\.io/linuxserver/grocy:[\d.]+@sha256:[0-9a-f]{64}$",
-        compose,
-        flags=re.MULTILINE,
-    )
-    gate = (root / ".github" / "workflows" / "gate.yml").read_text()
-    testbed_job = gate.split("\n  testbed:\n")[1].split("\n  build:\n")[0]
-    pull = testbed_job.index("run: docker compose -f testbed/compose.yaml pull")
-    assert pull < testbed_job.index("testbed.runners.run_suite pr")
