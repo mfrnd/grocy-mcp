@@ -115,13 +115,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ghcr.io/mfrnd/grocy-mcp`. It is not published to PyPI; the `grocy-mcp` package there is the
   original project's
 - **README**: rewritten around what a first-time reader needs: what the project is, the
-  requirements, install, configure, and the three ways to use it (MCP client, CLI, container).
-  It warns that the HTTP transport has no authentication, so whoever reaches the port can use
-  every tool with the server's Grocy API key, binds `127.0.0.1` in its HTTP example, and names
-  the original project and the forks whose work is adopted here. Its container section says to
-  keep the port on a private network that only an authenticating reverse proxy reaches. The reference material moved to
-  pages under `docs/`: usage examples, workflows, container image, troubleshooting. The tool count
-  is corrected to about 100
+  requirements, install, configure, and the three ways to use it (MCP client, CLI, container). It
+  warns that the HTTP transport has no authentication, so whoever reaches the port can use every
+  tool with the server's Grocy API key, binds `127.0.0.1` in its HTTP example, and names the
+  original project and the forks whose work is adopted here. Its container section says to keep
+  the port on a private network that only an authenticating reverse proxy reaches. The reference
+  material moved to pages under `docs/`: usage examples, workflows, container image,
+  troubleshooting. The tool count is corrected to about 100
 - **Docs**: the README, `CONTRIBUTING.md` and the issue templates no longer address the reader
   directly
 - **License**: the copyright notice gains a second line, "grocy-mcp contributors", below the
@@ -135,9 +135,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `uv sync --locked --extra dev` and run the tools with `uv run --locked`, so every checkout uses
   the same versions. CI takes its uv from `uv.lock` too, where it is locked as the `ci` group
 - **CI**: the `gate` workflow replaces `ci.yml`. It installs exactly `uv.lock` and runs lint and
-  the format check (over `src`, `tests`, `tools` and `testbed`), types, the tests on every supported Python, the deterministic testbed suite, the
-  build and the container image, and reports one `gate passed` check, which every merge to `main`
-  requires
+  the format check (over `src`, `tests`, `tools` and `testbed`), types, the tests on every
+  supported Python, the deterministic testbed suite, the build and the container image, and
+  reports one `gate passed` check, which every merge to `main` requires
 - **Contributing**: a pull request template, and `CONTRIBUTING.md` gives the rules for landing a
   change: pull requests against this repository's `main`, one at a time and complete, green
   `gate passed` and `code scanning passed`, merge commits only on a branch rebased onto `main`,
