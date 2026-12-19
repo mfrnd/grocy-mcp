@@ -7,12 +7,15 @@ import shutil
 import sqlite3
 import subprocess
 import time
+from contextlib import closing
 from pathlib import Path
 
 import httpx
 
+from grocy_mcp.client import GrocyClient
+from grocy_mcp.exceptions import GrocyAuthError
 from testbed.config import TestbedConfig
-from testbed.seed.session import GrocySessionClient
+from testbed.seed.api import GrocySeedClient
 from testbed.utils import ensure_dir, read_json
 
 OPTIONAL_GROUPS = {
@@ -97,13 +100,13 @@ def _database_ready(database_path: Path) -> bool:
                 SELECT name
                 FROM sqlite_master
                 WHERE type = 'table'
-                  AND name IN ('migrations', 'users')
+                  AND name IN ('migrations', 'users', 'api_keys')
                 """
             ).fetchall()
     except sqlite3.Error:
         return False
     names = {str(row[0]) for row in rows}
-    return {"migrations", "users"}.issubset(names)
+    return {"migrations", "users", "api_keys"}.issubset(names)
 
 
 def wait_for_grocy(base_url: str, database_path: Path, timeout: int = 120) -> None:
@@ -123,8 +126,43 @@ def wait_for_grocy(base_url: str, database_path: Path, timeout: int = 120) -> No
     raise RuntimeError(f"Grocy demo instance did not become ready: {last_error}")
 
 
+def install_api_key(database_path: Path, api_key: str) -> None:
+    """Give the demo Grocy the testbed's API key, owned by its first user.
+
+    The row is the one Grocy writes when a user creates a key (`ApiKeyService::CreateApiKey`): a
+    `default` key that does not expire. Grocy reads its database on every request, so the key
+    works at once, and every call of the testbed goes through Grocy's own API key check.
+    """
+    with closing(sqlite3.connect(database_path)) as connection, connection:
+        user = connection.execute("SELECT id FROM users ORDER BY id LIMIT 1").fetchone()
+        if user is None:
+            raise RuntimeError("The demo Grocy has no user to own the testbed's API key.")
+        connection.execute("DELETE FROM api_keys WHERE api_key = ?", (api_key,))
+        connection.execute(
+            "INSERT INTO api_keys (api_key, user_id, expires, key_type)"
+            " VALUES (?, ?, '2999-12-31 23:59:59', 'default')",
+            (api_key, user[0]),
+        )
+
+
+async def check_api_key(config: TestbedConfig) -> None:
+    """Fail unless the demo Grocy accepts the testbed's API key and refuses any other.
+
+    Both go through `GrocyClient`, so this also checks the header it sends and that a refused
+    key raises `GrocyAuthError`.
+    """
+    async with GrocyClient(config.grocy_base_url, config.grocy_api_key) as client:
+        await client.get_system_info()
+    try:
+        async with GrocyClient(config.grocy_base_url, f"not-{config.grocy_api_key}") as client:
+            await client.get_system_info()
+    except GrocyAuthError:
+        return
+    raise RuntimeError("The demo Grocy accepted an API key it was never given.")
+
+
 def _create_named_entities(
-    session: GrocySessionClient,
+    grocy: GrocySeedClient,
     group_name: str,
     entity: str,
     items: list[dict],
@@ -133,7 +171,7 @@ def _create_named_entities(
     warnings: list[str] = []
     existing_by_name = {
         " ".join(str(item.get("name", "")).casefold().split()): int(item["id"])
-        for item in session.get_objects(entity)
+        for item in grocy.get_objects(entity)
         if item.get("name") and item.get("id")
     }
     for item in items:
@@ -144,7 +182,7 @@ def _create_named_entities(
             ids[name] = existing_by_name[normalized_name]
             continue
         try:
-            ids[name] = session.create_object(entity, {"name": name, **payload})
+            ids[name] = grocy.create_object(entity, {"name": name, **payload})
         except Exception as exc:  # pragma: no cover - depends on live Grocy validation
             if group_name in OPTIONAL_GROUPS:
                 warnings.append(f"{group_name}:{name}: {exc}")
@@ -157,14 +195,7 @@ def bootstrap_demo_household(config: TestbedConfig, seed_profile_path: Path) -> 
     profile = read_json(seed_profile_path)
     warnings: list[str] = []
 
-    session = GrocySessionClient(
-        config.grocy_base_url,
-        config.admin_username,
-        config.admin_password,
-    )
-    session.login()
-
-    try:
+    with GrocySeedClient(config.grocy_base_url, config.grocy_api_key) as grocy:
         ids: dict[str, dict[str, int]] = {}
 
         for group_name, entity in (
@@ -177,7 +208,7 @@ def bootstrap_demo_household(config: TestbedConfig, seed_profile_path: Path) -> 
             ("batteries", "batteries"),
         ):
             items = profile.get(group_name, [])
-            created, group_warnings = _create_named_entities(session, group_name, entity, items)
+            created, group_warnings = _create_named_entities(grocy, group_name, entity, items)
             ids[group_name] = created
             warnings.extend(group_warnings)
 
@@ -192,7 +223,7 @@ def bootstrap_demo_household(config: TestbedConfig, seed_profile_path: Path) -> 
             }
             if "min_stock_amount" in item:
                 payload["min_stock_amount"] = item["min_stock_amount"]
-            product_id = session.create_object("products", payload)
+            product_id = grocy.create_object("products", payload)
             ids["products"][item["name"]] = product_id
             for barcode in item.get("barcodes", []):
                 barcode_payload = {"product_id": product_id, "barcode": barcode}
@@ -201,20 +232,20 @@ def bootstrap_demo_household(config: TestbedConfig, seed_profile_path: Path) -> 
                     barcode_payload["shopping_location_id"] = ids["shopping_locations"][
                         shopping_location
                     ]
-                session.create_object("product_barcodes", barcode_payload)
+                grocy.create_object("product_barcodes", barcode_payload)
             stock_amount = float(item.get("stock_amount", 0))
             if stock_amount > 0:
-                session.add_stock(product_id, stock_amount)
+                grocy.add_stock(product_id, stock_amount)
 
         ids["recipes"] = {}
         for item in profile.get("recipes", []):
-            recipe_id = session.create_object(
+            recipe_id = grocy.create_object(
                 "recipes",
                 {"name": item["name"], "description": item.get("description", "")},
             )
             ids["recipes"][item["name"]] = recipe_id
             for ingredient in item.get("ingredients", []):
-                session.create_object(
+                grocy.create_object(
                     "recipes_pos",
                     {
                         "recipe_id": recipe_id,
@@ -224,7 +255,7 @@ def bootstrap_demo_household(config: TestbedConfig, seed_profile_path: Path) -> 
                 )
 
         for item in profile.get("shopping_items", []):
-            session.create_object(
+            grocy.create_object(
                 "shopping_list",
                 {
                     "shopping_list_id": ids["shopping_lists"][item["list"]],
@@ -240,7 +271,7 @@ def bootstrap_demo_household(config: TestbedConfig, seed_profile_path: Path) -> 
             if category:
                 payload["category_id"] = ids["task_categories"][category]
             try:
-                session.create_object("tasks", payload)
+                grocy.create_object("tasks", payload)
             except Exception as exc:  # pragma: no cover - live Grocy validation
                 warnings.append(f"tasks:{item['name']}: {exc}")
 
@@ -252,7 +283,7 @@ def bootstrap_demo_household(config: TestbedConfig, seed_profile_path: Path) -> 
                 "period_days": item.get("period_days", 7),
             }
             try:
-                session.create_object("chores", payload)
+                grocy.create_object("chores", payload)
             except Exception as exc:  # pragma: no cover - live Grocy validation
                 warnings.append(f"chores:{item['name']}: {exc}")
 
@@ -260,7 +291,7 @@ def bootstrap_demo_household(config: TestbedConfig, seed_profile_path: Path) -> 
         for item in profile.get("equipment", []):
             payload = {"name": item["name"], "description": item.get("description", "")}
             try:
-                ids["equipment"][item["name"]] = session.create_object("equipment", payload)
+                ids["equipment"][item["name"]] = grocy.create_object("equipment", payload)
             except Exception as exc:  # pragma: no cover - live Grocy validation
                 warnings.append(f"equipment:{item['name']}: {exc}")
 
@@ -277,13 +308,11 @@ def bootstrap_demo_household(config: TestbedConfig, seed_profile_path: Path) -> 
             if section:
                 payload["section_id"] = ids["meal_plan_sections"][section]
             try:
-                session.create_object("meal_plan", payload)
+                grocy.create_object("meal_plan", payload)
             except Exception as exc:  # pragma: no cover - live Grocy validation
                 warnings.append(f"meal_plan:{item.get('day', '?')}: {exc}")
 
         return warnings
-    finally:
-        session.close()
 
 
 def compose_restart(config: TestbedConfig) -> None:
@@ -298,21 +327,30 @@ def reset_demo_data(config: TestbedConfig, seed_profile_path: Path) -> list[str]
     full Docker Compose down/up cycle.  It deletes the Grocy database, restarts
     the container so Grocy re-initialises an empty schema, then re-seeds.
     """
-    db_path = config.runtime_dir / "grocy-data" / "data" / "grocy.db"
+    db_path = _database_path(config)
     if db_path.exists():
         db_path.unlink()
     compose_restart(config)
     wait_for_grocy(config.grocy_base_url, db_path)
+    install_api_key(db_path, config.grocy_api_key)
     return bootstrap_demo_household(config, seed_profile_path)
+
+
+def _database_path(config: TestbedConfig) -> Path:
+    return config.runtime_dir / "grocy-data" / "data" / "grocy.db"
+
+
+def start_demo_grocy(config: TestbedConfig) -> None:
+    """Start an empty demo Grocy with a full Docker Compose lifecycle and give it the API key."""
+    compose_down(config)
+    reset_runtime_dirs(config)
+    compose_up(config)
+    db_path = _database_path(config)
+    wait_for_grocy(config.grocy_base_url, db_path)
+    install_api_key(db_path, config.grocy_api_key)
 
 
 def ensure_demo_environment(config: TestbedConfig, seed_profile_path: Path) -> list[str]:
     """Perform a full Docker Compose lifecycle and seed the demo household."""
-    compose_down(config)
-    reset_runtime_dirs(config)
-    compose_up(config)
-    wait_for_grocy(
-        config.grocy_base_url,
-        config.runtime_dir / "grocy-data" / "data" / "grocy.db",
-    )
+    start_demo_grocy(config)
     return bootstrap_demo_household(config, seed_profile_path)

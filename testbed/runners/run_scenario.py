@@ -32,7 +32,6 @@ from testbed.runners.common import (
     run_cli_text,
     temporary_env,
 )
-from testbed.seed.auth_proxy import GrocyAuthProxy
 from testbed.utils import ensure_dir, hash_text
 
 
@@ -55,8 +54,7 @@ class _InProcessMcpRunner:
 
     Requires ``GROCY_URL`` and ``GROCY_API_KEY`` to be set in ``os.environ``
     **before** any calls are made.  The caller (``run_scenario``) is
-    responsible for scoping the environment via ``temporary_env`` once,
-    avoiding per-call env mutation that would race with the auth-proxy thread.
+    responsible for scoping the environment via ``temporary_env`` once for the whole run.
     """
 
     def __init__(self, config: TestbedConfig) -> None:
@@ -76,8 +74,8 @@ class _StdioMcpRunner:
             args=["--transport", "stdio"],
             env={
                 **os.environ,
-                "GROCY_URL": config.proxy_url,
-                "GROCY_API_KEY": config.proxy_api_key,
+                "GROCY_URL": config.grocy_base_url,
+                "GROCY_API_KEY": config.grocy_api_key,
             },
             cwd=str(config.root_dir),
         )
@@ -131,7 +129,7 @@ async def _receipt_stock_flow(
     confirmation_actions: list[dict] = []
     apply_actions: list[dict] = []
 
-    async with GrocyClient(config.proxy_url, config.proxy_api_key) as state_client:
+    async with GrocyClient(config.grocy_base_url, config.grocy_api_key) as state_client:
         products_by_name = await _product_map(state_client)
 
     if mode == "cli":
@@ -259,7 +257,7 @@ async def _recipe_url_shopping_flow(
     shopping_list_id: int | None,
     mcp_transport: str,
 ) -> tuple[object, list[dict], list[dict]]:
-    async with GrocyClient(config.proxy_url, config.proxy_api_key) as state_client:
+    async with GrocyClient(config.grocy_base_url, config.grocy_api_key) as state_client:
         products_by_name = await _product_map(state_client)
 
     if mode == "cli":
@@ -359,20 +357,9 @@ async def run_scenario(
 
     start = time.perf_counter()
     # Set env vars once for the entire scenario run so that the in-process
-    # MCP runner (and any code reading config from env) sees consistent
-    # values without per-call mutation that would race with the auth-proxy
-    # daemon thread.
-    with (
-        temporary_env({"GROCY_URL": config.proxy_url, "GROCY_API_KEY": config.proxy_api_key}),
-        GrocyAuthProxy(
-            proxy_url=config.proxy_url,
-            backend_base=config.grocy_base_url,
-            api_key=config.proxy_api_key,
-            username=config.admin_username,
-            password=config.admin_password,
-        ),
-    ):
-        async with GrocyClient(config.proxy_url, config.proxy_api_key) as client:
+    # MCP runner (and any code reading config from env) sees consistent values.
+    with temporary_env({"GROCY_URL": config.grocy_base_url, "GROCY_API_KEY": config.grocy_api_key}):
+        async with GrocyClient(config.grocy_base_url, config.grocy_api_key) as client:
             state_before = await capture_state(client, shopping_names)
             shopping_list_id = await _resolve_shopping_list_id(client, manifest, confirmation)
 
@@ -403,7 +390,7 @@ async def run_scenario(
         else:  # pragma: no cover - manifest validation prevents this
             raise RuntimeError(f"Unsupported task type '{manifest.task_type}'.")
 
-        async with GrocyClient(config.proxy_url, config.proxy_api_key) as client:
+        async with GrocyClient(config.grocy_base_url, config.grocy_api_key) as client:
             state_after = await capture_state(client, shopping_names)
 
     assertions = assert_expected_outcome(state_before, state_after, expected)

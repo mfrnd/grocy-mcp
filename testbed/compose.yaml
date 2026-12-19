@@ -3,7 +3,7 @@ services:
     # From ghcr.io directly, where LinuxServer publishes it: lscr.io is only a redirect service in
     # front of it, one more hop that timed out at the full hour. Pinned by digest, so every run
     # starts the same image; Dependabot proposes new ones (see dependabot.yml).
-    image: ghcr.io/linuxserver/grocy:4.4.1@sha256:21e77b400e12b6f797b3303fedba92eeca35fc10d17e157c7bf40431ac31fdcf
+    image: ghcr.io/linuxserver/grocy:4.7.0@sha256:f20d27df7b7056797c2eefd13647c2feb462e32519ad84280381b18fb4ef5f08
     container_name: grocy-mcp-testbed
     ports:
       - "9283:80"

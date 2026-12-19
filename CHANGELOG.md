@@ -175,6 +175,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   hour; Dependabot proposes new digests. The gate pulls it in a step of its own, so a registry
   problem fails there with Docker's output. A failing `docker compose up` or `restart` reports
   Docker's last lines of output instead of only an exit status
+- **Testbed**: the testbed gives the demo Grocy a real API key, written into its database, and
+  the seeding, the CLI and the MCP server use it against Grocy directly. Before, the seeding
+  logged in through Grocy's web login page, and a local auth proxy on port 9284 swapped the key
+  for that web session, so Grocy's API key check was never exercised; the login broke on the
+  changed login page of Grocy 4.7.0. Before seeding or running anything, a suite checks that
+  Grocy accepts the key and that a wrong key raises `GrocyAuthError`. `TESTBED_GROCY_API_KEY`
+  replaces `TESTBED_PROXY_URL`, `TESTBED_PROXY_API_KEY`, `TESTBED_GROCY_ADMIN_USER` and
+  `TESTBED_GROCY_ADMIN_PASSWORD`. The demo Grocy is 4.7.0
 
 ### Removed
 

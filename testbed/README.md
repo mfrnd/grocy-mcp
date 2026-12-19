@@ -11,7 +11,8 @@ It covers both intended integration paths:
 
 - starts a disposable Grocy instance with Docker Compose
 - seeds a deterministic demo household from `testbed/seed/demo_profile.json`
-- exposes a fixed local testbed key through a small auth shim so the real `grocy` CLI and `grocy-mcp` server can run without external secrets
+- gives the demo Grocy a fixed API key, so the real `grocy` CLI and `grocy-mcp` server reach it
+  directly, through Grocy's own API key check, without external secrets
 - runs fixture-driven scenarios in PR mode
 - supports provider-backed runs, started by hand, for OpenAI, Anthropic, and OpenAI-compatible endpoints
 
@@ -45,14 +46,9 @@ uv run --locked python -m testbed.runners.run_suite nightly
 
 - `TESTBED_GROCY_BASE_URL`
   Default: `http://127.0.0.1:9283`
-- `TESTBED_PROXY_URL`
-  Default: `http://127.0.0.1:9284`
-- `TESTBED_PROXY_API_KEY`
-  Default: `testbed-demo-key`
-- `TESTBED_GROCY_ADMIN_USER`
-  Default: `admin`
-- `TESTBED_GROCY_ADMIN_PASSWORD`
-  Default: `admin`
+- `TESTBED_GROCY_API_KEY`
+  Default: `testbed-demo-key`. The testbed writes it into the demo Grocy it manages; against a
+  Grocy it does not manage (`TESTBED_MANAGE_ENV` off), it is a key of that Grocy.
 - `TESTBED_GROCY_CLI`
   Default: `grocy`
 - `TESTBED_GROCY_MCP_BIN`
@@ -115,7 +111,12 @@ style as receipt-to-stock.
 
 ## Notes
 
-- The disposable testbed does not depend on a real long-lived Grocy API key. Instead, the runner logs into the demo Grocy frontend with disposable admin credentials and exposes a fixed local testbed key through an auth shim so the real CLI and MCP surfaces still operate in API-key mode.
+- The disposable testbed does not depend on a real long-lived Grocy API key. Once the demo Grocy
+  has created its database, the testbed writes `TESTBED_GROCY_API_KEY` into its `api_keys`
+  table, as the row Grocy itself writes for a new key. Before seeding or running anything, a
+  suite checks that Grocy accepts that key and refuses any other, also against a Grocy it does
+  not manage. The seeding, the CLI, the MCP server and the state assertions all use the key
+  against Grocy directly.
 - PR mode is deterministic only.
 - The `nightly` and `release` suites, run by hand, add provider-backed extraction runs on top of the same seeded Grocy state and scenario manifests.
 
