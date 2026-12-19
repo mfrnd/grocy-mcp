@@ -6,15 +6,20 @@ import argparse
 import asyncio
 import json
 import logging
+import os
 import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
 from fastmcp import FastMCP
+from fastmcp.server.auth import AccessToken, TokenVerifier
+from fastmcp.server.dependencies import get_access_token
+from starlette.requests import Request
+from starlette.responses import PlainTextResponse
 
 from grocy_mcp.client import GrocyClient
-from grocy_mcp.config import Config, load_config
+from grocy_mcp.config import Config, configured_key_sources, load_config, load_url
 from grocy_mcp.core.batteries import (
     batteries_due_data,
     batteries_list_data,
@@ -151,13 +156,12 @@ async def _check_key(config: Config) -> str:
     )
 
 
-def _check_stdio_start() -> None:
-    """Refuse to start over stdio unless the configured key works.
+def _check_key_at_start() -> None:
+    """Refuse to start unless the configured key works: over stdio and with `--auth shared`.
 
-    The process belongs to the caller who started it, so a key that does not work is that
-    caller's configuration error: one line on stderr and exit code 1, before the client's
-    `initialize`, instead of a server whose every tool fails. The line names the key's source,
-    never the key.
+    The key is the server's own configuration, so a key that does not work is a configuration
+    error: one line on stderr and exit code 1, before any client is answered, instead of a
+    server whose every tool fails. The line names the key's source, never the key.
     """
     try:
         config = load_config()
@@ -176,23 +180,72 @@ def _check_stdio_start() -> None:
         ) from None
 
 
-def _log_key_source() -> None:
-    """Log on stderr which source provides the Grocy key (its name, never the key).
+# How HTTP callers are authenticated (`--auth`); stdio has no mode, its key is the caller's own.
+AUTH_MODES = ("shared", "passthrough")
 
-    A configuration that cannot be used is reported the same way. The server still starts, as
-    before, and each tool call reports the same error until the configuration is fixed.
+
+class GrocyKeyVerifier(TokenVerifier):
+    """`--auth passthrough`: the Bearer token of each HTTP request is the caller's Grocy API key.
+
+    FastMCP calls this on every request to the MCP endpoint and answers 401 with
+    `WWW-Authenticate: Bearer` when it returns None. Each key is checked with Grocy on every
+    request (`GET /api/user`), so a revoked key stops working at once; nothing is cached.
     """
+
+    def __init__(self, url: str) -> None:
+        super().__init__()
+        self._url = url
+
+    async def verify_token(self, token: str) -> AccessToken | None:
+        try:
+            async with GrocyClient(self._url, token) as client:
+                user = await client.get_current_user()
+        except GrocyAuthError:
+            return None
+        except GrocyError as e:
+            # Grocy did not answer: the caller is refused too, and the log says why
+            _log.warning("Checking a caller's key against Grocy failed: %s", _one_line(e))
+            return None
+        return AccessToken(
+            token=token,
+            client_id=f"grocy-user-{user.get('id', '?')}",
+            scopes=[],
+            claims={"username": user.get("username")},
+        )
+
+
+def _check_passthrough_start() -> str:
+    """For `--auth passthrough`: the Grocy URL, after refusing a key from any source.
+
+    A server that forwards each caller's key must hold none of its own, or a leftover variable
+    or config file would quietly serve callers with a shared key.
+    """
+    sources = configured_key_sources()
+    if sources:
+        raise SystemExit(
+            "grocy-mcp: --auth passthrough holds no Grocy API key, but one is set in "
+            f"{', '.join(sources)}. Remove it; each caller sends its own key as a Bearer token."
+        )
     try:
-        config = load_config()
+        url = load_url()
     except ValueError as e:
-        _log.warning("%s", e)
-    else:
-        _log.info("Grocy API key from %s", config.key_source)
+        raise SystemExit(f"grocy-mcp: {e}") from None
+    _log.info("Pass-through to Grocy at %s: each caller's Bearer token is its Grocy API key", url)
+    return url
 
 
 @asynccontextmanager
 async def _get_client() -> AsyncIterator[GrocyClient]:
-    """Create a GrocyClient from the current configuration."""
+    """Create a GrocyClient for the current call.
+
+    With `--auth passthrough` the call carries its caller's verified key, and only that key is
+    used. Otherwise there is no such key and the configured one is used.
+    """
+    caller = get_access_token()
+    if caller is not None:
+        async with GrocyClient(load_url(), caller.token) as client:
+            yield client
+        return
     config = load_config()
     async with GrocyClient(config.url, config.api_key) as client:
         yield client
@@ -206,9 +259,20 @@ def _parse_json_arg(value: str, label: str) -> Any:
         raise GrocyValidationError(f"Invalid JSON for {label}: {e}") from e
 
 
-def create_mcp_server() -> FastMCP:
-    """Create and return a FastMCP server with all Grocy tools registered."""
-    mcp = FastMCP("grocy-mcp")
+def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
+    """Create and return a FastMCP server with all Grocy tools registered.
+
+    Args:
+        passthrough_url: For `--auth passthrough`, the Grocy URL against which each HTTP
+            caller's Bearer token is checked as its Grocy API key.
+    """
+    auth = GrocyKeyVerifier(passthrough_url) if passthrough_url else None
+    mcp = FastMCP("grocy-mcp", auth=auth)
+
+    @mcp.custom_route("/healthz", methods=["GET"])
+    async def healthz(request: Request) -> PlainTextResponse:
+        """For a container health check over HTTP: no authentication, and no call to Grocy."""
+        return PlainTextResponse("ok")
 
     # ------------------------------------------------------------------ Stock
 
@@ -1597,14 +1661,37 @@ def main() -> None:
         default="/mcp",
         help="MCP endpoint URL path (default: /mcp)",
     )
+    parser.add_argument(
+        "--auth",
+        choices=AUTH_MODES,
+        help="How HTTP callers are authenticated, required for streamable-http (also "
+        "GROCY_MCP_AUTH). passthrough: each request carries its caller's Grocy API key as "
+        "'Authorization: Bearer <key>', and the server holds none. shared: one Grocy API key "
+        "held by the server, from GROCY_API_KEY, GROCY_API_KEY_FILE or the config file; "
+        "callers themselves are not authenticated.",
+    )
     args = parser.parse_args()
+    auth = args.auth or os.environ.get("GROCY_MCP_AUTH") or None
 
     _setup_logging()
     if args.transport == "stdio":
-        _check_stdio_start()
+        if auth:
+            raise SystemExit(
+                "grocy-mcp: --auth and GROCY_MCP_AUTH apply to the HTTP transport only. Over "
+                "stdio the key is that of the caller who starts the server."
+            )
+    elif auth not in AUTH_MODES:
+        given = f"'{auth}' is not a mode" if auth else "it is not set"
+        raise SystemExit(
+            f"grocy-mcp: The HTTP transport needs --auth or GROCY_MCP_AUTH, and {given}. "
+            "Modes: passthrough (each caller's own Grocy API key as a Bearer token), shared "
+            "(one Grocy API key held by the server)."
+        )
+    if auth == "passthrough":
+        server = create_mcp_server(passthrough_url=_check_passthrough_start())
     else:
-        _log_key_source()
-    server = create_mcp_server()
+        _check_key_at_start()
+        server = create_mcp_server()
 
     if args.transport == "stdio":
         server.run(transport="stdio")

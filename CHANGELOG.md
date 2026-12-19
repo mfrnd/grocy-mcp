@@ -48,12 +48,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `PUT /api/userfields/{entity}/{objectId}`, since the generic `/objects` endpoint rejects
   userfield keys
 - **Container image**: `ghcr.io/<owner>/grocy-mcp` for `linux/amd64` and `linux/arm64`, running the
-  server over streamable HTTP on port 8000 as a non-root user. It is published from `main`
-  (`latest`, `sha-<commit>`) and from `v*` tags (`X.Y.Z`, `X.Y`). It runs Python 3.15 on a base
-  pinned by digest, installs exactly the runtime dependencies `uv.lock` pins (hash-checked), and is
-  built with the uv and the hatchling that `uv.lock` pins, also hash-checked; the installed package
-  carries the `LICENSE`. The gate builds it for both architectures and smoke-tests it on every pull
-  request
+  server over streamable HTTP on port 8000 as a non-root user, with `--auth passthrough`. It is
+  published from `main` (`latest`, `sha-<commit>`) and from `v*` tags (`X.Y.Z`, `X.Y`). It runs
+  Python 3.15 on a base pinned by digest, installs exactly the runtime dependencies `uv.lock` pins
+  (hash-checked), and is built with the uv and the hatchling that `uv.lock` pins, also hash-checked;
+  the installed package carries the `LICENSE`. The gate builds it for both architectures and
+  smoke-tests it on every pull request
 - **Testbed**: the `testbed/` package validates real Grocy workflows end to end, through the CLI
   and MCP, against a disposable demo Grocy (`ghcr.io/linuxserver/grocy`, pinned by digest, started
   with Docker Compose). It gives that Grocy a real API key (`TESTBED_GROCY_API_KEY`), written into
@@ -93,10 +93,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`GROCY_API_KEY_FILE`**: the API key can come from a file that holds only the key (a trailing
   newline is ignored); setting it together with `GROCY_API_KEY` is refused. The MCP server logs
   at start which source provided the key, never the key
-- **Key check at start over stdio**: the MCP server checks the API key against Grocy
-  (`GET /api/user`) before it answers the client, and exits with one line on stderr naming the
-  cause when the key is missing or refused or Grocy cannot be reached. On success it logs the
-  Grocy user and version, never the key
+- **Key check at start**: over stdio and with `--auth shared`, the MCP server checks the API key
+  against Grocy (`GET /api/user`) before it answers a client, and exits with one line on stderr
+  naming the cause when the key is missing or refused or Grocy cannot be reached. On success it
+  logs the Grocy user and version, never the key
+- **Pass-through for HTTP** (`--auth passthrough`): the server holds no Grocy API key, and each
+  request carries its caller's own as `Authorization: Bearer <key>`. Every request is checked
+  with Grocy; one without a key Grocy accepts gets `401` with `WWW-Authenticate: Bearer`. A key in
+  `GROCY_API_KEY`, `GROCY_API_KEY_FILE` or the config file refuses to start. The container image
+  runs in this mode by default
+- **`GET /healthz`** over HTTP answers `200` without authentication and without calling Grocy
 
 ### Changed
 
@@ -132,12 +138,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   original project's
 - **README**: rewritten around what a first-time reader needs: what the project is, the
   requirements, install, configure, and the three ways to use it (MCP client, CLI, container). It
-  warns that the HTTP transport has no authentication, so whoever reaches the port can use every
-  tool with the server's Grocy API key, binds `127.0.0.1` in its HTTP example, and names the
-  original project and the forks whose work is adopted here. Its container section says to keep
-  the port on a private network that only an authenticating reverse proxy reaches. The reference
-  material moved to pages under `docs/`: usage examples, workflows, container image,
-  troubleshooting. The tool count is corrected to about 100
+  explains the HTTP auth modes and warns that `--auth shared` does not authenticate its callers, so
+  whoever reaches the port can use every tool with the server's Grocy API key, binds `127.0.0.1` in
+  its HTTP example, and names the original project and the forks whose work is adopted here. Its
+  container section says that the image holds no Grocy API key by default and each caller sends its
+  own. The reference material moved to pages under `docs/`: usage examples, workflows, container
+  image, troubleshooting. The tool count is corrected to about 100
 - **Docs**: the README, `CONTRIBUTING.md` and the issue templates no longer address the reader
   directly
 - **License**: the copyright notice gains a second line, "grocy-mcp contributors", below the
@@ -163,6 +169,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to `AGENTS.md`, which Codex, Kiro, GitHub Copilot and others read. `CLAUDE.md` now only imports
   it for Claude Code. `AGENTS.md` also gives the pull request rules in short, and points to the
   tree where it used to repeat tool counts and a file list
+- **Breaking: the HTTP transport needs `--auth`** (or `GROCY_MCP_AUTH`): `passthrough`, or
+  `shared` for the earlier behaviour of one key held by the server for every caller. Without it,
+  the server does not start. Over stdio, `--auth` is refused
+- **Grocy's auth errors** read "Grocy refused the API key (401)" and "Grocy denied this request to
+  the key's user (403)" instead of "Auth failed"
 
 ### Removed
 

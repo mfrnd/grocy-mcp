@@ -164,9 +164,11 @@ class GrocyClient:
             )
         body = resp.text
         match resp.status_code:
-            case 401 | 403:
+            case 401:
+                raise GrocyAuthError(f"Grocy refused the API key (401): {body}", 401)
+            case 403:
                 raise GrocyAuthError(
-                    f"Grocy refused the API key ({resp.status_code}): {body}", resp.status_code
+                    f"Grocy denied this request to the key's user (403): {body}", 403
                 )
             case 400:
                 raise GrocyValidationError(f"Validation error: {body}")

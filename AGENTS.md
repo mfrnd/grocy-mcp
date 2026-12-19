@@ -63,8 +63,8 @@ uv run --locked pytest tests/test_stock.py -v
 # Run MCP server (stdio transport, for Claude Desktop/Code)
 uv run --locked grocy-mcp --transport stdio
 
-# Run MCP server (HTTP transport; it has no authentication, so bind loopback)
-uv run --locked grocy-mcp --transport streamable-http --host 127.0.0.1 --port 8000
+# Run MCP server (HTTP transport; each caller sends its own Grocy key as a Bearer token)
+uv run --locked grocy-mcp --transport streamable-http --auth passthrough --host 127.0.0.1 --port 8000
 
 # Run CLI
 uv run --locked grocy stock overview
