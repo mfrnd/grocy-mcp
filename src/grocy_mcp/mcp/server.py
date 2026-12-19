@@ -989,14 +989,41 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
             return await chore_undo(client, chore)
 
     @mcp.tool()
-    async def chore_create_tool(name: str) -> str:
-        """Create a new chore in Grocy.
+    async def chore_create_tool(
+        name: str,
+        period_type: str = "manually",
+        period_interval: int = 1,
+        weekdays: list[str] | None = None,
+        day_of_month: int | None = None,
+        start_date: str | None = None,
+        description: str = "",
+    ) -> str:
+        """Create a new chore in Grocy, optionally on a schedule.
+
+        Example, every other Monday: period_type "weekly", period_interval 2,
+        weekdays ["monday"].
 
         Args:
             name: Name for the chore (e.g. "Clean bathroom").
+            period_type: "manually" (no schedule), "hourly", "daily", "weekly", "monthly",
+                         "yearly" or "adaptive" (from how often it was done before).
+            period_interval: Repeat every this many hours, days, weeks, months or years.
+            weekdays: English day names; required for "weekly".
+            day_of_month: 1 to 31; required for "monthly".
+            start_date: First due date (YYYY-MM-DD); now on the Grocy server when omitted.
+            description: Optional description.
         """
         async with _get_client() as client:
-            return await chore_create(client, name)
+            return await chore_create(
+                client,
+                name,
+                period_type,
+                period_interval,
+                weekdays,
+                day_of_month,
+                start_date,
+                description,
+            )
 
     # -------------------------------------------------------------- Locations
 

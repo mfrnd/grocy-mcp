@@ -105,6 +105,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`GET /healthz`** over HTTP answers `200` without authentication and without calling Grocy
 - **How far ahead counts as due**: `stock_expiring_tool` takes `days` and `grocy stock expiring`
   takes `--days`; without it, Grocy's default of 5 days applies
+- **Chore schedules**: `chore_create_tool` takes `period_type` (`manually`, `hourly`, `daily`,
+  `weekly`, `monthly`, `yearly`, `adaptive`), `period_interval`, `weekdays`, `day_of_month`,
+  `start_date` and `description`, and `grocy chores create` takes the same as `--period`,
+  `--interval`, `--weekday` (repeated), `--day-of-month`, `--start-date` and `--description`
 
 ### Changed
 
@@ -234,6 +238,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `stock_product_info_tool` always showed the next best-before date as unknown. It reads
     Grocy's `next_due_date`, shows Grocy's "never" date as "never", and "nothing in stock" when
     there is none
+- **Chores and tasks against a real Grocy**:
+  - `chore_create_tool` (and `grocy chores create`) always failed, because Grocy requires a
+    period type. It now sends one, `manually` unless a schedule is given
+  - `task_complete_tool` reported an error after completing the task, because Grocy answers
+    without a body
+  - `chore_undo_tool` picked an execution that was already undone, which Grocy refuses; it now
+    undoes the newest one that is not
+  - `chores_list_tool` and `chores_overdue_tool` showed "Chore N" instead of the name, and the list
+    shows a chore without a schedule as "not scheduled"
 
 ## [0.2.0] - 2026-04-01
 
