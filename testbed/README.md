@@ -104,9 +104,10 @@ sources it supports. Ambiguous matches never apply automatically, unmatched item
 silently, and a mutating scenario is fully explicit before its apply step.
 
 **Execution.** CLI mode runs real `grocy --json ...` subprocesses. MCP mode calls the FastMCP tools
-in process in the `pr` suite, and adds a real stdio transport through `fastmcp.client` in the
-`nightly` and `release` suites. Every final assertion reads the Grocy state through `GrocyClient`,
-never the commands' text output.
+in process, and also through a real `grocy-mcp --transport stdio` subprocess via `fastmcp.client`:
+once in the `pr` suite, which so checks the server's key check at start against a real Grocy, and
+for the provider-backed runs of the `nightly` and `release` suites. Every final assertion reads
+the Grocy state through `GrocyClient`, never the commands' text output.
 
 **Recipe scenarios** add confirmed items to a shopping list one at a time. Once a
 shopping-list preview/apply pair exists in the workflow tools, they move to the same contract

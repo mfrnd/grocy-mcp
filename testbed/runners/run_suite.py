@@ -26,6 +26,7 @@ SUITES: dict[str, list[tuple[str, SupportedMode, SupportedSource, str]]] = {
         ("recipe-url-shopping-basic", "mcp", "golden", "in_process"),
         ("receipt-stock-ambiguous", "cli", "golden", "in_process"),
         ("receipt-stock-ambiguous", "mcp", "golden", "in_process"),
+        ("receipt-stock-basic", "mcp", "golden", "stdio"),
     ],
     "nightly": [
         ("receipt-stock-basic", "cli", "golden", "in_process"),
