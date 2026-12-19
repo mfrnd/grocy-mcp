@@ -79,15 +79,30 @@ class GrocyClient:
         known = _known_versions.get(self._base)
         if known is not None and known >= needed:
             return
-        text = grocy_version_text(await self.get_system_info())
+        text = await self.grocy_version()
         found = parse_grocy_version(text)
-        if found is None:
-            return
-        _known_versions[self._base] = found
-        if found < needed:
+        if found is not None and found < needed:
             raise GrocyVersionError(
                 f"{feature} needs Grocy {minimum} or newer; the connected Grocy is {text}."
             )
+
+    async def grocy_version(self) -> str:
+        """The connected Grocy's version as it writes it, or "unknown"; remembered for
+        `require_version` when it is readable."""
+        text = grocy_version_text(await self.get_system_info())
+        found = parse_grocy_version(text)
+        if found is not None:
+            _known_versions[self._base] = found
+        return text
+
+    async def get_current_user(self) -> dict:
+        """The Grocy user the API key belongs to."""
+        resp = await self._request("GET", "/user")
+        data = self._json(resp)
+        # Grocy answers with a list that holds the one user
+        if isinstance(data, list):
+            return data[0] if data and isinstance(data[0], dict) else {}
+        return data if isinstance(data, dict) else {}
 
     async def __aenter__(self) -> Self:
         return self
@@ -150,7 +165,9 @@ class GrocyClient:
         body = resp.text
         match resp.status_code:
             case 401 | 403:
-                raise GrocyAuthError(f"Auth failed ({resp.status_code}): {body}")
+                raise GrocyAuthError(
+                    f"Grocy refused the API key ({resp.status_code}): {body}", resp.status_code
+                )
             case 400:
                 raise GrocyValidationError(f"Validation error: {body}")
             case 404:

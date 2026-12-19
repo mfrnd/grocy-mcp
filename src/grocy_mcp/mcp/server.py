@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import logging
 import sys
@@ -13,7 +14,7 @@ from typing import Any
 from fastmcp import FastMCP
 
 from grocy_mcp.client import GrocyClient
-from grocy_mcp.config import load_config
+from grocy_mcp.config import Config, load_config
 from grocy_mcp.core.batteries import (
     batteries_due_data,
     batteries_list_data,
@@ -119,9 +120,60 @@ from grocy_mcp.core.workflows import (
     workflow_stock_intake_apply_data,
     workflow_stock_intake_preview_data,
 )
-from grocy_mcp.exceptions import GrocyValidationError
+from grocy_mcp.exceptions import GrocyAuthError, GrocyError, GrocyValidationError
 
 _log = logging.getLogger("grocy_mcp")
+
+
+def _setup_logging() -> None:
+    """Send the server's own log lines to stderr; stdout belongs to the stdio protocol."""
+    if not _log.handlers:
+        handler = logging.StreamHandler(sys.stderr)
+        handler.setFormatter(logging.Formatter("grocy-mcp: %(message)s"))
+        _log.addHandler(handler)
+        _log.setLevel(logging.INFO)
+        _log.propagate = False
+
+
+def _one_line(error: Exception, limit: int = 200) -> str:
+    text = " ".join(str(error).split())
+    return text if len(text) <= limit else text[: limit - 3] + "..."
+
+
+async def _check_key(config: Config) -> str:
+    """Ask Grocy for the key's user and its version; the log line for a key that works."""
+    async with GrocyClient(config.url, config.api_key) as client:
+        user = await client.get_current_user()
+        version = await client.grocy_version()
+    return (
+        f"Connected to Grocy {version} as '{user.get('username', '?')}' "
+        f"(user {user.get('id', '?')}), key from {config.key_source}"
+    )
+
+
+def _check_stdio_start() -> None:
+    """Refuse to start over stdio unless the configured key works.
+
+    The process belongs to the caller who started it, so a key that does not work is that
+    caller's configuration error: one line on stderr and exit code 1, before the client's
+    `initialize`, instead of a server whose every tool fails. The line names the key's source,
+    never the key.
+    """
+    try:
+        config = load_config()
+    except ValueError as e:
+        raise SystemExit(f"grocy-mcp: {e}") from None
+    try:
+        _log.info("%s", asyncio.run(_check_key(config)))
+    except GrocyAuthError as e:
+        raise SystemExit(
+            f"grocy-mcp: Grocy at {config.url} refused the API key from {config.key_source} "
+            f"({e.status_code})."
+        ) from None
+    except GrocyError as e:
+        raise SystemExit(
+            f"grocy-mcp: Checking the API key against Grocy at {config.url} failed: {_one_line(e)}"
+        ) from None
 
 
 def _log_key_source() -> None:
@@ -130,12 +182,6 @@ def _log_key_source() -> None:
     A configuration that cannot be used is reported the same way. The server still starts, as
     before, and each tool call reports the same error until the configuration is fixed.
     """
-    if not _log.handlers:
-        handler = logging.StreamHandler(sys.stderr)
-        handler.setFormatter(logging.Formatter("grocy-mcp: %(message)s"))
-        _log.addHandler(handler)
-        _log.setLevel(logging.INFO)
-        _log.propagate = False
     try:
         config = load_config()
     except ValueError as e:
@@ -1553,7 +1599,11 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    _log_key_source()
+    _setup_logging()
+    if args.transport == "stdio":
+        _check_stdio_start()
+    else:
+        _log_key_source()
     server = create_mcp_server()
 
     if args.transport == "stdio":

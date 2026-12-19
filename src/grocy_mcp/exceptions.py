@@ -8,6 +8,10 @@ class GrocyError(Exception):
 class GrocyAuthError(GrocyError):
     """Raised on 401/403 -- bad or missing API key."""
 
+    def __init__(self, message: str, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
 
 class GrocyValidationError(GrocyError):
     """Raised on 400 -- invalid request data."""

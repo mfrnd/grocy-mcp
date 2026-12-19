@@ -17,6 +17,7 @@ def test_main_stdio_default(monkeypatch):
     """Default transport is stdio."""
     server = MagicMock()
     monkeypatch.setattr("grocy_mcp.mcp.server.create_mcp_server", lambda: server)
+    monkeypatch.setattr("grocy_mcp.mcp.server._check_stdio_start", lambda: None)
     monkeypatch.setattr("sys.argv", ["grocy-mcp"])
     main()
     server.run.assert_called_once_with(transport="stdio")
