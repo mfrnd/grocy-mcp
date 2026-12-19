@@ -43,8 +43,7 @@ owner. For a fork, replace the owner in the example.
 
 Every pull request builds the image for both architectures and smoke-tests it, as part of the
 gate, and publishes nothing. The image installs exactly the runtime dependency versions pinned in
-`uv.lock` (hash-checked), and is built with the uv that `uv.lock` pins; only the build backend,
-hatchling, is fetched unpinned when the wheel is built. The installed package carries the
-`LICENSE`.
+`uv.lock` (hash-checked), and is built with the uv and the build backend, hatchling, that
+`uv.lock` pins, also hash-checked. The installed package carries the `LICENSE`.
 
 To build the image locally: `docker build -t grocy-mcp .`.
