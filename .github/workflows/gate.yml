@@ -108,12 +108,24 @@ jobs:
       - run: uv sync --locked --extra dev
       - run: uv run --locked pytest -v
 
+  # On the newest Grocy, the one testbed/compose.yaml names and Dependabot moves, and on the oldest
+  # one the README and SUPPORT.md promise. That one is pinned here, where Dependabot leaves it, and
+  # is raised by hand, together with those two files, when support for it ends.
   testbed:
-    name: testbed (deterministic suite)
+    name: testbed (Grocy ${{ matrix.grocy.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        grocy:
+          - name: newest
+            image: ""
+          - name: oldest supported
+            image: ghcr.io/linuxserver/grocy:4.4.1@sha256:21e77b400e12b6f797b3303fedba92eeca35fc10d17e157c7bf40431ac31fdcf
     env:
       TESTBED_MANAGE_ENV: "true"
+      TESTBED_GROCY_IMAGE: ${{ matrix.grocy.image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -127,13 +139,18 @@ jobs:
       # The demo Grocy image, pulled in a step of its own: a registry problem then fails here,
       # with Docker's own output, and the suite starts from an image already on the runner.
       - name: Pull the demo Grocy image
-        run: docker compose -f testbed/compose.yaml pull
+        run: |
+          if [ -n "$TESTBED_GROCY_IMAGE" ]; then
+            docker pull "$TESTBED_GROCY_IMAGE"
+          else
+            docker compose -f testbed/compose.yaml pull
+          fi
       - run: uv run --locked python -m testbed.runners.run_suite pr
       - name: Upload testbed reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: testbed-reports
+          name: testbed-reports-${{ strategy.job-index }}
           path: testbed/runtime/reports/
           if-no-files-found: warn
 

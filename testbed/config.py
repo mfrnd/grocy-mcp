@@ -28,6 +28,7 @@ class TestbedConfig:
     reports_dir: Path
     grocy_base_url: str
     grocy_api_key: str
+    grocy_image: str | None
     cli_bin: str
     mcp_bin: str
     manage_environment: bool
@@ -53,6 +54,7 @@ class TestbedConfig:
             reports_dir=runtime_dir / "reports",
             grocy_base_url=os.environ.get("TESTBED_GROCY_BASE_URL", "http://127.0.0.1:9283"),
             grocy_api_key=os.environ.get("TESTBED_GROCY_API_KEY", "testbed-demo-key"),
+            grocy_image=os.environ.get("TESTBED_GROCY_IMAGE") or None,
             cli_bin=os.environ.get("TESTBED_GROCY_CLI", "grocy"),
             mcp_bin=os.environ.get("TESTBED_GROCY_MCP_BIN", "grocy-mcp"),
             manage_environment=_env_flag("TESTBED_MANAGE_ENV", True),

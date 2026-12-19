@@ -30,7 +30,10 @@ Current supported baselines:
 - Python `3.12` to `3.15`
 - Grocy `v4.4.1+`
 
-The project assumes a Grocy instance with API-key access enabled.
+The project assumes a Grocy instance with API-key access enabled. The gate runs the testbed on
+both ends of the Grocy range: the newest release, which Dependabot moves, and the oldest one
+named here, pinned in `gate.yml`. Raising the minimum changes this list, the README's
+requirements and that pin together.
 
 ## Authoritative Documentation
 
