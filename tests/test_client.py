@@ -207,6 +207,49 @@ async def test_transport_error_exhaustion(client, mock_api):
         await client.get_stock()
 
 
+# A write that may have reached Grocy is never sent again: Grocy's writes are not idempotent.
+
+
+@pytest.fixture
+def no_backoff(monkeypatch):
+    monkeypatch.setattr(client_module, "_RETRY_BACKOFF", 0)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [httpx.ReadTimeout("timed out"), httpx.Response(502), httpx.Response(504)],
+    ids=["timeout", "502", "504"],
+)
+async def test_write_is_not_resent_after_it_may_have_arrived(client, mock_api, no_backoff, failure):
+    route = mock_api.post("/stock/products/1/add")
+    route.side_effect = [failure, httpx.Response(200, json=[{"id": 1}])]
+    with pytest.raises(GrocyServerError, match="may still have been carried out"):
+        await client.add_stock(1, 1)
+    assert route.call_count == 1
+
+
+async def test_write_is_resent_when_the_connection_was_never_made(client, mock_api, no_backoff):
+    route = mock_api.post("/stock/products/1/add")
+    route.side_effect = [httpx.ConnectError("refused"), httpx.Response(200, json=[{"id": 1}])]
+    await client.add_stock(1, 1)
+    assert route.call_count == 2
+
+
+async def test_read_is_retried_after_a_timeout(client, mock_api, no_backoff):
+    route = mock_api.get("/stock")
+    route.side_effect = [httpx.ReadTimeout("timed out"), httpx.Response(200, json=[])]
+    assert await client.get_stock() == []
+    assert route.call_count == 2
+
+
+async def test_printing_a_label_is_not_repeated(client, mock_api, no_backoff):
+    route = mock_api.get("/stock/products/1/printlabel")
+    route.side_effect = [httpx.Response(502), httpx.Response(200, json={})]
+    with pytest.raises(GrocyServerError, match="may still have been carried out"):
+        await client.print_stock_product_label(1)
+    assert route.call_count == 1
+
+
 async def test_403_raises_auth_error(client, mock_api):
     """403 should map to GrocyAuthError like 401."""
     mock_api.get("/stock").mock(return_value=httpx.Response(403))
