@@ -5,12 +5,14 @@ import json
 import httpx
 import pytest
 
-from grocy_mcp.client import GrocyClient
+from grocy_mcp import client as client_module
+from grocy_mcp.client import GrocyClient, parse_grocy_version
 from grocy_mcp.exceptions import (
     GrocyAuthError,
     GrocyNotFoundError,
     GrocyServerError,
     GrocyValidationError,
+    GrocyVersionError,
 )
 
 
@@ -424,3 +426,62 @@ async def test_successful_statuses_without_a_body_still_work(client, mock_api):
     mock_api.post("/stock/products/1/open").mock(return_value=httpx.Response(200, text=""))
     await client.update_userfields("products", 87, {"a": 1})
     assert await client.open_stock(1, 1.0) is None
+
+
+@pytest.fixture
+def no_known_versions(monkeypatch):
+    monkeypatch.setattr(client_module, "_known_versions", {})
+
+
+def _grocy_version(mock_api, *versions: str):
+    return mock_api.get("/system/info").mock(
+        side_effect=[
+            httpx.Response(200, json={"grocy_version": {"Version": version}})
+            for version in versions
+        ]
+    )
+
+
+async def test_require_version_refuses_an_older_grocy(client, mock_api, no_known_versions):
+    _grocy_version(mock_api, "4.4.1")
+    with pytest.raises(GrocyVersionError) as error:
+        await client.require_version("4.7.1", "Copying a product")
+    assert str(error.value) == (
+        "Copying a product needs Grocy 4.7.1 or newer; the connected Grocy is 4.4.1."
+    )
+
+
+async def test_require_version_asks_a_new_enough_grocy_once(client, mock_api, no_known_versions):
+    info = _grocy_version(mock_api, "4.7.1")
+    await client.require_version("4.7.1", "Copying a product")
+    await client.require_version("4.7.1", "Copying a product")
+    await client.require_version("4.5", "Something older")
+    assert info.call_count == 1
+
+
+async def test_require_version_asks_an_old_grocy_again(client, mock_api, no_known_versions):
+    info = _grocy_version(mock_api, "4.4.1", "4.7.1")
+    with pytest.raises(GrocyVersionError):
+        await client.require_version("4.7.1", "Copying a product")
+    await client.require_version("4.7.1", "Copying a product")  # upgraded in between
+    assert info.call_count == 2
+
+
+async def test_require_version_lets_an_unreadable_version_through(
+    client, mock_api, no_known_versions
+):
+    _grocy_version(mock_api, "unknown")
+    await client.require_version("4.7.1", "Copying a product")
+
+
+async def test_require_version_needs_a_valid_key(client, mock_api, no_known_versions):
+    mock_api.get("/system/info").respond(401, text="Unauthorized")
+    with pytest.raises(GrocyAuthError):
+        await client.require_version("4.7.1", "Copying a product")
+
+
+def test_parse_grocy_version():
+    assert parse_grocy_version("4.7.1") == (4, 7, 1)
+    assert parse_grocy_version("4.7") == parse_grocy_version("4.7.0")
+    assert parse_grocy_version("v4.8.0-beta2") == (4, 8, 0)
+    assert parse_grocy_version("unknown") is None

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from grocy_mcp.client import GrocyClient
+from grocy_mcp.client import GrocyClient, grocy_version_text
 from grocy_mcp.core.reference_data import NON_DELETABLE_ENTITIES, READ_ONLY_ENTITIES
 from grocy_mcp.core.utils import tidy_amount, zero_rows_note
 from grocy_mcp.exceptions import GrocyValidationError
@@ -66,12 +66,7 @@ def _friendly_constraint_error(entity: str, action: str, error: GrocyValidationE
 async def system_info(client: GrocyClient) -> str:
     """Return Grocy system information."""
     info = await client.get_system_info()
-    grocy_version = info.get("grocy_version", {})
-    version = (
-        grocy_version.get("Version", "unknown")
-        if isinstance(grocy_version, dict)
-        else str(grocy_version)
-    )
+    version = grocy_version_text(info)
     php_version = info.get("php_version", "unknown")
     sqlite_version = info.get("sqlite_version", "unknown")
 

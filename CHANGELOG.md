@@ -82,6 +82,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Line endings**: `.gitattributes` stores and checks out every text file with LF on every
   platform, and `.editorconfig` gives editors the same defaults (UTF-8, LF, final newline,
   indentation)
+- **Grocy version check**: a tool that needs a newer Grocy than the oldest supported one checks
+  the connected Grocy's version first and fails with "... needs Grocy X.Y.Z or newer; the
+  connected Grocy is ..." instead of a bare "Not found". A version found new enough is
+  remembered per Grocy for the life of the server; an older one is asked again on the next call
 
 ### Changed
 

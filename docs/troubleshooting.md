@@ -9,6 +9,15 @@ not the API endpoint.
 The API key is invalid or expired. Generate a new one in Grocy under
 Settings → Manage API keys. Pass it via `GROCY_API_KEY`, config file, or `--api-key`.
 
+**"Auth failed (401)" with Grocy 4.7.0 under a path prefix**
+Grocy 4.7.0 ignores every API key when it runs under a path prefix (e.g.
+`https://example.com/grocy`), so every call is refused. Grocy 4.7.1 fixes this; earlier versions
+are not affected.
+
+**"... needs Grocy X.Y.Z or newer; the connected Grocy is ..."**
+The tool uses a Grocy feature that the connected Grocy does not have yet. Its description names
+the minimum version. Updating Grocy makes it work without restarting grocy-mcp.
+
 **"Connection failed" or timeouts**
 Check that the Grocy URL is reachable from the machine running grocy-mcp. Common
 causes: wrong port, firewall rules, Grocy behind a reverse proxy without proper
