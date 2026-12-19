@@ -86,6 +86,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the connected Grocy's version first and fails with "... needs Grocy X.Y.Z or newer; the
   connected Grocy is ..." instead of a bare "Not found". A version found new enough is
   remembered per Grocy for the life of the server; an older one is asked again on the next call
+- **Copying a product**: `product_copy_tool(product, name=None)` copies a product's definition
+  and its product-specific unit conversions into a new product (Grocy 4.7.1 or newer), and
+  renames the copy when a name is given. Stock, barcodes and userfields are not copied. When the
+  rename fails, the copy is kept and the reply names it, so it is renamed rather than copied again
 
 ### Changed
 

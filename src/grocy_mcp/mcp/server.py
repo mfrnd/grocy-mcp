@@ -56,7 +56,7 @@ from grocy_mcp.core.meal_plan import (
     meal_plan_shopping,
     meal_plan_summary_data,
 )
-from grocy_mcp.core.products import product_create_data, products_list_data
+from grocy_mcp.core.products import product_copy_data, product_create_data, products_list_data
 from grocy_mcp.core.recipes import (
     recipe_add_ingredient,
     recipe_add_to_shopping,
@@ -265,6 +265,23 @@ def create_mcp_server() -> FastMCP:
                 userfields,
                 force,
             )
+
+    @mcp.tool()
+    async def product_copy_tool(product: str, name: str | None = None) -> dict:
+        """Copy a product's definition into a new product. Requires Grocy 4.7.1 or newer.
+
+        Copies the product's settings (group, locations, quantity units, best-before defaults,
+        parent product and the rest) and its product-specific unit conversions. Stock, barcodes
+        and userfields are not copied. Without a name, Grocy calls the copy "Copy of <name>" in
+        its own language. If renaming fails, the copy is kept and the reply has a rename_error
+        with its ID: rename it with entity_update_tool instead of copying again.
+
+        Args:
+            product: Product name or ID to copy.
+            name: Optional name for the copy (e.g. "Oat milk" when copying "Milk").
+        """
+        async with _get_client() as client:
+            return await product_copy_data(client, product, name)
 
     @mcp.tool()
     async def stock_entries_tool(product: str, location: str | None = None) -> list[dict]:

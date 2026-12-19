@@ -11,6 +11,7 @@ from urllib.parse import unquote_plus
 
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.locks import keyed_lock, new_registry
+from grocy_mcp.core.resolve import resolve_product
 from grocy_mcp.exceptions import GrocyError, GrocyValidationError
 
 _USERFIELDS_PREFIX = "userfields."
@@ -351,4 +352,39 @@ async def product_create_data(
                 f"confirmed ({error}). Check them with products_list_tool and set them with "
                 "userfields_set_tool."
             )
+    return result
+
+
+async def product_copy_data(client: GrocyClient, product: str, name: str | None = None) -> dict:
+    """Copy a product's definition, optionally under a new name. Needs Grocy 4.7.1 or newer.
+
+    Grocy copies the product's settings and its product-specific unit conversions and names the
+    copy "Copy of <name>" in its own language; stock, barcodes and userfields are not copied.
+    Copy and rename are two requests: when the rename fails, the copy is kept and reported with
+    the error, so that it is renamed rather than copied a second time.
+    """
+    if name is not None:
+        name = _nfc(" ".join(name.split()))
+        if not name:
+            raise GrocyValidationError("name must not be blank.")
+    await client.require_version("4.7.1", "Copying a product")
+    source_id = await resolve_product(client, product)
+    copy_id = await client.copy_product(source_id)
+    result: dict[str, Any] = {
+        "copied": True,
+        "source_id": source_id,
+        "product_id": copy_id,
+        "name": (await client.get_object("products", copy_id)).get("name"),
+        "not_copied": "stock, barcodes and userfields",
+    }
+    if name is not None and name != result["name"]:
+        try:
+            await client.update_object("products", copy_id, {"name": name})
+        except GrocyError as e:
+            result["rename_error"] = (
+                f"The copy exists as product {copy_id} '{result['name']}', but renaming it to "
+                f"'{name}' failed: {e}. Rename it with entity_update_tool; do not copy again."
+            )
+        else:
+            result["name"] = name
     return result
