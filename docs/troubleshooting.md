@@ -49,6 +49,11 @@ Check that the Grocy URL is reachable from the machine running grocy-mcp. Common
 causes: wrong port, firewall rules, Grocy behind a reverse proxy without proper
 forwarding.
 
+**"... The action may still have been carried out"**
+A change timed out or got a gateway error (502, 503, 504) after it was sent, so Grocy may have
+applied it. It is not sent again, because a second attempt could apply it twice. Check the current
+state in Grocy before repeating the action. Reads are retried on their own.
+
 **"No products found matching '...'"**
 The name resolver uses case-insensitive substring matching. Check `grocy stock search`
 to see available product names. Numeric IDs can also be passed directly.

@@ -21,6 +21,9 @@ from grocy_mcp.exceptions import (
 _TRANSIENT_CODES = {502, 503, 504}
 _MAX_RETRIES = 2
 _RETRY_BACKOFF = 1.0
+_MAYBE_APPLIED = (
+    "The action may still have been carried out; check the current state before trying again."
+)
 
 # The Grocy version last seen per Grocy (its API base URL), for `require_version`. A version new
 # enough for a tool is not asked again; an older one is asked again on the next call, so an
@@ -125,26 +128,47 @@ class GrocyClient:
     async def __aexit__(self, *exc: object) -> None:
         await self._client.aclose()
 
-    async def _request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
-        last_exc: Exception | None = None
-        for attempt in range(_MAX_RETRIES + 1):
+    async def _request(
+        self, method: str, path: str, *, retry: bool | None = None, **kwargs: Any
+    ) -> httpx.Response:
+        """Send a request, retrying a transient failure only when that cannot repeat an action.
+
+        Grocy's writes are not idempotent: after a timeout or a gateway error the first attempt
+        may already have been applied, and sending it again would, for example, book the stock
+        twice. So only reads are retried, plus any request whose connection was never made.
+        `retry=False` is for the GET endpoints that act, such as printing a label.
+        """
+        if retry is None:
+            retry = method == "GET"
+        attempt = 0
+        while True:
+            can_retry = attempt < _MAX_RETRIES
+            attempt += 1
             try:
                 resp = await self._client.request(method, path, **kwargs)
-            except httpx.TransportError as e:
-                last_exc = e
-                if attempt < _MAX_RETRIES:
+            except (httpx.ConnectError, httpx.ConnectTimeout) as e:
+                if can_retry:
                     await asyncio.sleep(_RETRY_BACKOFF)
                     continue
                 raise GrocyServerError(f"Connection failed: {e}") from e
+            except httpx.TransportError as e:
+                if retry and can_retry:
+                    await asyncio.sleep(_RETRY_BACKOFF)
+                    continue
+                hint = "" if retry else f" {_MAYBE_APPLIED}"
+                raise GrocyServerError(f"Connection failed: {e or type(e).__name__}.{hint}") from e
 
-            if resp.status_code in _TRANSIENT_CODES and attempt < _MAX_RETRIES:
-                await asyncio.sleep(_RETRY_BACKOFF)
-                continue
+            if resp.status_code in _TRANSIENT_CODES:
+                if retry and can_retry:
+                    await asyncio.sleep(_RETRY_BACKOFF)
+                    continue
+                if not retry:
+                    raise GrocyServerError(
+                        f"Server error ({resp.status_code}): {resp.text} {_MAYBE_APPLIED}"
+                    )
 
             self._raise_for_status(resp)
             return resp
-
-        raise GrocyServerError("Max retries exceeded") if last_exc is None else last_exc
 
     @staticmethod
     def _json(resp: httpx.Response, *, required: bool = True) -> Any:
@@ -377,7 +401,7 @@ class GrocyClient:
         await self._request("POST", f"/chores/executions/{execution_id}/undo")
 
     async def print_chore_label(self, chore_id: int) -> dict:
-        resp = await self._request("GET", f"/chores/{chore_id}/printlabel")
+        resp = await self._request("GET", f"/chores/{chore_id}/printlabel", retry=False)
         return self._json(resp)
 
     # --- Batteries ---
@@ -401,7 +425,7 @@ class GrocyClient:
         await self._request("POST", f"/batteries/charge-cycles/{charge_cycle_id}/undo")
 
     async def print_battery_label(self, battery_id: int) -> dict:
-        resp = await self._request("GET", f"/batteries/{battery_id}/printlabel")
+        resp = await self._request("GET", f"/batteries/{battery_id}/printlabel", retry=False)
         return self._json(resp)
 
     # --- Tasks ---
@@ -465,19 +489,19 @@ class GrocyClient:
     # --- Print ---
 
     async def print_stock_entry_label(self, entry_id: int) -> dict:
-        resp = await self._request("GET", f"/stock/entry/{entry_id}/printlabel")
+        resp = await self._request("GET", f"/stock/entry/{entry_id}/printlabel", retry=False)
         return self._json(resp)
 
     async def print_stock_product_label(self, product_id: int) -> dict:
-        resp = await self._request("GET", f"/stock/products/{product_id}/printlabel")
+        resp = await self._request("GET", f"/stock/products/{product_id}/printlabel", retry=False)
         return self._json(resp)
 
     async def print_recipe_label(self, recipe_id: int) -> dict:
-        resp = await self._request("GET", f"/recipes/{recipe_id}/printlabel")
+        resp = await self._request("GET", f"/recipes/{recipe_id}/printlabel", retry=False)
         return self._json(resp)
 
     async def print_shopping_list_thermal(self) -> dict:
-        resp = await self._request("GET", "/print/shoppinglist/thermal")
+        resp = await self._request("GET", "/print/shoppinglist/thermal", retry=False)
         return self._json(resp)
 
     # --- System ---

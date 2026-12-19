@@ -206,6 +206,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `stock_journal_tool` and `entity_list_tool stock_current_locations` are rounded to 6 decimals
   (no more `1.0000000000000007`); rows that round to zero, such as float residue like `2.2e-16`
   from opening or transferring, are hidden with a note of how many were hidden
+- **Writes are never sent twice**: after a timeout or a 502, 503 or 504, only reads are retried,
+  because Grocy may already have applied a write, and a second attempt would apply it again (for
+  example, book the stock twice). The error then says the action may have been carried out.
+  Printing a label counts as a write. A request whose connection was never made is still retried
 
 ## [0.2.0] - 2026-04-01
 
