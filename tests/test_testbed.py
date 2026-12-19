@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -16,7 +18,13 @@ from testbed.models import ExpectedOutcome, MutationExpectation, ScenarioConfirm
 from testbed.runners.common import build_stock_apply_items, flatten_shopping_actions
 from testbed.runners.run_scenario import _StdioMcpRunner
 from testbed.runners.run_suite import run_suite
-from testbed.seed.manage import _compose_env, _create_named_entities, wait_for_grocy
+from testbed.seed.manage import (
+    _compose_env,
+    _create_named_entities,
+    compose_restart,
+    compose_up,
+    wait_for_grocy,
+)
 from testbed.seed.session import _LoginFormParser
 from testbed.utils import TESTBED_DIR
 
@@ -397,3 +405,44 @@ async def test_run_suite_prints_skipped_provider_summary(monkeypatch, capsys):
     assert "[1/1] Skipped a (mcp/openai/stdio): provider not configured." in output
     assert "Suite 'nightly' completed: 0 passed, 1 skipped, 1 warning(s)." in output
     assert run_mock.await_count == 0
+
+
+def _failing_compose(monkeypatch) -> list[list[str]]:
+    calls: list[list[str]] = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 1, stdout="", stderr="Error: port 9283 in use")
+
+    monkeypatch.setattr("testbed.seed.manage.docker_available", lambda: True)
+    monkeypatch.setattr("testbed.seed.manage.subprocess.run", fake_run)
+    return calls
+
+
+def test_compose_up_fails_once_with_dockers_output(monkeypatch, tmp_path):
+    calls = _failing_compose(monkeypatch)
+    with pytest.raises(RuntimeError) as failure:
+        compose_up(SimpleNamespace(testbed_dir=tmp_path, root_dir=tmp_path))
+    assert "docker compose up -d failed with exit status 1" in str(failure.value)
+    assert "Error: port 9283 in use" in str(failure.value)
+    assert len(calls) == 1  # no second try: a failure is reported, not retried
+
+
+def test_compose_restart_fails_with_dockers_output(monkeypatch, tmp_path):
+    _failing_compose(monkeypatch)
+    with pytest.raises(RuntimeError, match="port 9283 in use"):
+        compose_restart(SimpleNamespace(testbed_dir=tmp_path, root_dir=tmp_path))
+
+
+def test_demo_grocy_comes_from_ghcr_pinned_by_digest_and_is_pulled_first():
+    root = TESTBED_DIR.parent
+    compose = (TESTBED_DIR / "compose.yaml").read_text()
+    assert re.search(
+        r"^    image: ghcr\.io/linuxserver/grocy:[\d.]+@sha256:[0-9a-f]{64}$",
+        compose,
+        flags=re.MULTILINE,
+    )
+    gate = (root / ".github" / "workflows" / "gate.yml").read_text()
+    testbed_job = gate.split("\n  testbed:\n")[1].split("\n  build:\n")[0]
+    pull = testbed_job.index("run: docker compose -f testbed/compose.yaml pull")
+    assert pull < testbed_job.index("testbed.runners.run_suite pr")

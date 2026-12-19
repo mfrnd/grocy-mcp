@@ -124,6 +124,10 @@ jobs:
           python-version: ${{ env.IMAGE_PYTHON_VERSION }}
           enable-cache: true
       - run: uv sync --locked --extra dev
+      # The demo Grocy image, pulled in a step of its own: a registry problem then fails here,
+      # with Docker's own output, and the suite starts from an image already on the runner.
+      - name: Pull the demo Grocy image
+        run: docker compose -f testbed/compose.yaml pull
       - run: uv run --locked python -m testbed.runners.run_suite pr
       - name: Upload testbed reports
         if: always()
