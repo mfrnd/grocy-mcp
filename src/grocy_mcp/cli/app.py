@@ -359,20 +359,22 @@ def cmd_stock_overview() -> None:
 
 
 @stock_app.command("expiring", rich_help_panel="View")
-def cmd_stock_expiring() -> None:
-    """Show expiring, expired, and missing products."""
+def cmd_stock_expiring(
+    days: int | None = typer.Option(None, "--days", min=1, help="Days ahead that count as due."),
+) -> None:
+    """Show products that are due soon, overdue, expired, or below minimum stock."""
     if _output_json:
 
         async def _inner():
             async with _client() as client:
-                return await client.get_volatile_stock()
+                return await client.get_volatile_stock(days)
 
         _exec_json(_inner())
     else:
 
         async def _inner():
             async with _client() as client:
-                return await stock_expiring(client)
+                return await stock_expiring(client, days)
 
         _exec(_inner())
 

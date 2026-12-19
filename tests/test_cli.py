@@ -32,7 +32,7 @@ def test_stock_expiring_command():
 
     assert result.exit_code == 0
     assert "ok" in result.output
-    mock_stock_expiring.assert_awaited_once_with(mock_client)
+    mock_stock_expiring.assert_awaited_once_with(mock_client, None)
 
 
 def test_recipes_list_command():

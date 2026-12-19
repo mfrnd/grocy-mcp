@@ -103,6 +103,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `GROCY_API_KEY`, `GROCY_API_KEY_FILE` or the config file refuses to start. The container image
   runs in this mode by default
 - **`GET /healthz`** over HTTP answers `200` without authentication and without calling Grocy
+- **How far ahead counts as due**: `stock_expiring_tool` takes `days` and `grocy stock expiring`
+  takes `--days`; without it, Grocy's default of 5 days applies
 
 ### Changed
 
@@ -223,6 +225,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     only needs to be in stock as "nothing deducted"
   - `recipe_details_tool` shows the servings, each ingredient's unit and note, and the position ID
     that `recipe_remove_ingredient_tool` needs; the description is plain text
+- **Due dates against a real Grocy**:
+  - `stock_expiring_tool` (and `grocy stock expiring`) never listed products due soon, because it
+    read a list Grocy no longer sends, and it left out products whose best-before date had
+    passed. It now lists expired (use-by date passed), overdue (best-before date passed) and due
+    soon products, each with its amount and date, and below-minimum products with their
+    shortfall instead of "Product None"
+  - `stock_product_info_tool` always showed the next best-before date as unknown. It reads
+    Grocy's `next_due_date`, shows Grocy's "never" date as "never", and "nothing in stock" when
+    there is none
 
 ## [0.2.0] - 2026-04-01
 
