@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
+import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -118,6 +120,28 @@ from grocy_mcp.core.workflows import (
     workflow_stock_intake_preview_data,
 )
 from grocy_mcp.exceptions import GrocyValidationError
+
+_log = logging.getLogger("grocy_mcp")
+
+
+def _log_key_source() -> None:
+    """Log on stderr which source provides the Grocy key (its name, never the key).
+
+    A configuration that cannot be used is reported the same way. The server still starts, as
+    before, and each tool call reports the same error until the configuration is fixed.
+    """
+    if not _log.handlers:
+        handler = logging.StreamHandler(sys.stderr)
+        handler.setFormatter(logging.Formatter("grocy-mcp: %(message)s"))
+        _log.addHandler(handler)
+        _log.setLevel(logging.INFO)
+        _log.propagate = False
+    try:
+        config = load_config()
+    except ValueError as e:
+        _log.warning("%s", e)
+    else:
+        _log.info("Grocy API key from %s", config.key_source)
 
 
 @asynccontextmanager
@@ -1529,6 +1553,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    _log_key_source()
     server = create_mcp_server()
 
     if args.transport == "stdio":

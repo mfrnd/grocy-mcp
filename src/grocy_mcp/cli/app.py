@@ -321,7 +321,9 @@ async def _tasks_list_json(client: GrocyClient, show_done: bool) -> list[dict]:
 def main_callback(
     url: str | None = typer.Option(None, "--url", envvar="GROCY_URL", help="Grocy instance URL."),
     api_key: str | None = typer.Option(
-        None, "--api-key", envvar="GROCY_API_KEY", help="Grocy API key."
+        None,
+        "--api-key",
+        help="Grocy API key. Without it, GROCY_API_KEY, GROCY_API_KEY_FILE or the config file.",
     ),
     output_json: bool = typer.Option(
         False, "--json", help="Output raw JSON instead of formatted text."

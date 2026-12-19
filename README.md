@@ -68,7 +68,8 @@ export GROCY_API_KEY="grocy-api-key-here"
 ```
 
 In PowerShell, `$env:GROCY_URL = "..."` and `$env:GROCY_API_KEY = "..."`. `GROCY_URL` is the base
-address of Grocy, not of its API.
+address of Grocy, not of its API. Instead of `GROCY_API_KEY`, `GROCY_API_KEY_FILE` can name a file
+that holds only the key; setting both is refused.
 
 Or a config file:
 
