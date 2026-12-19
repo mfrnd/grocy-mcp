@@ -1,6 +1,7 @@
 """Tests for GrocyClient."""
 
 import json
+import ssl
 
 import httpx
 import pytest
@@ -227,6 +228,25 @@ async def test_url_trailing_slash_normalization(base_url, api_key):
     client = GrocyClient(base_url + "/", api_key)
     assert client._base == base_url + "/api"
     await client._client.aclose()
+
+
+async def test_clients_share_one_tls_context(base_url, api_key, monkeypatch):
+    """Loading the certificates happens once, not for every client."""
+    built = []
+
+    def create_ssl_context():
+        built.append(1)
+        return ssl.create_default_context()
+
+    monkeypatch.setattr(httpx, "create_ssl_context", create_ssl_context)
+    client_module._tls_context.cache_clear()
+    try:
+        for _ in range(3):
+            async with GrocyClient(base_url, api_key):
+                pass
+        assert len(built) == 1
+    finally:
+        client_module._tls_context.cache_clear()
 
 
 async def test_transfer_stock_sends_from_and_to_location(client, mock_api):

@@ -174,6 +174,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the server does not start. Over stdio, `--auth` is refused
 - **Grocy's auth errors** read "Grocy refused the API key (401)" and "Grocy denied this request to
   the key's user (403)" instead of "Auth failed"
+- **Faster tool calls**: the TLS certificates load once per process instead of once per Grocy
+  client, which saves about half a second per tool call on some systems. `SSL_CERT_FILE` and
+  `SSL_CERT_DIR` are read when the first client is created; a change takes effect on restart.
+  `httpx` 0.28 is the oldest supported
 
 ### Removed
 

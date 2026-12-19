@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import re
+import ssl
 from typing import Any, Self
 
 import httpx
@@ -24,6 +26,18 @@ _RETRY_BACKOFF = 1.0
 # enough for a tool is not asked again; an older one is asked again on the next call, so an
 # upgrade of Grocy takes effect without restarting the server. Grocy versions only go up.
 _known_versions: dict[str, tuple[int, ...]] = {}
+
+
+@functools.cache
+def _tls_context() -> ssl.SSLContext:
+    """The TLS context every client shares, built once per process.
+
+    Building one loads the whole certificate bundle, which costs about half a second on some
+    systems; a new context per client made every tool call pay that. httpx builds it, so the
+    trusted certificates stay httpx's default: certifi's, or `SSL_CERT_FILE` / `SSL_CERT_DIR`
+    as set when the first client is created.
+    """
+    return httpx.create_ssl_context()
 
 
 def grocy_version_text(info: dict) -> str:
@@ -55,6 +69,7 @@ class GrocyClient:
             base_url=self._base,
             headers={"GROCY-API-KEY": api_key, "Accept": "application/json"},
             timeout=httpx.Timeout(connect=10.0, read=30.0, write=30.0, pool=10.0),
+            verify=_tls_context(),
         )
 
     @property
