@@ -34,8 +34,24 @@ def docker_available() -> bool:
     return shutil.which("docker") is not None
 
 
+def _compose_files(config: TestbedConfig) -> list[Path]:
+    """`compose.yaml`, and an override with `TESTBED_GROCY_IMAGE` in place of its Grocy, if set.
+
+    `compose.yaml` holds the newest Grocy, which Dependabot moves. The gate runs the testbed a
+    second time on the oldest supported Grocy, which it names in `TESTBED_GROCY_IMAGE`.
+    """
+    files = [config.testbed_dir / "compose.yaml"]
+    if config.grocy_image:
+        override = config.runtime_dir / "compose.image.yaml"
+        ensure_dir(config.runtime_dir)
+        override.write_text(f'services:\n  grocy:\n    image: "{config.grocy_image}"\n')
+        files.append(override)
+    return files
+
+
 def _compose_command(config: TestbedConfig, *args: str) -> list[str]:
-    return ["docker", "compose", "-f", str(config.testbed_dir / "compose.yaml"), *args]
+    files = [arg for path in _compose_files(config) for arg in ("-f", str(path))]
+    return ["docker", "compose", *files, *args]
 
 
 def _compose_env() -> dict[str, str]:

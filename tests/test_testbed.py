@@ -23,6 +23,7 @@ from testbed.runners.run_scenario import _StdioMcpRunner
 from testbed.runners.run_suite import run_suite
 from testbed.seed.api import GrocySeedClient
 from testbed.seed.manage import (
+    _compose_command,
     _compose_env,
     _create_named_entities,
     check_api_key,
@@ -520,6 +521,40 @@ def test_reset_demo_data_installs_the_key_again_before_seeding(monkeypatch, tmp_
     assert steps == ["compose_restart", "wait_for_grocy", "install key", "seed"]
 
 
+def _compose_config(tmp_path, grocy_image=None):
+    return SimpleNamespace(
+        testbed_dir=tmp_path,
+        root_dir=tmp_path,
+        runtime_dir=tmp_path / "runtime",
+        grocy_image=grocy_image,
+    )
+
+
+def test_compose_runs_the_grocy_named_in_testbed_grocy_image(tmp_path):
+    image = "ghcr.io/linuxserver/grocy:4.4.1@sha256:" + "0" * 64
+    command = _compose_command(_compose_config(tmp_path, image), "up", "-d")
+
+    override = tmp_path / "runtime" / "compose.image.yaml"
+    assert command == [
+        "docker",
+        "compose",
+        "-f",
+        str(tmp_path / "compose.yaml"),
+        "-f",
+        str(override),
+        "up",
+        "-d",
+    ]
+    assert override.read_text() == f'services:\n  grocy:\n    image: "{image}"\n'
+
+
+def test_compose_runs_the_grocy_of_compose_yaml_without_testbed_grocy_image(tmp_path):
+    command = _compose_command(_compose_config(tmp_path), "up", "-d")
+
+    assert command == ["docker", "compose", "-f", str(tmp_path / "compose.yaml"), "up", "-d"]
+    assert not (tmp_path / "runtime").exists()
+
+
 def _failing_compose(monkeypatch) -> list[list[str]]:
     calls: list[list[str]] = []
 
@@ -535,7 +570,7 @@ def _failing_compose(monkeypatch) -> list[list[str]]:
 def test_compose_up_fails_once_with_dockers_output(monkeypatch, tmp_path):
     calls = _failing_compose(monkeypatch)
     with pytest.raises(RuntimeError) as failure:
-        compose_up(SimpleNamespace(testbed_dir=tmp_path, root_dir=tmp_path))
+        compose_up(_compose_config(tmp_path))
     assert "docker compose up -d failed with exit status 1" in str(failure.value)
     assert "Error: port 9283 in use" in str(failure.value)
     assert len(calls) == 1  # no second try: a failure is reported, not retried
@@ -544,4 +579,4 @@ def test_compose_up_fails_once_with_dockers_output(monkeypatch, tmp_path):
 def test_compose_restart_fails_with_dockers_output(monkeypatch, tmp_path):
     _failing_compose(monkeypatch)
     with pytest.raises(RuntimeError, match="port 9283 in use"):
-        compose_restart(SimpleNamespace(testbed_dir=tmp_path, root_dir=tmp_path))
+        compose_restart(_compose_config(tmp_path))

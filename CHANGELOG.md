@@ -59,7 +59,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with Docker Compose). It gives that Grocy a real API key (`TESTBED_GROCY_API_KEY`), written into
   its database, and checks that Grocy accepts it and refuses any other before seeding a
   deterministic household. Scenarios bring frozen receipt, pantry and recipe fixtures with golden
-  normalized JSON, confirmations and expected outcomes. The gate runs the deterministic `pr` suite;
+  normalized JSON, confirmations and expected outcomes. The gate runs the deterministic `pr` suite,
+  on the newest Grocy and on the oldest supported one (4.4.1, `TESTBED_GROCY_IMAGE`);
   the provider-backed `nightly` and `release` suites are run by hand
 - **Code scanning**: CodeQL runs the `security-and-quality` queries on the Python code and the
   GitHub Actions workflows for every pull request, every push to `main` and weekly, and reports

@@ -55,6 +55,9 @@ uv run --locked python -m testbed.runners.run_suite nightly
   Default: `grocy-mcp`
 - `TESTBED_MANAGE_ENV`
   Default: enabled
+- `TESTBED_GROCY_IMAGE`
+  Default: unset, so the Grocy of `compose.yaml` runs. Set, it names another Grocy image to run
+  instead; the gate sets it to the oldest supported Grocy for its second testbed run.
 
 Provider-backed runs:
 
