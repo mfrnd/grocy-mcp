@@ -54,11 +54,11 @@ def reset_runtime_dirs(config: TestbedConfig) -> None:
     ensure_dir(config.runtime_dir)
 
 
-def compose_down(config: TestbedConfig) -> None:
+def _run_compose(config: TestbedConfig, *args: str) -> subprocess.CompletedProcess[str]:
     if not docker_available():
         raise RuntimeError("Docker is required to manage the demo Grocy testbed.")
-    subprocess.run(
-        _compose_command(config, "down", "--remove-orphans"),
+    return subprocess.run(
+        _compose_command(config, *args),
         cwd=config.root_dir,
         check=False,
         capture_output=True,
@@ -67,17 +67,24 @@ def compose_down(config: TestbedConfig) -> None:
     )
 
 
-def compose_up(config: TestbedConfig) -> None:
-    if not docker_available():
-        raise RuntimeError("Docker is required to manage the demo Grocy testbed.")
-    subprocess.run(
-        _compose_command(config, "up", "-d"),
-        cwd=config.root_dir,
-        check=True,
-        capture_output=True,
-        env=_compose_env(),
-        text=True,
+def _compose_checked(config: TestbedConfig, *args: str) -> None:
+    """Run `docker compose <args>` and fail with what Docker said, its last lines of output."""
+    result = _run_compose(config, *args)
+    if result.returncode == 0:
+        return
+    output = "\n".join(part.strip() for part in (result.stderr, result.stdout) if part.strip())
+    tail = "\n".join(output.splitlines()[-20:]) or "(no output)"
+    raise RuntimeError(
+        f"docker compose {' '.join(args)} failed with exit status {result.returncode}:\n{tail}"
     )
+
+
+def compose_down(config: TestbedConfig) -> None:
+    _run_compose(config, "down", "--remove-orphans")
+
+
+def compose_up(config: TestbedConfig) -> None:
+    _compose_checked(config, "up", "-d")
 
 
 def _database_ready(database_path: Path) -> bool:
@@ -281,16 +288,7 @@ def bootstrap_demo_household(config: TestbedConfig, seed_profile_path: Path) -> 
 
 def compose_restart(config: TestbedConfig) -> None:
     """Restart the Grocy container without destroying volumes."""
-    if not docker_available():
-        raise RuntimeError("Docker is required to manage the demo Grocy testbed.")
-    subprocess.run(
-        _compose_command(config, "restart"),
-        cwd=config.root_dir,
-        check=True,
-        capture_output=True,
-        env=_compose_env(),
-        text=True,
-    )
+    _compose_checked(config, "restart")
 
 
 def reset_demo_data(config: TestbedConfig, seed_profile_path: Path) -> list[str]:

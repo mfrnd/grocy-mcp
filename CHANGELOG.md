@@ -170,6 +170,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **License**: the copyright notice gains a second line, "grocy-mcp contributors", below the
   original author's, which is unchanged. The package metadata names "grocy-mcp contributors" as
   its authors
+- **Testbed**: the demo Grocy image comes from `ghcr.io/linuxserver/grocy` directly, pinned by
+  digest, instead of through the `lscr.io` redirect, whose extra hop timed out twice at the full
+  hour; Dependabot proposes new digests. The gate pulls it in a step of its own, so a registry
+  problem fails there with Docker's output. A failing `docker compose up` or `restart` reports
+  Docker's last lines of output instead of only an exit status
 
 ### Removed
 

@@ -41,6 +41,19 @@ updates:
       python:
         patterns: ["*"]
 
+  # The testbed's demo Grocy, a tag and its digest in testbed/compose.yaml. Grouped with nothing
+  # else: a new Grocy is checked by the testbed on its own.
+  - package-ecosystem: docker-compose
+    directory: /testbed
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      testbed:
+        patterns: ["*"]
+
   # The Dockerfile's python base, a tag and its digest. The uv image there is left alone: it only
   # reads uv.lock to install the uv the lock pins, which the uv updates above move. Its registry,
   # ghcr.io, also gives Dependabot no publication date, so the cooldown would not hold for it.
