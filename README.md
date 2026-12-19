@@ -101,24 +101,43 @@ client's MCP configuration:
       "args": ["--transport", "stdio"],
       "env": {
         "GROCY_URL": "https://grocy.example.com",
-        "GROCY_API_KEY": "grocy-api-key-here"
+        "GROCY_API_KEY_FILE": "/path/to/grocy-api-key"
       }
     }
   }
 }
 ```
 
-For a client that connects over the network, run the server with the HTTP transport:
+Over stdio, the process belongs to whoever starts it, so its key is that caller's own. The server
+checks it against Grocy before it answers, and exits with one line on stderr if Grocy refuses it.
+This suits a local client or agent harness that holds its own key; the HTTP transport suits
+remote clients.
+
+For a client that connects over the network, run the server with the HTTP transport and an
+`--auth` mode, which the HTTP transport requires:
 
 ```bash
-grocy-mcp --transport streamable-http --host 127.0.0.1 --port 8000 --path /mcp
+GROCY_URL="https://grocy.example.com" grocy-mcp --transport streamable-http --auth passthrough \
+  --host 127.0.0.1 --port 8000 --path /mcp
 ```
 
+| `--auth` | Who reaches Grocy | Key held by the server |
+| --- | --- | --- |
+| `passthrough` | each caller, with its own Grocy API key sent as `Authorization: Bearer <key>` on every request | none; a key in `GROCY_API_KEY`, `GROCY_API_KEY_FILE` or the config file refuses to start |
+| `shared` | everyone who reaches the port, with the server's key | one, checked against Grocy at start |
+
+In `passthrough`, every request is checked with Grocy (`GET /api/user`), and a request without a
+key that Grocy accepts gets `401` with `WWW-Authenticate: Bearer`. Each caller can do what its
+Grocy user may do, and no more. A Grocy key is long-lived and has its user's full rights: give
+each agent its own Grocy user with only the rights it needs, and a key with an expiry date.
+
+`GET /healthz` answers `200` without authentication and without calling Grocy, for health checks.
+
 > [!WARNING]
-> The HTTP transport has no authentication: anyone who can reach the port can call every tool,
-> including those that change or delete data, with the server's Grocy API key. `--host` defaults to
-> `0.0.0.0` (all interfaces), so give `127.0.0.1` unless something that authenticates its callers,
-> such as a reverse proxy, sits in front.
+> `--auth shared` does not authenticate its callers: anyone who can reach the port can call every
+> tool, including those that change or delete data, with the server's Grocy API key. `--host`
+> defaults to `0.0.0.0` (all interfaces), so give `127.0.0.1` unless something that authenticates
+> its callers, such as a reverse proxy, sits in front.
 
 [Usage examples](./docs/usage.md) shows how an agent chains the tools for everyday tasks.
 
@@ -152,14 +171,12 @@ services:
     image: ghcr.io/mfrnd/grocy-mcp:latest
     environment:
       - GROCY_URL=http://grocy:80
-      - GROCY_API_KEY=${GROCY_MCP_API_KEY}
     restart: unless-stopped
 ```
 
-The warning above applies in full: the example publishes no port on purpose. Keep the container on
-a private network where only a reverse proxy that authenticates its callers can reach it.
-[Container image](./docs/container.md) has the tags, the default command and how the image is
-built.
+It runs with `--auth passthrough` by default, so it holds no Grocy API key and each caller sends
+its own. [Container image](./docs/container.md) has the tags, the default command, `--auth
+shared` and how the image is built.
 
 ## Documentation
 

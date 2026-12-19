@@ -3,7 +3,8 @@
 A multi-architecture image (`linux/amd64` and `linux/arm64`) is published to the GitHub Container
 Registry on every push to `main` and for every `v*` tag. It runs the MCP server over streamable
 HTTP on port 8000 at `/mcp`, as a non-root user, and reads the same environment variables as the
-rest of the project.
+rest of the project. By default it runs with `--auth passthrough`: it holds no Grocy API key, and
+each caller sends its own as `Authorization: Bearer <key>`.
 
 ```yaml
 services:
@@ -11,21 +12,29 @@ services:
     image: ghcr.io/mfrnd/grocy-mcp:latest
     environment:
       - GROCY_URL=http://grocy:80
-      - GROCY_API_KEY=${GROCY_MCP_API_KEY}
     restart: unless-stopped
 ```
 
-> [!WARNING]
-> The server has no authentication. Anyone who can reach port 8000 can call every tool, including
-> those that change or delete data, with the Grocy API key the container holds. Do not publish the
-> port (the example has no `ports:`). Keep the container on a private network where only a reverse
-> proxy that authenticates its callers can reach it.
+A request without a key that Grocy accepts gets `401`, and each caller can do what its Grocy user
+may do. Setting `GROCY_API_KEY`, `GROCY_API_KEY_FILE` or a config file key in this mode refuses to
+start, so a leftover key cannot turn into one shared by every caller. `GET /healthz` answers `200`
+without a key and without calling Grocy, for a health check.
 
 ## Command
 
 No `command:` is needed; the default is
-`grocy-mcp --transport streamable-http --host 0.0.0.0 --port 8000 --path /mcp`. Pass other
-arguments as the `command:` to change it, or use `--entrypoint grocy` to run the CLI instead.
+`grocy-mcp --transport streamable-http --auth passthrough --host 0.0.0.0 --port 8000 --path /mcp`.
+Pass other arguments as the `command:` to change it, or use `--entrypoint grocy` to run the CLI
+instead.
+
+With `--auth shared` instead, the container holds one key (`GROCY_API_KEY` or
+`GROCY_API_KEY_FILE`), checks it against Grocy at start and exits if Grocy refuses it.
+
+> [!WARNING]
+> `--auth shared` does not authenticate its callers. Anyone who can reach port 8000 can call every
+> tool, including those that change or delete data, with the Grocy API key the container holds.
+> Do not publish the port. Keep the container on a private network where only a reverse proxy that
+> authenticates its callers can reach it.
 
 ## Name and tags
 

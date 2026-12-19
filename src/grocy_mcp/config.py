@@ -52,6 +52,30 @@ def _key_from_env() -> tuple[str, str] | None:
     return key, "GROCY_API_KEY_FILE"
 
 
+def load_url(url: str | None = None) -> str:
+    """The Grocy URL alone, for a server that holds no key (`--auth passthrough`).
+
+    Raises:
+        ValueError: No URL is configured.
+    """
+    resolved = url or os.environ.get("GROCY_URL") or _load_toml().get("url")
+    if not resolved:
+        raise ValueError(
+            "Grocy URL not configured. Set the GROCY_URL environment variable "
+            "or add url to the config file."
+        )
+    return resolved.rstrip("/")
+
+
+def configured_key_sources() -> list[str]:
+    """The names of the key sources that are set, never their values: for a server that must
+    hold no key."""
+    sources = [name for name in ("GROCY_API_KEY", "GROCY_API_KEY_FILE") if os.environ.get(name)]
+    if _load_toml().get("api_key"):
+        sources.append("config file")
+    return sources
+
+
 def load_config(
     url: str | None = None,
     api_key: str | None = None,

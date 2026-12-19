@@ -1,13 +1,20 @@
-"""Tests for the server's start: the stdio key check before the protocol starts."""
+"""Tests for the server's start and its HTTP auth modes."""
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
 import os
+from collections.abc import AsyncIterator
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import httpx
+import httpx2
 import pytest
+from fastmcp import Client
+from fastmcp.client.transports import StreamableHttpTransport
 
 from grocy_mcp import client as client_module
 from grocy_mcp.mcp import server as server_module
@@ -17,7 +24,10 @@ KEY = "secret-test-key"
 
 @pytest.fixture
 def start(monkeypatch, mock_api):
-    """Run `main()` over stdio with a fresh stderr log and a mocked MCP server."""
+    """Run `main()` over stdio with a fresh stderr log and a mocked MCP server.
+
+    The mock's `create` records the arguments the server was created with.
+    """
     for name, value in (("handlers", []), ("disabled", False), ("propagate", True)):
         monkeypatch.setattr(server_module._log, name, value)
     monkeypatch.setattr(server_module._log, "level", logging.NOTSET)
@@ -26,7 +36,9 @@ def start(monkeypatch, mock_api):
     monkeypatch.setattr(client_module, "_RETRY_BACKOFF", 0)
     monkeypatch.setattr("grocy_mcp.config._load_toml", dict)
     mcp = MagicMock()
-    monkeypatch.setattr(server_module, "create_mcp_server", lambda: mcp)
+    monkeypatch.setattr(
+        server_module, "create_mcp_server", lambda **kwargs: (mcp.create(**kwargs), mcp)[1]
+    )
     monkeypatch.setattr("sys.argv", ["grocy-mcp", "--transport", "stdio"])
 
     def run(**env: str) -> MagicMock:
@@ -86,8 +98,166 @@ def test_an_unreachable_grocy_exits_without_the_key(start, mock_api, capsys):
     assert out == "" and KEY not in err + str(stop.value)
 
 
-def test_http_starts_without_checking_the_key(start, mock_api, monkeypatch, capsys):
+def test_http_shared_checks_the_key_like_stdio(start, mock_api, monkeypatch, capsys):
+    _grocy(mock_api)
     monkeypatch.setattr("sys.argv", ["grocy-mcp", "--transport", "streamable-http"])
-    mcp = start(GROCY_API_KEY=KEY)
-    assert mcp.run.called and not mock_api.calls
-    assert capsys.readouterr().err == "grocy-mcp: Grocy API key from GROCY_API_KEY\n"
+    mcp = start(GROCY_API_KEY=KEY, GROCY_MCP_AUTH="shared")
+    assert mcp.run.call_args.kwargs["transport"] == "streamable-http"
+    assert "Connected to Grocy 4.7.1 as 'agent'" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("env", [{}, {"GROCY_MCP_AUTH": "nobody"}])
+def test_http_without_a_valid_auth_mode_does_not_start(start, mock_api, monkeypatch, env):
+    monkeypatch.setattr("sys.argv", ["grocy-mcp", "--transport", "streamable-http"])
+    with pytest.raises(SystemExit, match="needs --auth or GROCY_MCP_AUTH") as stop:
+        start(GROCY_API_KEY=KEY, **env)
+    assert "Modes: passthrough" in str(stop.value)
+    assert not mock_api.calls
+
+
+def test_stdio_refuses_an_auth_mode(start, mock_api):
+    with pytest.raises(SystemExit, match="HTTP transport only"):
+        start(GROCY_API_KEY=KEY, GROCY_MCP_AUTH="shared")
+    assert not mock_api.calls
+
+
+async def test_healthz_answers_without_a_key_or_grocy(mock_api):
+    app = server_module.create_mcp_server().http_app(path="/mcp", stateless_http=True)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://mcp") as http:
+        response = await http.get("/healthz")
+    assert (response.status_code, response.text) == (200, "ok")
+    assert not mock_api.calls
+
+
+def test_passthrough_starts_with_only_the_url(start, mock_api, monkeypatch, capsys):
+    monkeypatch.setattr("sys.argv", ["grocy-mcp", "--transport", "streamable-http"])
+    mcp = start(GROCY_MCP_AUTH="passthrough")
+    mcp.create.assert_called_once_with(passthrough_url="http://grocy.test")
+    assert not mock_api.calls
+    assert "Pass-through to Grocy at http://grocy.test" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("env", "toml", "named"),
+    [
+        ({"GROCY_API_KEY": KEY}, {}, "GROCY_API_KEY"),
+        ({"GROCY_API_KEY_FILE": "/run/secrets/key"}, {}, "GROCY_API_KEY_FILE"),
+        ({}, {"api_key": KEY}, "config file"),
+    ],
+)
+def test_passthrough_refuses_a_key_from_any_source(start, mock_api, monkeypatch, env, toml, named):
+    monkeypatch.setattr("grocy_mcp.config._load_toml", lambda: toml)
+    monkeypatch.setattr("sys.argv", ["grocy-mcp", "--transport", "streamable-http"])
+    with pytest.raises(SystemExit, match="holds no Grocy API key") as stop:
+        start(GROCY_MCP_AUTH="passthrough", **env)
+    assert named in str(stop.value) and KEY not in str(stop.value)
+    assert not mock_api.calls
+
+
+# --- pass-through over HTTP, in memory: FastMCP's client runs on httpx2, so respx (httpx)
+# mocks only the calls to Grocy
+
+USERS = {"key-anna": (1, "anna", "4.7.1"), "key-ben": (2, "ben", "4.4.1")}
+
+
+def _grocy_per_key(mock_api, *, info_used: bool = True) -> list[str]:
+    """A Grocy that knows two keys and answers each with its own data; returns the keys of the
+    `/system/info` requests in order."""
+    seen: list[str] = []
+
+    def user(request: httpx.Request) -> httpx.Response:
+        found = USERS.get(request.headers.get("GROCY-API-KEY", ""))
+        if found is None:
+            return httpx.Response(401, json={"error_message": "Unauthorized"})
+        return httpx.Response(200, json=[{"id": found[0], "username": found[1]}])
+
+    def info(request: httpx.Request) -> httpx.Response:
+        key = request.headers["GROCY-API-KEY"]
+        seen.append(key)
+        return httpx.Response(200, json={"grocy_version": {"Version": USERS[key][2]}})
+
+    mock_api.get("/user").mock(side_effect=user)
+    if info_used:
+        mock_api.get("/system/info").mock(side_effect=info)
+    return seen
+
+
+@contextlib.asynccontextmanager
+async def _passthrough_app(monkeypatch) -> AsyncIterator[Any]:
+    """The HTTP app of a pass-through server, running. A context manager in the test itself,
+    not a fixture: the app's lifespan must end in the task it started in."""
+    monkeypatch.setattr("grocy_mcp.config._load_toml", dict)
+    monkeypatch.setenv("GROCY_URL", "http://grocy.test")
+    for name in ("GROCY_API_KEY", "GROCY_API_KEY_FILE"):
+        monkeypatch.delenv(name, raising=False)
+    server = server_module.create_mcp_server(passthrough_url="http://grocy.test")
+    # JSON answers instead of an event stream, which the in-memory transport only hands over
+    # after a delay; authentication is the same for both
+    app = server.http_app(path="/mcp", stateless_http=True, json_response=True)
+    async with app.lifespan(app):
+        yield app
+
+
+def _http(app, **kwargs) -> httpx2.AsyncClient:
+    return httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=app), base_url="http://mcp", **kwargs
+    )
+
+
+def _mcp_client(app, key: str) -> Client:
+    def factory(
+        headers: dict[str, str] | None = None,
+        timeout: httpx2.Timeout | None = None,
+        auth: httpx2.Auth | None = None,
+        **kwargs: Any,
+    ) -> httpx2.AsyncClient:
+        return _http(app, headers=headers, timeout=timeout, auth=auth, **kwargs)
+
+    return Client(StreamableHttpTransport("http://mcp/mcp", auth=key, httpx_client_factory=factory))
+
+
+async def _grocy_version(client: Client) -> str:
+    result = await client.call_tool("system_info_tool", {})
+    return str(result.data).splitlines()[1]
+
+
+async def test_passthrough_refuses_a_request_without_a_valid_key(monkeypatch, mock_api):
+    _grocy_per_key(mock_api, info_used=False)
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+    async with _passthrough_app(monkeypatch) as app, _http(app) as http:
+        missing = await http.post("/mcp", json=body)
+        # identity from headers a client sets is never trusted
+        forwarded = await http.post(
+            "/mcp", json=body, headers={"Remote-User": "anna", "X-Forwarded-User": "anna"}
+        )
+        wrong = await http.post("/mcp", json=body, headers={"Authorization": "Bearer nope"})
+        health = await http.get("/healthz")
+    for response in (missing, forwarded, wrong):
+        assert response.status_code == 401
+        assert response.headers["www-authenticate"].startswith("Bearer")
+    assert health.status_code == 200
+
+
+async def test_passthrough_keeps_each_callers_key_apart(monkeypatch, mock_api):
+    seen = _grocy_per_key(mock_api)
+    async with (
+        _passthrough_app(monkeypatch) as app,
+        _mcp_client(app, "key-anna") as anna,
+        _mcp_client(app, "key-ben") as ben,
+    ):
+        calls = [_grocy_version(anna if i % 2 == 0 else ben) for i in range(6)]
+        versions = await asyncio.gather(*calls)
+    assert versions == ["  Grocy version: 4.7.1", "  Grocy version: 4.4.1"] * 3
+    assert sorted(seen) == ["key-anna"] * 3 + ["key-ben"] * 3
+
+
+async def test_passthrough_reports_a_permission_grocy_denies(monkeypatch, mock_api):
+    # the key is valid (`/api/user`), but its Grocy user may not read the system info
+    _grocy_per_key(mock_api, info_used=False)
+    mock_api.get("/system/info").respond(403, json={"error_message": "Permission denied"})
+    async with _passthrough_app(monkeypatch) as app, _mcp_client(app, "key-ben") as ben:
+        result = await ben.call_tool("system_info_tool", {}, raise_on_error=False)
+    assert result.is_error
+    text = result.content[0].model_dump()["text"]
+    assert "Grocy denied this request to the key's user (403)" in text

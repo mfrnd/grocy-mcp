@@ -20,12 +20,29 @@ are not affected.
 The tool uses a Grocy feature that the connected Grocy does not have yet. Its description names
 the minimum version. Updating Grocy makes it work without restarting grocy-mcp.
 
-**The MCP server exits at start over stdio**
-Over stdio, the server checks the API key against Grocy before it answers the client, and exits
+**The MCP server exits at start**
+Over stdio and with `--auth shared`, the server checks the API key against Grocy before it
+answers a client, and exits
 with one line on stderr when the check fails: the key is missing, Grocy refused it (the line
 names its source, e.g. `GROCY_API_KEY_FILE`), or Grocy cannot be reached at `GROCY_URL`. On
 success it logs the Grocy user and version instead (`grocy-mcp: Connected to Grocy ...`). A key
 revoked while the server runs does not stop it; each tool call then reports the refusal.
+
+**"The HTTP transport needs --auth or GROCY_MCP_AUTH"**
+The HTTP transport has no default mode: give `--auth passthrough` (each caller sends its own
+Grocy API key as a Bearer token) or `--auth shared` (the server's key for every caller).
+
+**"--auth passthrough holds no Grocy API key, but one is set in ..."**
+In pass-through, the server must hold no key. Remove the variable or the config file's `api_key`
+that the message names.
+
+**HTTP 401 from `/mcp` with `--auth passthrough`**
+The request had no `Authorization: Bearer <key>` header, or Grocy refused that key. Each request
+is checked with Grocy, so a revoked key is refused from its next request on.
+
+**"Grocy denied this request to the key's user (403)"**
+Grocy accepted the key, but its user lacks the permission for this action. Grant it in Grocy
+under the user's permissions, or use the key of a user that has it.
 
 **"Connection failed" or timeouts**
 Check that the Grocy URL is reachable from the machine running grocy-mcp. Common
