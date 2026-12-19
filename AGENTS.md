@@ -150,8 +150,9 @@ have no first-class tools are reached through the generic entity tools.
   [CONTRIBUTING.md](./CONTRIBUTING.md#code-scanning) has the details.
 - **Merging**: with a merge commit, on a branch rebased onto `main` (`git rebase main`, then
   force-push). Never squash, never use "Update branch", and leave the merging to the maintainer.
-- **Changelog**: add a `CHANGELOG.md` entry under `Unreleased`, at the end of its section, and fill
-  in the pull request template.
+- **Changelog**: add a `CHANGELOG.md` entry under `Unreleased`, at the end of its section (a change
+  to something new since the last release updates its entry instead; a fix of released behaviour
+  goes under `Fixed`), and fill in the pull request template.
 - **Commits**: one logical change each, passing the checks on its own. Subject in the imperative,
   at most 72 characters; body wrapped at 72, saying what and why; plain ASCII punctuation; file
   names, commands and identifiers in backticks. Do not address the reader ("you", "your") in commit

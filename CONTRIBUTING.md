@@ -127,7 +127,9 @@ Good areas for contributions:
   branch rebased onto the new `main`. No PR targets another PR's branch.
 - Include tests for new functionality.
 - Add an entry to `CHANGELOG.md` under `Unreleased` for anything a user or a contributor would
-  notice.
+  notice. `Unreleased` says what changed since the last release: a change to something that is
+  itself new since then updates that entry instead of adding one, and a fix of released behaviour
+  goes under `Fixed`.
 - Every change reaches `main` through a pull request whose `gate passed` check is green. That check
   runs the commands under [Running checks](#running-checks) plus the deterministic testbed suite
   and the build.
