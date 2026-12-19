@@ -396,13 +396,13 @@ def test_cli_error_handling():
     from grocy_mcp.exceptions import GrocyAuthError
 
     with patch("grocy_mcp.cli.app.stock_overview", new_callable=AsyncMock) as mock_fn:
-        mock_fn.side_effect = GrocyAuthError("Auth failed (401): bad key")
+        mock_fn.side_effect = GrocyAuthError("Grocy refused the API key (401): bad key")
         with patch("grocy_mcp.cli.app._client") as mock_cf:
             mock_cf.return_value.__aenter__.return_value = MagicMock()
             result = runner.invoke(app, ["stock", "overview"])
 
     assert result.exit_code == 1
-    assert "Error:" in result.output or "Auth failed" in result.output
+    assert "Error:" in result.output or "refused the API key" in result.output
 
 
 def test_cli_error_json_mode():

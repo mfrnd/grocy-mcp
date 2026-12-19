@@ -103,6 +103,7 @@ def test_server_logs_the_key_source_not_the_key(no_config_file, key_file, caplog
 
     monkeypatch.setattr(server._log, "propagate", True)
     monkeypatch.setattr(server._log, "handlers", [logging.NullHandler()])
+    monkeypatch.setattr(server._log, "level", logging.INFO)
     env = _env(GROCY_API_KEY_FILE=str(key_file))
     with caplog.at_level(logging.INFO, logger="grocy_mcp"), patch.dict(os.environ, env, clear=True):
         server._log_key_source()

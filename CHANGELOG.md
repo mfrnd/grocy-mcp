@@ -93,6 +93,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`GROCY_API_KEY_FILE`**: the API key can come from a file that holds only the key (a trailing
   newline is ignored); setting it together with `GROCY_API_KEY` is refused. The MCP server logs
   at start which source provided the key, never the key
+- **Key check at start over stdio**: the MCP server checks the API key against Grocy
+  (`GET /api/user`) before it answers the client, and exits with one line on stderr naming the
+  cause when the key is missing or refused or Grocy cannot be reached. On success it logs the
+  Grocy user and version, never the key
 
 ### Changed
 
