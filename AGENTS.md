@@ -124,6 +124,8 @@ have no first-class tools are reached through the generic entity tools.
 - HTTP calls mocked with `respx` — no real Grocy instance needed
 - Fixtures in `conftest.py`: `base_url`, `api_key`, `mock_api`
 - Tests are in `tests/test_{module}.py`; a new core module gets one
+- Test behaviour, or two places an ordinary change can make disagree; no test that only repeats a
+  settled setting of a workflow, the `Dockerfile` or `pyproject.toml`, or a document's wording
 
 ### Models
 - All Pydantic models use `model_config = {"extra": "allow"}` for forward compatibility with Grocy API changes

@@ -125,7 +125,10 @@ Good areas for contributions:
   merge.
 - Dependent changes go one at a time. Open the next PR when the one before it is merged, on a
   branch rebased onto the new `main`. No PR targets another PR's branch.
-- Include tests for new functionality.
+- Include tests for new functionality. Test behaviour, or two places that an ordinary change can
+  make disagree (a Python bump made in one file only, a `COPY` of an ignored file). A test that
+  only repeats a settled setting of a workflow, the `Dockerfile` or `pyproject.toml`, or the
+  wording of a document, cannot fail for a real reason; leave it out.
 - Add an entry to `CHANGELOG.md` under `Unreleased` for anything a user or a contributor would
   notice. `Unreleased` says what changed since the last release: a change to something that is
   itself new since then updates that entry instead of adding one, and a fix of released behaviour
