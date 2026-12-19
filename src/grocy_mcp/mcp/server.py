@@ -486,13 +486,18 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
             return await stock_undo(client, booking_id)
 
     @mcp.tool()
-    async def stock_expiring_tool() -> str:
-        """List products that are expiring soon, already expired, or below minimum stock.
+    async def stock_expiring_tool(days: int | None = None) -> str:
+        """List products that are due soon, overdue, expired, or below minimum stock.
 
-        Useful for daily checks or deciding what to consume or restock first.
+        Useful for daily checks or deciding what to consume or restock first. "Overdue" means
+        the best-before date has passed (usually still fine); "expired" means the use-by date
+        has passed.
+
+        Args:
+            days: How many days ahead count as due soon (default 5).
         """
         async with _get_client() as client:
-            return await stock_expiring(client)
+            return await stock_expiring(client, days)
 
     @mcp.tool()
     async def stock_product_info_tool(product: str) -> str:

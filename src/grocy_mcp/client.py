@@ -315,8 +315,9 @@ class GrocyClient:
         resp = await self._request("POST", f"/stock/products/{product_id}/open", json=data)
         return self._json(resp, required=False)
 
-    async def get_volatile_stock(self) -> dict:
-        resp = await self._request("GET", "/stock/volatile")
+    async def get_volatile_stock(self, due_soon_days: int | None = None) -> dict:
+        params = {"due_soon_days": due_soon_days} if due_soon_days is not None else None
+        resp = await self._request("GET", "/stock/volatile", params=params)
         return self._json(resp)
 
     async def get_stock_by_barcode(self, barcode: str) -> dict:

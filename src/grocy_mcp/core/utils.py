@@ -34,6 +34,17 @@ def is_iso_date(value: str) -> bool:
         return False
 
 
+NEVER_DATE = "2999-12-31"  # Grocy's stand-in for "never due"
+
+
+def format_due_date(value: object) -> str:
+    """Date part of a Grocy due date; its far-future placeholder and empty values in words."""
+    text = str(value or "")[:10]
+    if not text:
+        return "unknown"
+    return "never" if text == NEVER_DATE else text
+
+
 AMOUNT_DECIMALS = 6
 
 

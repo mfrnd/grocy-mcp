@@ -86,19 +86,21 @@ async def test_consume_stock(client, mock_api):
 
 
 async def test_get_volatile_stock(client, mock_api):
-    mock_api.get("/stock/volatile").mock(
+    route = mock_api.get("/stock/volatile").mock(
         return_value=httpx.Response(
             200,
             json={
-                "expiring_products": [],
+                "due_products": [],
+                "overdue_products": [],
                 "expired_products": [],
                 "missing_products": [],
-                "overdue_products": [],
             },
         )
     )
-    result = await client.get_volatile_stock()
-    assert "expiring_products" in result
+    assert "due_products" in await client.get_volatile_stock()
+    assert "due_soon_days" not in route.calls[0].request.url.params
+    await client.get_volatile_stock(3)
+    assert route.calls[1].request.url.params["due_soon_days"] == "3"
 
 
 async def test_auth_error(client, mock_api):
