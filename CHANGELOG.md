@@ -90,6 +90,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and its product-specific unit conversions into a new product (Grocy 4.7.1 or newer), and
   renames the copy when a name is given. Stock, barcodes and userfields are not copied. When the
   rename fails, the copy is kept and the reply names it, so it is renamed rather than copied again
+- **`GROCY_API_KEY_FILE`**: the API key can come from a file that holds only the key (a trailing
+  newline is ignored); setting it together with `GROCY_API_KEY` is refused. The MCP server logs
+  at start which source provided the key, never the key
 
 ### Changed
 

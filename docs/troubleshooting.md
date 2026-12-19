@@ -7,7 +7,9 @@ not the API endpoint.
 
 **"Auth failed (401)"**
 The API key is invalid or expired. Generate a new one in Grocy under
-Settings → Manage API keys. Pass it via `GROCY_API_KEY`, config file, or `--api-key`.
+Settings → Manage API keys. Pass it via `GROCY_API_KEY`, `GROCY_API_KEY_FILE`, config file, or
+`--api-key`. The first of `--api-key`, the environment and the config file wins; the MCP server
+logs at start which one it used (`grocy-mcp: Grocy API key from ...` on stderr), never the key.
 
 **"Auth failed (401)" with Grocy 4.7.0 under a path prefix**
 Grocy 4.7.0 ignores every API key when it runs under a path prefix (e.g.
