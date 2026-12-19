@@ -275,6 +275,11 @@ async def test_url_trailing_slash_normalization(base_url, api_key):
     await client._client.aclose()
 
 
+async def test_completing_a_task_accepts_grocys_empty_answer(client, mock_api):
+    mock_api.post("/tasks/5/complete").mock(return_value=httpx.Response(204))
+    assert await client.complete_task(5) is None
+
+
 async def test_recipes_leave_out_the_meal_plan_ones(client, mock_api):
     mock_api.get("/objects/recipes").mock(
         return_value=httpx.Response(

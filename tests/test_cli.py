@@ -86,6 +86,24 @@ def test_shopping_add_with_all_options():
     mock_add.assert_awaited_once_with(mock_client, "Butter", 3.0, 2, "salted", False)
 
 
+def test_chore_create_with_a_schedule():
+    with patch("grocy_mcp.cli.app.chore_create", new_callable=AsyncMock) as mock_create:
+        mock_create.return_value = "ok"
+        with patch("grocy_mcp.cli.app._client") as mock_client_factory:
+            mock_client = MagicMock()
+            mock_client_factory.return_value.__aenter__.return_value = mock_client
+            result = runner.invoke(
+                app,
+                ["chores", "create", "Bins", "--period", "weekly", "--interval", "2"]
+                + ["--weekday", "monday", "--weekday", "thursday"],
+            )
+
+    assert result.exit_code == 0
+    mock_create.assert_awaited_once_with(
+        mock_client, "Bins", "weekly", 2, ["monday", "thursday"], None, None, ""
+    )
+
+
 def test_chore_execute_with_done_by():
     with patch("grocy_mcp.cli.app.chore_execute", new_callable=AsyncMock) as mock_execute:
         mock_execute.return_value = "ok"
@@ -256,12 +274,12 @@ def test_chores_overdue_json_output():
                 {
                     "chore_id": 1,
                     "next_estimated_execution_time": "2000-01-01 00:00:00",
-                    "chore": {"name": "Vacuum"},
+                    "chore_name": "Vacuum",
                 },
                 {
                     "chore_id": 2,
                     "next_estimated_execution_time": "2999-01-01 00:00:00",
-                    "chore": {"name": "Dust"},
+                    "chore_name": "Dust",
                 },
             ]
         )

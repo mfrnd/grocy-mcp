@@ -442,12 +442,12 @@ class GrocyClient:
         resp = await self._request("GET", "/tasks")
         return self._json(resp)
 
-    async def complete_task(self, task_id: int, done_time: str | None = None) -> dict:
+    async def complete_task(self, task_id: int, done_time: str | None = None) -> dict | None:
         data: dict[str, Any] = {}
         if done_time is not None:
             data["done_time"] = done_time
         resp = await self._request("POST", f"/tasks/{task_id}/complete", json=data)
-        return self._json(resp)
+        return self._json(resp, required=False)  # Grocy answers 204 without a body
 
     async def undo_task(self, task_id: int) -> None:
         await self._request("POST", f"/tasks/{task_id}/undo")

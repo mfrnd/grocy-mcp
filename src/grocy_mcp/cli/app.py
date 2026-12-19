@@ -7,6 +7,7 @@ import base64
 import json
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Annotated
 
 import typer
 
@@ -889,12 +890,35 @@ def cmd_chore_undo(chore: str = typer.Argument(..., help="Chore name or ID.")) -
 
 
 @chores_app.command("create")
-def cmd_chore_create(name: str = typer.Argument(..., help="Chore name.")) -> None:
-    """Create a new chore."""
+def cmd_chore_create(
+    name: str = typer.Argument(..., help="Chore name."),
+    period: str = typer.Option(
+        "manually",
+        "--period",
+        help="manually (no schedule), hourly, daily, weekly, monthly, yearly or adaptive.",
+    ),
+    interval: int = typer.Option(
+        1, "--interval", min=1, help="Every this many hours, days, weeks, months or years."
+    ),
+    weekday: Annotated[
+        list[str] | None,
+        typer.Option("--weekday", help="Day name for weekly chores; repeat for several days."),
+    ] = None,
+    day_of_month: int | None = typer.Option(
+        None, "--day-of-month", min=1, max=31, help="Day for monthly chores."
+    ),
+    start_date: str | None = typer.Option(
+        None, "--start-date", help="First due date (YYYY-MM-DD); now on the Grocy server if unset."
+    ),
+    description: str = typer.Option("", "--description", help="Description of the chore."),
+) -> None:
+    """Create a new chore, optionally on a schedule."""
 
     async def _inner():
         async with _client() as client:
-            return await chore_create(client, name)
+            return await chore_create(
+                client, name, period, interval, weekday, day_of_month, start_date, description
+            )
 
     _exec(_inner())
 

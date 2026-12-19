@@ -6,7 +6,13 @@ from datetime import UTC, datetime
 
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.resolve import resolve_chore
-from grocy_mcp.core.utils import parse_datetime
+from grocy_mcp.core.utils import NEVER_DATE, is_iso_date, parse_datetime
+from grocy_mcp.exceptions import GrocyValidationError
+
+
+def _chore_name(entry: dict) -> str:
+    """Name of a chore in Grocy's `/chores` answer, which has it as `chore_name`."""
+    return entry.get("chore_name") or f"Chore {entry.get('chore_id')}"
 
 
 async def chores_list(client: GrocyClient) -> str:
@@ -17,10 +23,11 @@ async def chores_list(client: GrocyClient) -> str:
 
     lines = ["Chores:"]
     for entry in chores:
-        chore_data = entry.get("chore") or {}
-        name = chore_data.get("name", f"Chore {entry.get('chore_id')}")
-        next_exec = entry.get("next_estimated_execution_time", "unknown")
-        lines.append(f"  [{entry.get('chore_id')}] {name} — next: {next_exec}")
+        next_exec = entry.get("next_estimated_execution_time") or ""
+        # A chore without a schedule is due on Grocy's stand-in date for "never"
+        if not next_exec or next_exec.startswith(NEVER_DATE):
+            next_exec = "not scheduled"
+        lines.append(f"  [{entry.get('chore_id')}] {_chore_name(entry)} — next: {next_exec}")
 
     return "\n".join(lines)
 
@@ -35,9 +42,7 @@ async def chores_overdue(client: GrocyClient) -> str:
         next_exec_str = entry.get("next_estimated_execution_time")
         next_exec = parse_datetime(next_exec_str)
         if next_exec and next_exec < now:
-            chore_data = entry.get("chore") or {}
-            name = chore_data.get("name", f"Chore {entry.get('chore_id')}")
-            overdue.append((name, next_exec_str))
+            overdue.append((_chore_name(entry), next_exec_str))
 
     if not overdue:
         return "No overdue chores."
@@ -59,7 +64,10 @@ async def chore_execute(client: GrocyClient, chore: str, done_by: int | None = N
 async def chore_undo(client: GrocyClient, chore: str) -> str:
     """Undo the most recent execution of a chore."""
     chore_id = await resolve_chore(client, chore)
-    executions = await client.get_chore_executions(chore_id)
+    # Grocy keeps undone executions in its log and refuses to undo one twice
+    executions = [
+        e for e in await client.get_chore_executions(chore_id) if not int(e.get("undone") or 0)
+    ]
 
     if not executions:
         return f"No executions found for chore '{chore}'."
@@ -70,8 +78,66 @@ async def chore_undo(client: GrocyClient, chore: str) -> str:
     return f"Undone most recent execution (ID {most_recent['id']}) of chore '{chore}'."
 
 
-async def chore_create(client: GrocyClient, name: str, **kwargs) -> str:
-    """Create a new chore."""
-    chore_data = {"name": name, **kwargs}
-    chore_id = await client.create_object("chores", chore_data)
+CHORE_PERIOD_TYPES = ("manually", "hourly", "daily", "weekly", "monthly", "yearly", "adaptive")
+_WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+
+
+async def chore_create(
+    client: GrocyClient,
+    name: str,
+    period_type: str = "manually",
+    period_interval: int = 1,
+    weekdays: list[str] | None = None,
+    day_of_month: int | None = None,
+    start_date: str | None = None,
+    description: str = "",
+) -> str:
+    """Create a new chore.
+
+    Args:
+        client: Grocy client.
+        name: Chore name.
+        period_type: One of `CHORE_PERIOD_TYPES`; "manually" has no schedule.
+        period_interval: Every how many hours, days, weeks, months or years.
+        weekdays: English day names, required for "weekly".
+        day_of_month: 1 to 31, required for "monthly".
+        start_date: First due date as YYYY-MM-DD; without it Grocy uses its own current time.
+        description: Optional description.
+    """
+    if period_type not in CHORE_PERIOD_TYPES:
+        raise GrocyValidationError(f"period_type must be one of: {', '.join(CHORE_PERIOD_TYPES)}.")
+    if period_interval < 1:
+        raise GrocyValidationError("period_interval must be at least 1.")
+    days = [day.strip().lower() for day in weekdays or []]
+    if unknown := [day for day in days if day not in _WEEKDAYS]:
+        raise GrocyValidationError(f"Unknown weekday(s): {', '.join(unknown)}.")
+    if (period_type == "weekly") != bool(days):
+        raise GrocyValidationError("weekdays is required for weekly chores, and only for those.")
+    if (period_type == "monthly") != (day_of_month is not None):
+        raise GrocyValidationError(
+            "day_of_month is required for monthly chores, and only for those."
+        )
+    if day_of_month is not None and not 1 <= day_of_month <= 31:
+        raise GrocyValidationError("day_of_month must be between 1 and 31.")
+    if start_date is not None and not is_iso_date(start_date):
+        raise GrocyValidationError("start_date must be formatted as YYYY-MM-DD.")
+
+    data: dict[str, object] = {
+        "name": name,
+        "period_type": period_type,
+        "period_interval": period_interval,
+        # Day-based chores are due by the end of a day, as in Grocy's own form
+        "track_date_only": int(period_type in ("daily", "weekly", "monthly", "yearly")),
+        "assignment_type": "no-assignment",
+    }
+    # Without a start date, a Grocy trigger sets it to Grocy's own current local time
+    if start_date is not None:
+        data["start_date"] = f"{start_date} 00:00:00"
+    if days:
+        data["period_config"] = ",".join(days)
+    if day_of_month is not None:
+        data["period_days"] = day_of_month
+    if description:
+        data["description"] = description
+    chore_id = await client.create_object("chores", data)
     return f"Chore '{name}' created (ID {chore_id})."
