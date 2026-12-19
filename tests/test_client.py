@@ -273,6 +273,29 @@ async def test_url_trailing_slash_normalization(base_url, api_key):
     await client._client.aclose()
 
 
+async def test_recipes_leave_out_the_meal_plan_ones(client, mock_api):
+    mock_api.get("/objects/recipes").mock(
+        return_value=httpx.Response(
+            200,
+            json=[
+                {"id": 1, "name": "Pancakes", "type": "normal"},
+                {"id": -1, "name": "2026-12-19", "type": "mealplan-day"},
+                {"id": -2, "name": "2026-51", "type": "mealplan-week"},
+                {"id": -3, "name": "shadow", "type": "mealplan-shadow"},
+            ],
+        )
+    )
+    assert [r["id"] for r in await client.get_recipes()] == [1]
+
+
+async def test_recipe_to_shopping_list_sends_a_json_body(client, mock_api):
+    route = mock_api.post("/recipes/1/add-not-fulfilled-products-to-shoppinglist").mock(
+        return_value=httpx.Response(204)
+    )
+    await client.add_recipe_to_shopping_list(1)
+    assert route.calls[0].request.headers["content-type"] == "application/json"
+
+
 async def test_clients_share_one_tls_context(base_url, api_key, monkeypatch):
     """Loading the certificates happens once, not for every client."""
     built = []

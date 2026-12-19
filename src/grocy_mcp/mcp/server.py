@@ -798,7 +798,10 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
 
     @mcp.tool()
     async def recipe_details_tool(recipe: str) -> str:
-        """Show full details for a recipe including all ingredients and amounts.
+        """Show full details for a recipe: servings, description and ingredients.
+
+        Each ingredient has its amount, unit, note and position ID, which
+        recipe_remove_ingredient_tool takes.
 
         Args:
             recipe: Recipe name (e.g. "Spaghetti Bolognese") or numeric recipe ID.
@@ -810,7 +813,8 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
     async def recipe_fulfillment_tool(recipe: str) -> str:
         """Check whether a recipe can be made with current stock.
 
-        Reports whether all ingredients are available and how many are missing.
+        Reports whether all ingredients are available; if not, lists each missing
+        product with its shortfall and says whether the shopping list covers it.
 
         Args:
             recipe: Recipe name (e.g. "Spaghetti Bolognese") or numeric recipe ID.
