@@ -181,6 +181,11 @@ class GrocyClient:
     async def delete_object(self, entity: str, obj_id: int) -> None:
         await self._request("DELETE", f"/objects/{entity}/{obj_id}")
 
+    async def copy_product(self, product_id: int) -> int:
+        """Copy a product's definition (Grocy 4.7.1+); returns the new product's ID."""
+        resp = await self._request("POST", f"/stock/products/{product_id}/copy")
+        return self._json(resp)["created_object_id"]
+
     async def update_userfields(self, entity: str, obj_id: int, data: dict) -> None:
         await self._request("PUT", f"/userfields/{entity}/{obj_id}", json=data)
 

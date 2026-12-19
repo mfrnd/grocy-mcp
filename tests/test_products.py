@@ -1,6 +1,7 @@
 """Tests for bulk product reads."""
 
 import asyncio
+import json
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -640,3 +641,76 @@ async def test_scalar_userfield_values_are_accepted(create_client):
     expected = {k: v for k, v in values.items() if v is not None}
     create_client.update_userfields.assert_awaited_once_with("products", 77, expected)
     assert result["userfields_set"] == sorted(expected)
+
+
+@pytest.fixture
+async def grocy(base_url, api_key, mock_api, monkeypatch):
+    from grocy_mcp import client as client_module
+    from grocy_mcp.client import GrocyClient
+
+    monkeypatch.setattr(client_module, "_known_versions", {})
+    async with GrocyClient(base_url, api_key) as c:
+        yield c
+
+
+def _grocy_with_copy(mock_api, version="4.7.1", copy_name="Copy of Milk"):
+    mock_api.get("/system/info").respond(200, json={"grocy_version": {"Version": version}})
+    mock_api.get("/objects/products").respond(200, json=[{"id": 3, "name": "Milk"}])
+    copy = mock_api.post("/stock/products/3/copy").respond(200, json={"created_object_id": 9})
+    mock_api.get("/objects/products/9").respond(200, json={"id": 9, "name": copy_name})
+    return copy
+
+
+async def test_product_copy_copies_the_resolved_product(grocy, mock_api):
+    from grocy_mcp.core.products import product_copy_data
+
+    copy = _grocy_with_copy(mock_api)
+    result = await product_copy_data(grocy, "Milk")
+    assert copy.called
+    assert result == {
+        "copied": True,
+        "source_id": 3,
+        "product_id": 9,
+        "name": "Copy of Milk",
+        "not_copied": "stock, barcodes and userfields",
+    }
+
+
+async def test_product_copy_renames_the_copy(grocy, mock_api):
+    from grocy_mcp.core.products import product_copy_data
+
+    _grocy_with_copy(mock_api)
+    rename = mock_api.put("/objects/products/9").respond(204)
+    result = await product_copy_data(grocy, "Milk", "  Oat   milk ")
+    assert json.loads(rename.calls.last.request.content) == {"name": "Oat milk"}
+    assert result["name"] == "Oat milk" and "rename_error" not in result
+
+
+async def test_product_copy_keeps_the_copy_when_the_rename_fails(grocy, mock_api):
+    from grocy_mcp.core.products import product_copy_data
+
+    _grocy_with_copy(mock_api)
+    mock_api.put("/objects/products/9").respond(400, json={"error_message": "name exists"})
+    result = await product_copy_data(grocy, "Milk", "Oat milk")
+    assert result["product_id"] == 9 and result["name"] == "Copy of Milk"
+    assert "product 9 'Copy of Milk'" in result["rename_error"]
+    assert "do not copy again" in result["rename_error"]
+
+
+async def test_product_copy_refuses_an_older_grocy_before_copying(grocy, mock_api):
+    from grocy_mcp.core.products import product_copy_data
+    from grocy_mcp.exceptions import GrocyVersionError
+
+    # only the version is answered: any further request, the copy included, is not mocked
+    mock_api.get("/system/info").respond(200, json={"grocy_version": {"Version": "4.7.0"}})
+    with pytest.raises(GrocyVersionError, match="needs Grocy 4.7.1 or newer.*is 4.7.0"):
+        await product_copy_data(grocy, "Milk")
+    assert len(mock_api.calls) == 1
+
+
+async def test_product_copy_refuses_a_blank_name_before_any_request(grocy, mock_api):
+    from grocy_mcp.core.products import product_copy_data
+
+    with pytest.raises(GrocyValidationError, match="blank"):
+        await product_copy_data(grocy, "Milk", "   ")
+    assert not mock_api.calls
