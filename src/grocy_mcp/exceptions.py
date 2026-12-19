@@ -23,3 +23,7 @@ class GrocyServerError(GrocyError):
 
 class GrocyResolveError(GrocyError):
     """Raised when name-to-ID resolution fails (zero or ambiguous matches)."""
+
+
+class GrocyVersionError(GrocyError):
+    """Raised when a tool needs a newer Grocy than the connected one."""

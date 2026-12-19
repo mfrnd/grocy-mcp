@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from typing import Any, Self
 
 import httpx
@@ -12,11 +13,37 @@ from grocy_mcp.exceptions import (
     GrocyNotFoundError,
     GrocyServerError,
     GrocyValidationError,
+    GrocyVersionError,
 )
 
 _TRANSIENT_CODES = {502, 503, 504}
 _MAX_RETRIES = 2
 _RETRY_BACKOFF = 1.0
+
+# The Grocy version last seen per Grocy (its API base URL), for `require_version`. A version new
+# enough for a tool is not asked again; an older one is asked again on the next call, so an
+# upgrade of Grocy takes effect without restarting the server. Grocy versions only go up.
+_known_versions: dict[str, tuple[int, ...]] = {}
+
+
+def grocy_version_text(info: dict) -> str:
+    """The Grocy version in a `/system/info` answer, as Grocy writes it, or "unknown"."""
+    grocy_version = info.get("grocy_version", {})
+    if isinstance(grocy_version, dict):
+        return str(grocy_version.get("Version", "unknown"))
+    return str(grocy_version)
+
+
+def parse_grocy_version(text: str) -> tuple[int, ...] | None:
+    """`"4.7.1"` as `(4, 7, 1)`, `"4.7"` as `(4, 7, 0)`; a suffix such as `-beta` is ignored.
+
+    None if the text holds no version.
+    """
+    match = re.match(r"\s*v?(\d+(?:\.\d+)*)", text)
+    if not match:
+        return None
+    parts = tuple(int(part) for part in match.group(1).split("."))
+    return parts + (0,) * (3 - len(parts))
 
 
 class GrocyClient:
@@ -34,6 +61,33 @@ class GrocyClient:
     def instance(self) -> str:
         """Identifies the Grocy server this client talks to (its API base URL)."""
         return self._base
+
+    async def require_version(self, minimum: str, feature: str) -> None:
+        """Raise `GrocyVersionError` unless the connected Grocy is at least `minimum`.
+
+        For a tool whose endpoint an older supported Grocy lacks: called before that endpoint,
+        it turns what would be a bare "Not found" into a message that names both versions. A
+        Grocy that does not report a readable version is not refused; the call goes ahead.
+
+        Args:
+            minimum: The oldest Grocy version that has the feature, e.g. "4.7.1".
+            feature: What needs it, as the start of a sentence, e.g. "Copying a product".
+        """
+        needed = parse_grocy_version(minimum)
+        if needed is None:
+            raise ValueError(f"Not a version: {minimum!r}")
+        known = _known_versions.get(self._base)
+        if known is not None and known >= needed:
+            return
+        text = grocy_version_text(await self.get_system_info())
+        found = parse_grocy_version(text)
+        if found is None:
+            return
+        _known_versions[self._base] = found
+        if found < needed:
+            raise GrocyVersionError(
+                f"{feature} needs Grocy {minimum} or newer; the connected Grocy is {text}."
+            )
 
     async def __aenter__(self) -> Self:
         return self

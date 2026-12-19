@@ -116,7 +116,10 @@ have no first-class tools are reached through the generic entity tools.
 
 ### Error Handling
 - Custom exception hierarchy rooted at `GrocyError` in `exceptions.py`
-- Subtypes: `GrocyAuthError`, `GrocyValidationError`, `GrocyNotFoundError`, `GrocyServerError`, `GrocyResolveError`
+- Subtypes: `GrocyAuthError`, `GrocyValidationError`, `GrocyNotFoundError`, `GrocyServerError`, `GrocyResolveError`, `GrocyVersionError`
+- A tool that needs a newer Grocy than the oldest supported one (`SUPPORT.md`) calls
+  `client.require_version("X.Y.Z", "Doing this")` before that endpoint and names the minimum in
+  its description ("requires Grocy X.Y.Z or newer")
 - Client uses `async with GrocyClient(...)` context manager for cleanup
 
 ### Testing
