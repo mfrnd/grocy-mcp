@@ -210,6 +210,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   because Grocy may already have applied a write, and a second attempt would apply it again (for
   example, book the stock twice). The error then says the action may have been carried out.
   Printing a label counts as a write. A request whose connection was never made is still retried
+- **Recipes against a real Grocy**:
+  - `recipe_fulfillment_tool` always said a recipe could not be fulfilled, because it read a field
+    Grocy does not send. It now reads `need_fulfilled`, lists each missing product with its
+    shortfall, and says when everything missing is already on the shopping list
+  - `recipe_add_to_shopping_tool` failed with "Bad Content-Type"
+  - `recipes_list_tool` (and `grocy recipes list`) listed the hidden recipes Grocy keeps for the
+    meal plan, and full HTML descriptions. It lists only real recipes, each with the start of its
+    description as plain text
+  - `recipe_consume_preview_tool` compared ingredient amounts with stock without units, servings,
+    nested recipes or parent products. It now shows Grocy's own calculation, and an ingredient that
+    only needs to be in stock as "nothing deducted"
+  - `recipe_details_tool` shows the servings, each ingredient's unit and note, and the position ID
+    that `recipe_remove_ingredient_tool` needs; the description is plain text
 
 ## [0.2.0] - 2026-04-01
 

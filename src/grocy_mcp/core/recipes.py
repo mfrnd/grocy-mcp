@@ -4,17 +4,20 @@ from __future__ import annotations
 
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.resolve import resolve_product, resolve_recipe
+from grocy_mcp.core.utils import format_amount, plain_text
 from grocy_mcp.exceptions import GrocyError
+
+_LIST_DESCRIPTION_LENGTH = 100
 
 
 async def recipes_list(client: GrocyClient) -> str:
-    """Return a formatted list of all recipes."""
+    """Return a formatted list of all recipes, with the start of each description."""
     recipes = await client.get_recipes()
     if not recipes:
         return "No recipes found."
     lines = ["Recipes:"]
     for r in recipes:
-        desc = r.get("description", "")
+        desc = plain_text(r.get("description"), _LIST_DESCRIPTION_LENGTH)
         desc_str = f" — {desc}" if desc else ""
         lines.append(f"  [{r['id']}] {r.get('name', '?')}{desc_str}")
     return "\n".join(lines)
@@ -24,48 +27,73 @@ async def recipe_details(client: GrocyClient, recipe: str) -> str:
     """Return detailed information about a recipe including ingredients."""
     recipe_id = await resolve_recipe(client, recipe)
     r = await client.get_recipe(recipe_id)
-    name = r.get("name", f"Recipe {recipe_id}")
-    description = r.get("description", "")
+    description = plain_text(r.get("description"))
 
-    # Fetch ingredients (recipe positions)
     positions = await client.get_objects("recipes_pos")
     recipe_positions = [p for p in positions if p.get("recipe_id") == recipe_id]
+    products = {p["id"]: p for p in await client.get_objects("products")}
+    units = {u["id"]: u.get("name", "") for u in await client.get_objects("quantity_units")}
 
-    # Build product name map for ingredients
-    products = await client.get_objects("products")
-    product_map = {p["id"]: p.get("name", f"Product {p['id']}") for p in products}
-
-    lines = [f"Recipe: {name}"]
+    lines = [f"Recipe: {r.get('name', f'Recipe {recipe_id}')}"]
+    if r.get("base_servings"):
+        lines.append(f"  Servings: {format_amount(r['base_servings'])}")
     if description:
-        lines.append(f"  Description: {description}")
+        lines.append("  Description: " + description.replace("\n", "\n    "))
 
     if recipe_positions:
         lines.append("  Ingredients:")
         for pos in recipe_positions:
-            prod_name = product_map.get(pos.get("product_id"), f"Product {pos.get('product_id')}")
-            amount = pos.get("amount", "?")
-            lines.append(f"    - {prod_name}: {amount}")
+            product = products.get(pos.get("product_id")) or {}
+            name = product.get("name", f"Product {pos.get('product_id')}")
+            # Grocy stores ingredient amounts in the product's stock unit; the ingredient's own
+            # unit only applies when the recipe just checks that some stock exists.
+            own_unit = pos.get("only_check_single_unit_in_stock")
+            unit = units.get(pos.get("qu_id") if own_unit else product.get("qu_id_stock"), "")
+            amount = pos.get("variable_amount") or f"{pos.get('amount', '?')} {unit}".rstrip()
+            note = f" ({pos['note']})" if pos.get("note") else ""
+            lines.append(f"    - {name}: {amount}{note} [position {pos.get('id', '?')}]")
     else:
         lines.append("  Ingredients: none listed")
 
     return "\n".join(lines)
 
 
+async def _resolved_positions(client: GrocyClient, recipe_id: int) -> list[dict]:
+    """A recipe's ingredients as Grocy calculates them.
+
+    Includes nested recipes, the selected number of servings, unit conversion, parent products
+    and the per-ingredient stock settings, none of which the raw `recipes_pos` rows reflect.
+    """
+    rows = await client.get_objects("recipes_pos_resolved", f"recipe_id={recipe_id}")
+    return [row for row in rows if row.get("recipe_id") == recipe_id]
+
+
+def _shortfalls(positions: list[dict]) -> list[str]:
+    """`Name (short N)` for each ingredient whose need stock does not cover."""
+    return [
+        f"{p.get('product_name', p.get('product_id'))} (short {format_amount(p['missing_amount'])})"
+        for p in positions
+        if not int(p.get("need_fulfilled") or 0)
+    ]
+
+
 async def recipe_fulfillment(client: GrocyClient, recipe: str) -> str:
     """Check if a recipe can be fulfilled with current stock."""
     recipe_id = await resolve_recipe(client, recipe)
+    name = (await client.get_recipe(recipe_id)).get("name", f"Recipe {recipe_id}")
     fulfillment = await client.get_recipe_fulfillment(recipe_id)
 
-    recipe_name = fulfillment.get("recipe_name", f"Recipe {recipe_id}")
-    can_fulfill = not fulfillment.get("need_fulfillment", True)
-    missing_count = fulfillment.get("missing_products_count", 0)
+    # `need_fulfilled` means "the need is fulfilled": 1 when everything is in stock
+    if int(fulfillment.get("need_fulfilled") or 0):
+        return f"Recipe '{name}' can be fulfilled: everything is in stock."
 
-    status = (
-        "can be fulfilled"
-        if can_fulfill
-        else f"cannot be fulfilled ({missing_count} missing product(s))"
-    )
-    return f"Recipe '{recipe_name}' fulfillment: {status}."
+    missing = _shortfalls(await _resolved_positions(client, recipe_id))
+    count = fulfillment.get("missing_products_count", len(missing))
+    lines = [f"Recipe '{name}' cannot be fulfilled: {count} product(s) missing."]
+    lines.extend(f"  {item}" for item in missing)
+    if int(fulfillment.get("need_fulfilled_with_shopping_list") or 0):
+        lines.append("Everything missing is already on the shopping list.")
+    return "\n".join(lines)
 
 
 async def recipe_consume(client: GrocyClient, recipe: str) -> str:
@@ -78,31 +106,22 @@ async def recipe_consume(client: GrocyClient, recipe: str) -> str:
 async def recipe_consume_preview(client: GrocyClient, recipe: str) -> str:
     """Preview what stock would be consumed for a recipe without actually consuming."""
     recipe_id = await resolve_recipe(client, recipe)
-
-    # Get recipe ingredients
-    positions = await client.get_objects("recipes_pos")
-    recipe_positions = [p for p in positions if p.get("recipe_id") == recipe_id]
-
-    if not recipe_positions:
+    positions = await _resolved_positions(client, recipe_id)
+    if not positions:
         return f"Recipe '{recipe}' has no ingredients — nothing to consume."
 
-    # Get product names and current stock
-    products = await client.get_objects("products")
-    product_map = {p["id"]: p.get("name", f"Product {p['id']}") for p in products}
-
-    stock_items = await client.get_stock()
-    stock_map = {}
-    for s in stock_items:
-        stock_map[s.get("product_id")] = s.get("amount", 0)
-
     lines = [f"Preview — consuming recipe '{recipe}' would deduct:"]
-    for pos in recipe_positions:
-        pid = pos.get("product_id")
-        prod_name = product_map.get(pid, f"Product {pid}")
-        needed = pos.get("amount", 0)
-        in_stock = stock_map.get(pid, 0)
-        status = "OK" if in_stock >= needed else f"SHORT (have {in_stock})"
-        lines.append(f"  {prod_name}: {needed} — {status}")
+    for pos in positions:
+        name = pos.get("product_name", f"Product {pos.get('product_id')}")
+        needed = pos.get("recipe_amount") or 0
+        in_stock = pos.get("stock_amount") or 0
+        if pos.get("only_check_single_unit_in_stock"):
+            status = "nothing deducted, " + ("in stock" if in_stock else "NOT IN STOCK")
+        elif int(pos.get("need_fulfilled") or 0):
+            status = "OK"
+        else:
+            status = f"SHORT (have {format_amount(in_stock)})"
+        lines.append(f"  {name}: {format_amount(needed)} — {status}")
 
     return "\n".join(lines)
 

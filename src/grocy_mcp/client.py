@@ -360,7 +360,13 @@ class GrocyClient:
     # --- Recipes ---
 
     async def get_recipes(self) -> list[dict]:
-        return await self.get_objects("recipes")
+        """Recipes a person created, without the ones Grocy generates for the meal plan.
+
+        Grocy keeps a hidden recipe per planned day, week and meal (types `mealplan-day`,
+        `mealplan-week` and `mealplan-shadow`, with negative IDs) in the same table.
+        """
+        recipes = await self.get_objects("recipes")
+        return [r for r in recipes if r.get("type", "normal") == "normal"]
 
     async def get_recipe(self, recipe_id: int) -> dict:
         return await self.get_object("recipes", recipe_id)
@@ -373,8 +379,9 @@ class GrocyClient:
         await self._request("POST", f"/recipes/{recipe_id}/consume")
 
     async def add_recipe_to_shopping_list(self, recipe_id: int) -> None:
+        # Grocy refuses this call without a JSON body ("Bad Content-Type"), though it needs none
         await self._request(
-            "POST", f"/recipes/{recipe_id}/add-not-fulfilled-products-to-shoppinglist"
+            "POST", f"/recipes/{recipe_id}/add-not-fulfilled-products-to-shoppinglist", json={}
         )
 
     # --- Chores ---
