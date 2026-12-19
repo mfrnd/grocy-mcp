@@ -43,8 +43,8 @@ the architecture, and [testbed/README.md](./testbed/README.md) the testbed.
 Before cutting a release:
 
 1. Run `uv run --locked pytest -q`
-2. Run `uv run --locked ruff check src tests tools`
-3. Run `uv run --locked ruff format --check src tests tools`
+2. Run `uv run --locked ruff check src tests tools testbed`
+3. Run `uv run --locked ruff format --check src tests tools testbed`
 4. Run `uv run --locked mypy`
 5. Run `uv run --locked python tools/suppressions.py`
 6. Ensure README, the pages under `docs/`, `AGENTS.md`, and the roadmap match the code

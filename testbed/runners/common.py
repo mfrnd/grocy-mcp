@@ -17,7 +17,6 @@ from testbed.loaders import load_confirmation, load_expected_outcome, load_manif
 from testbed.models import ExpectedOutcome, ScenarioConfirmation, ScenarioManifest
 from testbed.utils import read_json, read_text
 
-
 PROMPT_FILES = {
     "receipt_stock": "receipt_stock.txt",
     "pantry_audit": "pantry_audit.txt",

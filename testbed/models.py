@@ -7,7 +7,6 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-
 TaskType = Literal["receipt_stock", "pantry_audit", "recipe_url_shopping"]
 SupportedMode = Literal["cli", "mcp"]
 SupportedSource = Literal["golden", "openai", "anthropic", "openai_compatible"]

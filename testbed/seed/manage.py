@@ -183,7 +183,7 @@ def _create_named_entities(
             continue
         try:
             ids[name] = grocy.create_object(entity, {"name": name, **payload})
-        except Exception as exc:  # pragma: no cover - depends on live Grocy validation
+        except httpx.HTTPStatusError as exc:  # pragma: no cover - live Grocy validation
             if group_name in OPTIONAL_GROUPS:
                 warnings.append(f"{group_name}:{name}: {exc}")
             else:
@@ -272,7 +272,7 @@ def bootstrap_demo_household(config: TestbedConfig, seed_profile_path: Path) -> 
                 payload["category_id"] = ids["task_categories"][category]
             try:
                 grocy.create_object("tasks", payload)
-            except Exception as exc:  # pragma: no cover - live Grocy validation
+            except httpx.HTTPStatusError as exc:  # pragma: no cover - live Grocy validation
                 warnings.append(f"tasks:{item['name']}: {exc}")
 
         for item in profile.get("chores", []):
@@ -284,7 +284,7 @@ def bootstrap_demo_household(config: TestbedConfig, seed_profile_path: Path) -> 
             }
             try:
                 grocy.create_object("chores", payload)
-            except Exception as exc:  # pragma: no cover - live Grocy validation
+            except httpx.HTTPStatusError as exc:  # pragma: no cover - live Grocy validation
                 warnings.append(f"chores:{item['name']}: {exc}")
 
         ids["equipment"] = {}
@@ -292,7 +292,7 @@ def bootstrap_demo_household(config: TestbedConfig, seed_profile_path: Path) -> 
             payload = {"name": item["name"], "description": item.get("description", "")}
             try:
                 ids["equipment"][item["name"]] = grocy.create_object("equipment", payload)
-            except Exception as exc:  # pragma: no cover - live Grocy validation
+            except httpx.HTTPStatusError as exc:  # pragma: no cover - live Grocy validation
                 warnings.append(f"equipment:{item['name']}: {exc}")
 
         for item in profile.get("meal_plan", []):
@@ -309,7 +309,7 @@ def bootstrap_demo_household(config: TestbedConfig, seed_profile_path: Path) -> 
                 payload["section_id"] = ids["meal_plan_sections"][section]
             try:
                 grocy.create_object("meal_plan", payload)
-            except Exception as exc:  # pragma: no cover - live Grocy validation
+            except httpx.HTTPStatusError as exc:  # pragma: no cover - live Grocy validation
                 warnings.append(f"meal_plan:{item.get('day', '?')}: {exc}")
 
         return warnings

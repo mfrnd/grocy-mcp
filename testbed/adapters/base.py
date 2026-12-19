@@ -24,9 +24,9 @@ def _strip_code_fences(value: str) -> str:
 def parse_json_array(text: str) -> list[dict]:
     payload = json.loads(_strip_code_fences(text))
     if not isinstance(payload, list):
-        raise RuntimeError("Model output was not a JSON array.")
+        raise TypeError("Model output was not a JSON array.")
     if not all(isinstance(item, dict) for item in payload):
-        raise RuntimeError("Model output must be an array of objects.")
+        raise TypeError("Model output must be an array of objects.")
     return payload
 
 

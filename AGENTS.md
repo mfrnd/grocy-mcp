@@ -48,14 +48,14 @@ Read the tree itself for what exists; this is only where things go.
 uv sync --locked --extra dev
 
 # The checks to run before pushing: lint, format, types, suppression comments, tests
-uv run --locked ruff check src tests tools
-uv run --locked ruff format --check src tests tools
+uv run --locked ruff check src tests tools testbed
+uv run --locked ruff format --check src tests tools testbed
 uv run --locked mypy
 uv run --locked python tools/suppressions.py
 uv run --locked pytest -v
 
 # Apply the formatter
-uv run --locked ruff format src tests tools
+uv run --locked ruff format src tests tools testbed
 
 # Run a specific test file
 uv run --locked pytest tests/test_stock.py -v

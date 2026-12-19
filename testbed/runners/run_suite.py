@@ -16,7 +16,6 @@ from testbed.seed.manage import (
     start_demo_grocy,
 )
 
-
 SUITES: dict[str, list[tuple[str, SupportedMode, SupportedSource, str]]] = {
     "pr": [
         ("receipt-stock-basic", "cli", "golden", "in_process"),

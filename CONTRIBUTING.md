@@ -19,8 +19,8 @@ Before submitting a PR, make sure everything passes. The `gate` workflow runs th
 deterministic testbed suite and the build; every merge to `main` requires its `gate passed` check:
 
 ```bash
-uv run --locked ruff check src tests tools
-uv run --locked ruff format --check src tests tools
+uv run --locked ruff check src tests tools testbed
+uv run --locked ruff format --check src tests tools testbed
 uv run --locked mypy
 uv run --locked python tools/suppressions.py
 uv run --locked pytest -v
