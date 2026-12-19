@@ -46,11 +46,15 @@ dev = [
     "tree-sitter-python>=0.25",
 ]
 
-# The uv the workflows run: `uv.lock` pins the version, `astral-sh/setup-uv` reads it from there
-# (`version-file: uv.lock`), and Dependabot moves it with the rest of the lock. Nothing installs
-# this group; it exists to be locked.
+# Nothing installs these groups; they exist to be locked, so that Dependabot moves them with the
+# rest of uv.lock.
 [dependency-groups]
+# The uv the workflows run (`astral-sh/setup-uv` reads `version-file: uv.lock`) and the image is
+# built with.
 ci = ["uv>=0.13.14"]
+# The build backend and what it needs, by version and hash: the image build and the gate pass this
+# group to `uv build` as build constraints, so the wheel is built with what the lock holds.
+build = ["hatchling>=1.33"]
 
 [project.scripts]
 grocy-mcp = "grocy_mcp.mcp.server:main"

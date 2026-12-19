@@ -183,6 +183,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Grocy accepts the key and that a wrong key raises `GrocyAuthError`. `TESTBED_GROCY_API_KEY`
   replaces `TESTBED_PROXY_URL`, `TESTBED_PROXY_API_KEY`, `TESTBED_GROCY_ADMIN_USER` and
   `TESTBED_GROCY_ADMIN_PASSWORD`. The demo Grocy is 4.7.0
+- **Build**: the image and the gate build the wheel with the hatchling `uv.lock` pins, by
+  version and hash, through a `build` dependency group that Dependabot moves with the rest of the
+  lock. Before, the build backend was the one item of the image build fetched unpinned
 
 ### Removed
 

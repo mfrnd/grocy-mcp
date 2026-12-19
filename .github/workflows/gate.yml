@@ -150,7 +150,13 @@ jobs:
           version-file: uv.lock
           python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: true
-      - run: uv build
+      # Built with the hatchling uv.lock pins, as the image is: uv refuses any build dependency
+      # without a matching hash in the `build` group's export.
+      - name: Build with the locked build backend
+        run: |
+          uv export --frozen --only-group build --no-emit-project --format requirements-txt \
+            --output-file "$RUNNER_TEMP/build.txt"
+          uv build --build-constraints "$RUNNER_TEMP/build.txt" --require-hashes
       - run: ls -la dist/
 
   # The container image, built as docker.yml publishes it and run by the same script. The copy for
