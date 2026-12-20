@@ -182,7 +182,7 @@ shared` and how the image is built.
 
 | | |
 | --- | --- |
-| [Usage examples](./docs/usage.md) | Tool chains for an agent, times and time zones, and the CLI's command groups |
+| [Usage examples](./docs/usage.md) | Tool chains for an agent, times and time zones, descriptions, and the CLI's command groups |
 | [Workflows](./docs/workflows.md) | Preview, confirm, apply: the stable JSON contracts, the matching policy, examples and sample prompts |
 | [Container image](./docs/container.md) | Tags, default command, how the image is built |
 | [Troubleshooting](./docs/troubleshooting.md) | The common error messages and what to do about them |

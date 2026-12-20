@@ -76,7 +76,7 @@
     {"name": "Kitchen Scale Battery", "description": "AAA cell"}
   ],
   "equipment": [
-    {"name": "Kitchen Scale", "description": "Digital kitchen scale", "battery": "Kitchen Scale Battery", "location": "Pantry"}
+    {"name": "Kitchen Scale", "description": "Digital kitchen scale"}
   ],
   "meal_plan": [
     {"day": "2026-04-03", "recipe": "Fluffy Pancakes", "type": "recipe", "section": "Breakfast"},

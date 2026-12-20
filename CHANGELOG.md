@@ -201,6 +201,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `AGENTS.md`. The rest (a first design and its plan, a Home Assistant add-on that is not part of
   this repository, an implementation status with outdated counts) was superseded. The files stay
   in the git history
+- **`battery_id` of the equipment tools**: `equipment_create_tool` and `equipment_update_tool`
+  no longer take `battery_id`, nor `grocy equipment create` and `update` `--battery-id`. Grocy
+  has no link from equipment to a battery, so a call with it failed in Grocy and saved nothing,
+  not even the name or description
 
 ### Fixed
 
@@ -277,6 +281,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   twice. The error now also names the item it stopped at, the items already applied and the
   items not attempted, and keeps its type and any note that the item may still have been carried
   out
+- **Equipment views**: `equipment_list_tool` fetched every battery on each call to show a linked
+  battery that Grocy never has, and `grocy equipment list` and `details` showed descriptions as
+  Grocy's raw HTML. The list asks for equipment only; the CLI's text output shows descriptions as
+  plain text, the list cut to 100 characters. The structured data (the MCP tools, `--json`)
+  keeps Grocy's own HTML description, so an update can start from it and keep its formatting
 
 ## [0.2.0] - 2026-04-01
 

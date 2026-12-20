@@ -154,7 +154,8 @@ Every checkpoint uses the same merge gate:
   - details
   - create
   - update
-- Linked battery visibility is included when the equipment record exposes a battery reference
+- Grocy links no battery to equipment, so the tools offer none; a description is Grocy's HTML in
+  the structured data and plain text in the CLI's text output
 
 ### [x] CP11 - Task categories and assignment-aware flows
 
