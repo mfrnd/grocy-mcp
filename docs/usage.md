@@ -57,6 +57,12 @@ progress*; it cannot know what the listing showed earlier, so an entry that kept
 since that listing would receive a correction based on the old view. Both tools rewrite history, so
 confirm with the user first.
 
+### "Move the pack that is due first"
+
+1. `stock_entries_tool("Beef")` — the entries with their `entry_id`, location and best-before date
+2. `stock_transfer_tool("Beef", 1, "Fridge", entry_id=24)` — move from that entry only; its
+   location is the source
+
 ### "Add a new recipe from a description"
 
 1. `stock_search_tool("flour")` — find product IDs for ingredients
@@ -160,6 +166,8 @@ grocy --best-match stock consume tomatos 2
 grocy stock overview
 grocy stock info Milk
 grocy stock add Milk 2
+grocy stock entries Beef
+grocy stock transfer Beef 1 Fridge --entry-id 24
 grocy shopping view --list-id 1
 grocy shopping add "Oat Milk" --amount 2 --list-id 2 --note "for breakfast"
 

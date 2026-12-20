@@ -416,6 +416,55 @@ async def test_stock_transfer_without_stock_is_a_clear_error(mock_client):
         await stock_transfer(mock_client, "Milk", 1.0, "Fridge")
 
 
+async def test_stock_transfer_of_one_entry_names_it_as_grocy_does(mock_client):
+    mock_client.get_stock_entries.return_value = [
+        _entry(id=24, location_id=2, stock_id="65a1f"),
+        _entry(id=25, location_id=4, amount=3, stock_id="65b2e"),
+    ]
+    with (
+        patch("grocy_mcp.core.stock.resolve_product", return_value=1),
+        patch("grocy_mcp.core.stock.resolve_location", return_value=6),
+    ):
+        result = await stock_transfer(mock_client, "Beef", 2.0, "Cellar", entry_id=25)
+
+    # the entry's own location is the source, and Grocy takes its string stock_id
+    mock_client.transfer_stock.assert_awaited_once_with(1, 2.0, 6, 4, "65b2e")
+    mock_client.get_stock_locations.assert_not_called()
+    assert result == "Transferred 2.0 of 'Beef' (stock entry 25) to location 'Cellar'."
+
+
+@pytest.mark.parametrize(
+    ("entry_id", "amount", "from_location", "message"),
+    [
+        (99, 1.0, None, "Stock entry 99 is not stock of 'Beef' any more"),
+        (25, 1.0, "Fridge", "Stock entry 25 is not in location 'Fridge'"),
+        (25, 3.5, None, "Stock entry 25 holds 3, less than 3.5"),
+        (26, 1.0, None, "Grocy cannot move stock entry 26 alone: entries 26, 27 share"),
+    ],
+)
+async def test_stock_transfer_of_one_entry_refuses_what_grocy_would_not_do(
+    mock_client, entry_id, amount, from_location, message
+):
+    from grocy_mcp.exceptions import GrocyValidationError
+
+    mock_client.get_stock_entries.return_value = [
+        _entry(id=25, location_id=4, amount=3, stock_id="a"),
+        # a part moved away and back, or an undo, keeps the stock_id of its entry
+        _entry(id=26, location_id=4, stock_id="b"),
+        _entry(id=27, location_id=4, stock_id="b"),
+        _entry(id=28, location_id=6, stock_id="a"),  # elsewhere: Grocy does not take it
+    ]
+    with (
+        patch("grocy_mcp.core.stock.resolve_product", return_value=1),
+        patch("grocy_mcp.core.stock.resolve_location", side_effect=[6, 2]),
+        pytest.raises(GrocyValidationError, match=message),
+    ):
+        await stock_transfer(
+            mock_client, "Beef", amount, "Cellar", from_location=from_location, entry_id=entry_id
+        )
+    mock_client.transfer_stock.assert_not_called()
+
+
 async def test_stock_inventory_reports_split(mock_client):
     mock_client.get_stock_product.side_effect = [
         {"stock_amount": 3, "stock_amount_opened": 1},

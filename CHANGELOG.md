@@ -27,9 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   userfield text incl. URL-decoded store links and says which field matched);
   `products_list_tool` takes `userfields_match` (comma-separated token, whitespace trimmed) and
   `userfields_contains` (substring)
-- **Correcting stock**: `stock_entries_tool` lists a product's entries with entry IDs,
-  `stock_entry_edit_tool` changes amount, dates, price, location or opened state of one entry, and
-  `stock_undo_tool` reverses a booking (the ID shown in `stock_journal_tool`)
+- **Correcting stock**: `stock_entries_tool` (and `grocy stock entries`) lists a product's entries
+  with entry IDs, `stock_entry_edit_tool` changes amount, dates, price, location or opened state of
+  one entry, and `stock_undo_tool` reverses a booking (the ID shown in `stock_journal_tool`)
 - **Consuming from a location**: `stock_consume_tool` (and `grocy stock consume`) takes optional
   `from_location` and `spoiled`; consuming from a location that holds too little consumes nothing
   and lists where the stock is
@@ -155,6 +155,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of tools, such as `stock,shopping,recipes`, for clients that cope badly with about 100 tools;
   system information and the discover tools are always on, and all tools are offered when it is
   unset. An unknown name stops the server at start. The sets are listed in the README
+- **Moving one stock entry**: `stock_transfer_tool` takes `entry_id` (`grocy stock transfer
+  --entry-id`), as `stock_entries_tool` lists it, to move stock from that entry only, such as the
+  pack due first; its location is the source. An entry that is gone, holds too little, is not
+  in a given `from_location` or shares Grocy's `stock_id` with another entry there, which Grocy
+  would move together, is refused. Adopted from Nikos Koukis's fork
 
 ### Changed
 

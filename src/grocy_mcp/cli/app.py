@@ -121,6 +121,7 @@ from grocy_mcp.core.stock import (
     stock_add,
     stock_barcode_lookup,
     stock_consume,
+    stock_entries_data,
     stock_expiring,
     stock_inventory,
     stock_open,
@@ -132,7 +133,7 @@ from grocy_mcp.core.stock import (
 from grocy_mcp.core.stock_journal import stock_journal
 from grocy_mcp.core.system import entity_list, entity_manage, system_info
 from grocy_mcp.core.tasks import task_complete, task_create, task_delete, task_undo, tasks_list
-from grocy_mcp.core.utils import parse_datetime
+from grocy_mcp.core.utils import format_amount, parse_datetime
 from grocy_mcp.core.workflows import (
     workflow_match_products_preview,
     workflow_match_products_preview_data,
@@ -499,6 +500,51 @@ def cmd_stock_consume(
     _exec(_inner())
 
 
+@stock_app.command("entries", rich_help_panel="View")
+def cmd_stock_entries(
+    product: str = typer.Argument(..., help="Product name or ID."),
+    location: str | None = typer.Option(None, "--location", help="Only this location."),
+) -> None:
+    """List a product's stock entries with their entry IDs.
+
+    Entry IDs change with every booking: list them again right before using one.
+    """
+
+    async def _entries() -> list[dict]:
+        async with _client() as client:
+            return await stock_entries_data(client, product, location)
+
+    if _output_json:
+        _exec_json(_entries())
+        return
+
+    async def _inner() -> str:
+        entries = await _entries()
+        if not entries:
+            return f"No stock entries for '{product}'."
+        lines = []
+        for entry in entries:
+            details = [
+                f"{format_amount(entry['amount'])} in {entry['location']}",
+                *(["opened"] if entry["opened"] else []),
+                *(
+                    [f"best before {entry['best_before_date']}"]
+                    if entry.get("best_before_date")
+                    else []
+                ),
+                *(
+                    [f"price {format_amount(float(entry['price']))}"]
+                    if entry.get("price") is not None
+                    else []
+                ),
+                *([f"note: {entry['note']}"] if entry.get("note") else []),
+            ]
+            lines.append(f"Entry {entry['entry_id']}: " + ", ".join(details))
+        return "\n".join(lines)
+
+    _exec(_inner())
+
+
 @stock_app.command("transfer")
 def cmd_stock_transfer(
     product: str = typer.Argument(..., help="Product name or ID."),
@@ -507,12 +553,19 @@ def cmd_stock_transfer(
     from_location: str | None = typer.Option(
         None, "--from-location", help="Source location name or ID (default: where stock is)."
     ),
+    entry_id: int | None = typer.Option(
+        None,
+        "--entry-id",
+        help="Stock entry to take the stock from, as `grocy stock entries` lists it.",
+    ),
 ) -> None:
     """Transfer stock to a different location."""
 
     async def _inner():
         async with _client() as client:
-            return await stock_transfer(client, product, amount, to_location, from_location)
+            return await stock_transfer(
+                client, product, amount, to_location, from_location, entry_id
+            )
 
     _exec(_inner())
 

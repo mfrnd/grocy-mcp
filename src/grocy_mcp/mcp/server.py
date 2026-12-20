@@ -637,7 +637,11 @@ def create_mcp_server(
 
     @mcp.tool(tags={"stock"})
     async def stock_transfer_tool(
-        product: str, amount: float, to_location: str, from_location: str | None = None
+        product: str,
+        amount: float,
+        to_location: str,
+        from_location: str | None = None,
+        entry_id: int | None = None,
     ) -> str:
         """Move stock of a product to a different storage location.
 
@@ -645,14 +649,21 @@ def create_mcp_server(
         that currently holds stock is used; if the stock is spread over several locations the
         tool returns an error listing them, and from_location must be given.
 
+        To move one particular entry (e.g. the pack that is due first), pass its entry_id from
+        stock_entries_tool; its location is the source. Entry IDs change with every booking, so
+        list the entries right before.
+
         Args:
             product: Product name (e.g. "Milk") or numeric product ID.
             amount: Quantity to transfer.
             to_location: Destination location name (e.g. "Fridge") or numeric location ID.
             from_location: Optional source location name or numeric ID.
+            entry_id: Optional stock entry to take the stock from, from stock_entries_tool.
         """
         async with _get_client() as client:
-            return await stock_transfer(client, product, amount, to_location, from_location)
+            return await stock_transfer(
+                client, product, amount, to_location, from_location, entry_id
+            )
 
     @mcp.tool(tags={"stock"})
     async def stock_inventory_tool(
