@@ -105,7 +105,7 @@ on unchanged.
 
 ### Meal-plan shopping actions
 
-`workflow_meal_plan_shopping_preview_tool` adds up per product what the meals in a date window
+`workflow_meal_plan_shopping_preview` adds up per product what the meals in a date window
 need, at their servings, nets it once against stock and every shopping list, and returns:
 
 ```json
@@ -136,7 +136,7 @@ need, at their servings, nets it once against stock and every shopping list, and
   serving of a recipe for more, ticked-off lines that keep a product from being ordered (they
   count as bought, as in Grocy, and are counted twice if already booked into stock), and a
   parent product needed together with its child.
-- `workflow_meal_plan_shopping_apply_tool` takes the actions, all or some, and writes exactly
+- `workflow_meal_plan_shopping_apply` takes the actions, all or some, and writes exactly
   those; nothing is worked out again. It refuses an action whose line changed since the preview:
   a raised line must still be open and hold `previous_amount`, and an added product must still
   have no open line on its list.
@@ -162,28 +162,28 @@ with none moves on to the next stage. If every stage finds nothing, the result i
 
 ### Tools
 
-`workflow_stock_apply_tool` applies a confirmed batch of consume, open, inventory and transfer
+`workflow_stock_apply` applies a confirmed batch of consume, open, inventory and transfer
 actions in the order given; a failing action does not stop the others, and each gets its own
 result. Its parameters are in the tool's description.
 
-`workflow_stock_intake_apply_tool`, `workflow_shopping_reconcile_apply_tool` and
-`workflow_meal_plan_shopping_apply_tool` apply their items in the order given and stop at the
-first one that fails. If that is the first item, its error is
-returned as it is and nothing was applied. Otherwise the error names the item it stopped at, by its
-position in the list counted from 0, the items already applied, which must not be sent again, and
-the items not attempted. An error that says the action may still have been carried out keeps
-saying so; that item's state is checked in Grocy before it is sent again.
+`workflow_stock_intake_apply`, `workflow_shopping_reconcile_apply` and
+`workflow_meal_plan_shopping_apply` apply their items in the order given and stop at the first one
+that fails. If that is the first item, its error is returned as it is and nothing was applied.
+Otherwise the error names the item it stopped at, by its position in the list counted from 0, the
+items already applied, which must not be sent again, and the items not attempted. An error that says
+the action may still have been carried out keeps saying so; that item's state is checked in Grocy
+before it is sent again.
 
 | MCP tool | CLI command |
 | --- | --- |
-| `workflow_match_products_preview_tool` | `grocy workflow match-products-preview` |
-| `workflow_stock_intake_preview_tool` | `grocy workflow stock-intake-preview` |
-| `workflow_stock_intake_apply_tool` | `grocy workflow stock-intake-apply` |
-| `workflow_stock_apply_tool` | `grocy workflow stock-apply` |
-| `workflow_shopping_reconcile_preview_tool` | `grocy workflow shopping-reconcile-preview` |
-| `workflow_shopping_reconcile_apply_tool` | `grocy workflow shopping-reconcile-apply` |
-| `workflow_meal_plan_shopping_preview_tool` | `grocy workflow meal-plan-shopping-preview` |
-| `workflow_meal_plan_shopping_apply_tool` | `grocy workflow meal-plan-shopping-apply` |
+| `workflow_match_products_preview` | `grocy workflow match-products-preview` |
+| `workflow_stock_intake_preview` | `grocy workflow stock-intake-preview` |
+| `workflow_stock_intake_apply` | `grocy workflow stock-intake-apply` |
+| `workflow_stock_apply` | `grocy workflow stock-apply` |
+| `workflow_shopping_reconcile_preview` | `grocy workflow shopping-reconcile-preview` |
+| `workflow_shopping_reconcile_apply` | `grocy workflow shopping-reconcile-apply` |
+| `workflow_meal_plan_shopping_preview` | `grocy workflow meal-plan-shopping-preview` |
+| `workflow_meal_plan_shopping_apply` | `grocy workflow meal-plan-shopping-apply` |
 
 ## Examples
 
@@ -201,7 +201,7 @@ These flows use the workflow surface instead of asking an LLM to mutate Grocy di
 ]
 ```
 
-2. Call `workflow_match_products_preview_tool(...)` or:
+2. Call `workflow_match_products_preview(...)` or:
 
 ```bash
 grocy --json workflow match-products-preview '[{"label":"whole milk","quantity":2},{"label":"bananas","quantity":6}]'
@@ -225,15 +225,15 @@ grocy --json workflow shopping-reconcile-preview '[{"product_id":12,"amount":2},
 ### Grocery photo interpreted by an LLM -> preview -> confirm -> apply
 
 1. ChatGPT or Claude looks at a grocery-bag photo and produces normalized JSON items.
-2. Call `workflow_stock_intake_preview_tool(...)`.
+2. Call `workflow_stock_intake_preview(...)`.
 3. Review the proposed product matches and quantities.
 4. Confirm explicit `product_id` values.
-5. Call `workflow_stock_intake_apply_tool(...)`.
+5. Call `workflow_stock_intake_apply(...)`.
 
 ### Pantry photo -> read-only audit preview
 
 1. External model describes visible pantry items as normalized JSON.
-2. Call `workflow_match_products_preview_tool(...)`.
+2. Call `workflow_match_products_preview(...)`.
 3. Use the preview as a read-only audit to compare what the model sees against Grocy product
    names.
 4. Do not apply anything until quantities and matches are confirmed.

@@ -9,45 +9,44 @@ These are practical multi-step flows an AI agent can perform by chaining grocy-m
 
 Names are exact, ignoring case and spacing, or numeric IDs. A name that matches nothing exactly
 is refused with the closest candidates and their IDs, and nothing is done; a flow that starts
-from a loose name first looks it up with `discover_candidates_tool` or `stock_search_tool`.
+from a loose name first looks it up with `discover_candidates` or `stock_search`.
 
 ### "What can I cook tonight?"
 
-1. `recipes_list_tool` — see all available recipes
-2. `recipe_fulfillment_tool("Spaghetti Bolognese")` — check if ingredients are in stock
-3. If fulfillable: `recipe_consume_tool("Spaghetti Bolognese")` — deduct ingredients; with an
-   ingredient short it consumes nothing and lists the shortfall, unless `allow_partial` is set
-4. If not: `recipe_add_to_shopping_tool("Spaghetti Bolognese")` — add missing items to shopping
-   list
+1. `recipe_list` — see all available recipes
+2. `recipe_fulfillment("Spaghetti Bolognese")` — check if ingredients are in stock
+3. If fulfillable: `recipe_consume("Spaghetti Bolognese")` — deduct ingredients; with an ingredient
+   short it consumes nothing and lists the shortfall, unless `allow_partial` is set
+4. If not: `recipe_add_to_shopping_list("Spaghetti Bolognese")` — add missing items to shopping list
 
 ### "Shop for next week's meals"
 
-1. `meal_plan_summary_tool(start_date, end_date)` — see the planned meals
-2. `workflow_meal_plan_shopping_preview_tool(start_date, end_date)` — what the meals need beyond
-   stock and the shopping lists, added up per product; nothing is written
+1. `meal_plan_summary(start_date, end_date)` — see the planned meals
+2. `workflow_meal_plan_shopping_preview(start_date, end_date)` — what the meals need beyond stock
+   and the shopping lists, added up per product; nothing is written
 3. Show the actions; drop any the user does not want
-4. `workflow_meal_plan_shopping_apply_tool(actions)` — write exactly those; a second preview
-   finds nothing more to add
+4. `workflow_meal_plan_shopping_apply(actions)` — write exactly those; a second preview finds
+   nothing more to add
 
 ### "Restock after a grocery run"
 
-1. `shopping_list_view_tool` — see what was on the list
-2. For each purchased item: `stock_add_tool("Milk", 2)` — add to stock
-3. `shopping_list_remove_tool(item_id)` — clear purchased items from the list
+1. `shopping_list_view` — see what was on the list
+2. For each purchased item: `stock_add("Milk", 2)` — add to stock
+3. `shopping_list_remove(item_id)` — clear purchased items from the list
 
 ### "Weekly kitchen check"
 
-1. `stock_expiring_tool` — find expiring or below-minimum products
-2. `chores_overdue_tool` — find overdue household chores
-3. `shopping_list_add_missing_tool` — auto-add understocked products to shopping list
-4. For each overdue chore: `chore_execute_tool("Vacuum living room")` — mark as done; one done
+1. `stock_expiring` — find expiring or below-minimum products
+2. `chore_overdue` — find overdue household chores
+3. `shopping_list_add_below_min_stock` — auto-add understocked products to shopping list
+4. For each overdue chore: `chore_execute("Vacuum living room")` — mark as done; one done
    earlier gets `tracked_time`, e.g. `"2026-12-19"`, so its next date counts from then
 
 ### "Correct a wrong entry or booking"
 
-1. `stock_entries_tool("Beef")` — list the product's entries with their `entry_id`
-2. `stock_entry_edit_tool(entry_id, price=..., best_before_date=...)` — fix one entry
-3. Or `stock_journal_tool("Beef")` — find the booking, then `stock_undo_tool(booking_id)`
+1. `stock_entries("Beef")` — list the product's entries with their `entry_id`
+2. `stock_edit_entry(entry_id, price=..., best_before_date=...)` — fix one entry
+3. Or `stock_journal("Beef")` — find the booking, then `stock_undo(booking_id)`
 
 Entry IDs are **not stable**: any booking (transfer, consume, open, inventory, undo, or another
 edit) can replace or split entries, and undoing a consume brings the unit back as a *new* entry.
@@ -59,16 +58,16 @@ confirm with the user first.
 
 ### "Move the pack that is due first"
 
-1. `stock_entries_tool("Beef")` — the entries with their `entry_id`, location and best-before date
-2. `stock_transfer_tool("Beef", 1, "Fridge", entry_id=24)` — move from that entry only; its
+1. `stock_entries("Beef")` — the entries with their `entry_id`, location and best-before date
+2. `stock_transfer("Beef", 1, "Fridge", entry_id=24)` — move from that entry only; its
    location is the source
 
 ### "Add a new recipe from a description"
 
-1. `stock_search_tool("flour")` — find product IDs for ingredients
-2. `recipe_create_tool("Banana Bread", "Easy banana bread", '[{"product_id": 3, "amount": 2}, ...]')`
+1. `stock_search("flour")` — find product IDs for ingredients
+2. `recipe_create("Banana Bread", "Easy banana bread", '[{"product_id": 3, "amount": 2}, ...]')`
    — create the recipe
-3. `recipe_fulfillment_tool("Banana Bread")` — check whether it can be made right away
+3. `recipe_fulfillment("Banana Bread")` — check whether it can be made right away
 
 Flows that start from a receipt or a photo are in [Workflows](./workflows.md).
 
@@ -78,11 +77,11 @@ Grocy keeps every time as the wall-clock time where it runs, without a time zone
 time only in that form. The tools follow it:
 
 - **Times returned** are Grocy's local time as Grocy writes them (`2026-12-20 18:00:00`), and
-  dates are calendar days (`2026-12-20`). `system_info_tool` (`grocy system info`) names Grocy's
+  dates are calendar days (`2026-12-20`). `system_info` (`grocy system info`) names Grocy's
   time zone and its current local time, which says what now, today and yesterday are for that
   Grocy. The one exception is `generated_at` in the calendar summary: the time of this server,
   in UTC and with its offset.
-- **Times given** (`tracked_time` of `battery_charge_tool`, `--tracked-time` of `grocy batteries
+- **Times given** (`tracked_time` of `battery_charge`, `--tracked-time` of `grocy batteries
   charge`) are a date and time with a space or a `T`, with or without seconds. Without an
   offset the time is Grocy's local time; with `Z` or an offset such as `+01:00` it is converted
   to Grocy's local time by the rules of Grocy's time zone, so a time before a change to or from
@@ -114,14 +113,14 @@ stored without any HTML tag, as written through Grocy's API, is shown as it is s
 Lists show the start of each description as one line of plain text, at most
 `description_length` characters (`--description-length` in the CLI, 100 by default); 0 leaves
 them out. Markdown or HTML cut short would break, so an excerpt is always plain text. With
-`full`, `recipes_list_tool`, `equipment_list_tool`, `grocy recipes list` and `grocy equipment
+`full`, `recipe_list`, `equipment_list`, `grocy recipes list` and `grocy equipment
 list` show each whole description in the chosen format. The two tools return Grocy's records, so
 a description with line breaks stays one value. The CLI's text output shows a whole description
 as a block under its item, indented by four spaces, with a blank line before the next item:
 the block ends where the next item starts, whatever the description holds. `--json` returns
 Grocy's records unchanged unless a length or a format is given.
 
-`discover_candidates_tool`, `grocy catalog list` and `grocy discover search` take a number only,
+`discover_candidates`, `grocy catalog list` and `grocy discover search` take a number only,
 for the descriptions in their one-line summaries. The entity and catalog tools return Grocy's
 records with their HTML unchanged.
 

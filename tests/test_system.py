@@ -114,7 +114,7 @@ async def test_userfields_set_non_dict_data(mock_client):
 
 
 async def test_entity_update_rejects_userfields_without_request(mock_client):
-    with pytest.raises(GrocyValidationError, match="userfields_set_tool"):
+    with pytest.raises(GrocyValidationError, match="entity_set_userfields"):
         await entity_manage(
             mock_client, "products", "update", obj_id=1, data={"userfields": {"ai_notes": "x"}}
         )
@@ -174,7 +174,7 @@ async def test_entity_create_composite_unique_error_names_all_columns(mock_clien
 
 @pytest.mark.parametrize("action", ["create", "update", "delete"])
 async def test_entity_write_to_stock_is_rejected_with_pointer_to_stock_tools(mock_client, action):
-    with pytest.raises(GrocyValidationError, match="read-only view.*stock_transfer_tool"):
+    with pytest.raises(GrocyValidationError, match="read-only view.*stock_transfer"):
         await entity_manage(mock_client, "stock", action, obj_id=3, data={"location_id": 7})
     mock_client.create_object.assert_not_called()
     mock_client.update_object.assert_not_called()

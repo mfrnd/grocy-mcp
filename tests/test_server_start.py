@@ -221,7 +221,7 @@ def _mcp_client(app, key: str) -> Client:
 
 
 async def _grocy_version(client: Client) -> str:
-    result = await client.call_tool("system_info_tool", {})
+    result = await client.call_tool("system_info", {})
     return str(result.data).splitlines()[1]
 
 
@@ -260,7 +260,7 @@ async def test_passthrough_reports_a_permission_grocy_denies(monkeypatch, mock_a
     _grocy_per_key(mock_api, info_used=False)
     mock_api.get("/system/info").respond(403, json={"error_message": "Permission denied"})
     async with _passthrough_app(monkeypatch) as app, _mcp_client(app, "key-ben") as ben:
-        result = await ben.call_tool("system_info_tool", {}, raise_on_error=False)
+        result = await ben.call_tool("system_info", {}, raise_on_error=False)
     assert result.is_error
     text = result.content[0].model_dump()["text"]
     assert "Grocy denied this request to the key's user (403)" in text

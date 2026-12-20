@@ -15,8 +15,7 @@ _FOREIGN_KEY = "FOREIGN KEY constraint failed"
 
 
 _STOCK_HINT = (
-    "Change stock with stock_add_tool, stock_consume_tool, stock_transfer_tool, "
-    "stock_open_tool or stock_inventory_tool."
+    "Change stock with stock_add, stock_consume, stock_transfer, stock_open or stock_inventory."
 )
 
 
@@ -26,7 +25,7 @@ def _reject_read_only(entity: str, action: str) -> None:
     if entity in blocked:
         hint = f" {_STOCK_HINT}" if entity.startswith("stock") else ""
         raise GrocyValidationError(
-            f"Cannot {action} '{entity}': it is a read-only view that entity_list_tool can "
+            f"Cannot {action} '{entity}': it is a read-only view that entity_list can "
             f"read but not change.{hint}"
         )
 
@@ -37,7 +36,7 @@ def _friendly_constraint_error(entity: str, action: str, error: GrocyValidationE
     if match := _NOT_NULL.search(text):
         column = match.group(2)
         hint = (
-            " Use locations_list_tool or catalog_list_tool to find a valid ID."
+            " Use location_list or catalog_list to find a valid ID."
             if column.endswith("_id") or column.startswith("qu_id_")
             else ""
         )
@@ -134,7 +133,7 @@ async def entity_manage(
             payload = data or {}
             if "userfields" in payload:
                 raise GrocyValidationError(
-                    "Use userfields_set_tool for userfields; entity updates cannot change them."
+                    "Use entity_set_userfields for userfields; entity updates cannot change them."
                 )
             try:
                 await client.update_object(entity, obj_id, payload)

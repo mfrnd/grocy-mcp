@@ -1278,7 +1278,7 @@ async def test_inventory_decrease_across_locations_names_where_stock_was_removed
     assert "Stock removed from: Fridge 1." in result
     assert "Grocy chose these units itself" in result
     assert "opened first, then the earliest best-before date" in result
-    assert "stock_consume_tool with from_location" in result
+    assert "stock_consume with from_location" in result
 
 
 async def test_inventory_decrease_within_one_location_names_it_without_the_long_hint(mock_client):

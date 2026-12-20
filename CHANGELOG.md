@@ -15,6 +15,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   versions to `docs/compatibility.md`, and the release steps, the rehearsal and the settings a
   release needs to `RELEASING.md`. The pages that named the project by its old name use
   `grocy-mcp-ng`; the command `grocy-mcp`, the config folder and the forks' names keep theirs
+- **Breaking: MCP tools are named like the CLI commands**, singular, noun first and without the
+  `_tool` suffix: `stock_add_tool` is now `stock_add`, `shopping_list_view_tool`
+  `shopping_list_view`. Beyond the suffix these change:
+
+  | Before | Now |
+  | --- | --- |
+  | `stock_product_info_tool`, `stock_barcode_lookup_tool`, `stock_entry_edit_tool` | `stock_info`, `stock_barcode`, `stock_edit_entry` |
+  | `products_list_tool`, `locations_list_tool`, `recipes_list_tool` | `product_list`, `location_list`, `recipe_list` |
+  | `chores_list_tool`, `chores_overdue_tool`, `tasks_list_tool` | `chore_list`, `chore_overdue`, `task_list` |
+  | `batteries_list_tool`, `batteries_due_tool`, `batteries_overdue_tool` | `battery_list`, `battery_due`, `battery_overdue` |
+  | `recipe_add_to_shopping_tool`, `meal_plan_shopping_tool` | `recipe_add_to_shopping_list`, `meal_plan_add_to_shopping_list` |
+  | `shopping_list_add_missing_tool` | `shopping_list_add_below_min_stock` |
+  | `describe_entity_tool`, `userfields_set_tool` | `discover_describe`, `entity_set_userfields` |
+
+  `task_create` takes `assigned_to` instead of `assigned_to_user_id`, and `meal_plan_add` `type`
+  instead of `meal_type`. `--toolsets` has one set per command group: `stock`, `product`,
+  `location`, `shopping-list`, `recipe`, `meal-plan`, `chore`, `task`, `battery`, `equipment`,
+  `calendar`, `file`, `print`, `catalog`, `workflow` and `entity`; the `discover` and `system`
+  tools are in `core`, which is always on. `stock` also brings the product and location tools
+  and the stock workflows, `shopping-list` the tools that put a recipe or the meal plan on a list
+  and the shopping workflows, `meal-plan` its shopping workflows. Client settings that name
+  tools, such as an allowlist entry `mcp__grocy__stock_add_tool`, need the new names
 
 ### Fixed
 

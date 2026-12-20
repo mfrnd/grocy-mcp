@@ -295,7 +295,7 @@ async def stock_transfer(
             if entry is None:
                 raise GrocyValidationError(
                     f"Stock entry {entry_id} is not stock of '{product}' any more: entry IDs "
-                    "change with every booking. List them again with stock_entries_tool."
+                    "change with every booking. List them again with stock_entries."
                 )
             from_location_id = int(entry["location_id"])
             if from_location is not None and (
@@ -388,7 +388,7 @@ def _removed_from(
         text += (
             " Grocy chose these units itself (opened first, then the earliest best-before date, "
             "then the earliest purchase date), not by location; to take stock from a specific "
-            "location use stock_consume_tool with from_location."
+            "location use stock_consume with from_location."
         )
     return text
 
@@ -470,7 +470,7 @@ async def stock_inventory_outcome(
                 message=(
                     f"Inventory for '{product}' was only partly applied: {', '.join(done)}, but "
                     f"a later step failed ({error}). Check the result with "
-                    "stock_product_info_tool."
+                    "stock_info."
                 ),
                 partial=True,
             )
@@ -773,7 +773,7 @@ async def stock_edit_entry(
         raise GrocyValidationError("Give at least one field to change.")
     if amount is not None and not (math.isfinite(amount) and amount > 0):
         raise GrocyValidationError(
-            "amount must be greater than 0 (use stock_consume_tool to remove stock)."
+            "amount must be greater than 0 (use stock_consume to remove stock)."
         )
     if price is not None and not (math.isfinite(price) and price >= 0):
         raise GrocyValidationError("price must be a finite number that is not negative.")
@@ -821,7 +821,7 @@ async def stock_edit_entry(
             raise GrocyValidationError(
                 f"Stock entry {entry_id} changed while it was being edited (by another tool or "
                 "in Grocy), so nothing was written. List the entries again with "
-                "stock_entries_tool and repeat the edit."
+                "stock_entries and repeat the edit."
             )
         await client.update_stock_entry(entry_id, payload)
 
@@ -848,7 +848,7 @@ async def stock_undo(client: GrocyClient, booking_id: int) -> str:
     except GrocyNotFoundError as e:
         raise GrocyValidationError(
             f"Could not undo booking {booking_id}: it does not exist. "
-            "Booking IDs are the numbers in brackets in stock_journal_tool."
+            "Booking IDs are the numbers in brackets in stock_journal."
         ) from e
     async with _product_lock(booking["product_id"]):
         try:

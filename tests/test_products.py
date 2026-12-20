@@ -301,7 +301,7 @@ async def test_product_create_keeps_the_new_id_when_the_userfield_request_fails(
         create_client, "Butter", "Pack", "Fridge", userfields={"ai_notes": "x"}
     )
     assert result["created"] is True and result["product_id"] == 77
-    assert "77" in result["warning"] and "userfields_set_tool" in result["warning"]
+    assert "77" in result["warning"] and "entity_set_userfields" in result["warning"]
     assert "userfields_set" not in result
 
 
