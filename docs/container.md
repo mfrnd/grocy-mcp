@@ -1,7 +1,7 @@
 # Container image
 
 A multi-architecture image (`linux/amd64` and `linux/arm64`) is published to the GitHub Container
-Registry on every push to `main` and for every `v*` tag. It runs the MCP server over streamable
+Registry on every push to `main` and for every release. It runs the MCP server over streamable
 HTTP on port 8000 at `/mcp`, as a non-root user, and reads the same environment variables as the
 rest of the project. By default it runs with `--auth passthrough`: it holds no Grocy API key, and
 each caller sends its own as `Authorization: Bearer <key>`.
@@ -9,7 +9,7 @@ each caller sends its own as `Authorization: Bearer <key>`.
 ```yaml
 services:
   grocy-mcp:
-    image: ghcr.io/mfrnd/grocy-mcp:latest
+    image: ghcr.io/mfrnd/grocy-mcp-ng:latest
     environment:
       - GROCY_URL=http://grocy:80
     restart: unless-stopped
@@ -38,9 +38,10 @@ With `--auth shared` instead, the container holds one key (`GROCY_API_KEY` or
 
 ## Name and tags
 
-The image is published under the owner of the repository that runs the workflow, so the name is
-`ghcr.io/<owner>/grocy-mcp`: `mfrnd` for this repository, and a fork publishes under its own
-owner. For a fork, replace the owner in the example.
+The image is named after the repository that runs the workflow, `ghcr.io/<owner>/<repository>`:
+`ghcr.io/mfrnd/grocy-mcp-ng` for this one, and a fork publishes under its own name. For a fork,
+replace the name in the example. Before 0.3.0 this repository was `mfrnd/grocy-mcp`; the image of
+that name gets no updates.
 
 | Tag | Meaning |
 | --- | --- |

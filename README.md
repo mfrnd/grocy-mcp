@@ -1,7 +1,8 @@
-# grocy-mcp
+# grocy-mcp-ng
 
 [![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-blue.svg)](pyproject.toml)
-[![gate](https://github.com/mfrnd/grocy-mcp/actions/workflows/gate.yml/badge.svg)](https://github.com/mfrnd/grocy-mcp/actions/workflows/gate.yml)
+[![PyPI](https://img.shields.io/pypi/v/grocy-mcp-ng.svg)](https://pypi.org/project/grocy-mcp-ng/)
+[![gate](https://github.com/mfrnd/grocy-mcp-ng/actions/workflows/gate.yml/badge.svg)](https://github.com/mfrnd/grocy-mcp-ng/actions/workflows/gate.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 An MCP server and a command-line tool for [Grocy](https://grocy.info/), the self-hosted household
@@ -44,19 +45,21 @@ only so far.
 ## Install
 
 ```bash
-uv tool install git+https://github.com/mfrnd/grocy-mcp
+uv tool install grocy-mcp-ng
 ```
 
 This installs both commands, `grocy-mcp` (the MCP server) and `grocy` (the CLI).
-`pip install git+https://github.com/mfrnd/grocy-mcp` does the same. Appending `@<ref>` to the URL
-pins a commit or a tag. To run the server without installing it:
+`pip install grocy-mcp-ng` does the same. To run the server without installing it:
 
 ```bash
-uvx --from git+https://github.com/mfrnd/grocy-mcp grocy-mcp --transport stdio
+uvx --from grocy-mcp-ng grocy-mcp --transport stdio
 ```
 
-This project is not on PyPI. The `grocy-mcp` package there is the original project's, without
-this fork's changes.
+The package is named `grocy-mcp-ng` because `grocy-mcp` on PyPI is the original project's, without
+this fork's changes. Both install the same commands and the same `grocy_mcp` module, so only one of
+them can be installed in one environment. What is not released yet installs from the repository,
+`uv tool install git+https://github.com/mfrnd/grocy-mcp-ng`, and `@<ref>` appended to the URL pins
+a commit or a tag.
 
 ## Configure
 
@@ -170,13 +173,13 @@ grocy --json stock overview
 
 ## Run as a container
 
-An image for `linux/amd64` and `linux/arm64` is published as `ghcr.io/mfrnd/grocy-mcp`. It runs
+An image for `linux/amd64` and `linux/arm64` is published as `ghcr.io/mfrnd/grocy-mcp-ng`. It runs
 the MCP server over HTTP on port 8000 at `/mcp`:
 
 ```yaml
 services:
   grocy-mcp:
-    image: ghcr.io/mfrnd/grocy-mcp:latest
+    image: ghcr.io/mfrnd/grocy-mcp-ng:latest
     environment:
       - GROCY_URL=http://grocy:80
     restart: unless-stopped
@@ -213,7 +216,8 @@ described in its own [guide](./testbed/README.md).
 ## Origin and credits
 
 This repository is a fork of [attmous/grocy-mcp](https://github.com/attmous/grocy-mcp), the
-original project by Moustafa Attia. Its `main` started from the fork kept by Stig Voss at commit
+original project by Moustafa Attia, and was named `mfrnd/grocy-mcp` before version 0.3.0. It is
+not affiliated with the Grocy project. Its `main` started from the fork kept by Stig Voss at commit
 `8c20f5b` and has since adopted work from other forks of the same project. An adopted change is
 committed here with its original author as co-author, and its commit message names the commit it
 comes from:

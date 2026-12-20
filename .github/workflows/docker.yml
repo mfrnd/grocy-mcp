@@ -1,9 +1,10 @@
 name: Container image
 
 # Publishes the image for linux/amd64 and linux/arm64 to the GitHub Container Registry as
-# ghcr.io/<owner>/grocy-mcp, from main and from version tags (v*), whether the run was triggered
-# by a push or started by hand. A run started by hand from another branch builds and smoke-tests
-# the image and publishes nothing.
+# ghcr.io/<owner>/<repository>, ghcr.io/mfrnd/grocy-mcp-ng here: from main, pushed or started by
+# hand, and from a version tag (v*), for which release.yml calls this workflow, so that the image
+# is published before the package goes to PyPI. A run started by hand from another branch builds
+# and smoke-tests the image and publishes nothing.
 #
 # Pull requests do not run this: the `image` job of gate.yml builds the same image for both
 # architectures and runs the same smoke test, as part of the check a merge waits for.
@@ -11,8 +12,9 @@ name: Container image
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   workflow_dispatch:
+  # From release.yml for a tag; `github.ref` is then the tag, which the image tags are made from.
+  workflow_call:
 
 # Never canceled: every run here may be publishing.
 concurrency:

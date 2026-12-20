@@ -2,5 +2,5 @@
 blank_issues_enabled: true
 contact_links:
   - name: Report a security vulnerability
-    url: https://github.com/mfrnd/grocy-mcp/security/advisories/new
+    url: https://github.com/mfrnd/grocy-mcp-ng/security/advisories/new
     about: In private, through GitHub's vulnerability reporting. Not as a public issue.

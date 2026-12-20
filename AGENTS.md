@@ -6,10 +6,12 @@ and not this one.
 
 ## Project Overview
 
-**grocy-mcp** is an MCP (Model Context Protocol) server and CLI for controlling [Grocy](https://grocy.info/), a self-hosted pantry/household management system. Its MCP tools cover stock management, shopping lists, recipes, chores, locations, tasks, meal planning and entity CRUD, usable by AI agents via stdio/HTTP transport or directly via CLI.
+**grocy-mcp-ng** is an MCP (Model Context Protocol) server and CLI for controlling [Grocy](https://grocy.info/), a self-hosted pantry/household management system. Its MCP tools cover stock management, shopping lists, recipes, chores, locations, tasks, meal planning and entity CRUD, usable by AI agents via stdio/HTTP transport or directly via CLI.
 
-This repository is the fork `mfrnd/grocy-mcp`. It is installed from git or run as a container image,
-and it is not published to PyPI.
+This repository is the fork `mfrnd/grocy-mcp-ng`, named `mfrnd/grocy-mcp` before 0.3.0. It is
+published on PyPI as `grocy-mcp-ng`, since `grocy-mcp` there is the original project's, and as the
+container image `ghcr.io/mfrnd/grocy-mcp-ng`. The commands, the import name `grocy_mcp` and the
+config folder keep the original's names.
 
 ## Tech Stack
 
@@ -144,10 +146,10 @@ reached through the generic entity tools.
 
 [CONTRIBUTING.md](./CONTRIBUTING.md#pull-requests) has the rules in full. In short:
 
-- **Target**: a pull request goes to `main` of `mfrnd/grocy-mcp`, never to the repository this one
-  was forked from, which GitHub and `gh` offer as the target:
-  `gh pr create --repo mfrnd/grocy-mcp --base main`. Never open, comment on or push to anything in
-  another fork.
+- **Target**: a pull request goes to `main` of `mfrnd/grocy-mcp-ng`, never to the repository this
+  one was forked from, which GitHub and `gh` offer as the target:
+  `gh pr create --repo mfrnd/grocy-mcp-ng --base main`. Never open, comment on or push to anything
+  in another fork.
 - **One at a time**: open the next pull request when the one before it is merged, on a branch
   rebased onto the new `main`. No pull request targets another one's branch.
 - **Complete**: a pull request also changes every test, document, comment, setting and changelog
@@ -179,8 +181,9 @@ reached through the generic entity tools.
   message, a pull request or a comment: both notify people. Credit the authors of other forks in
   plain text.
 - **Tags and releases**: never push with `--tags`; every `v*` tag that reaches the repository
-  publishes an image. A release is the maintainer's step, described in `SUPPORT.md`. This fork is
-  not published to PyPI; do not add publishing steps.
+  publishes a release, the image and the package on PyPI. A release is the maintainer's step,
+  described in `SUPPORT.md`. Only `release.yml` publishes to PyPI, through Trusted Publishing; do
+  not add another way to publish or an API token.
 
 ## Entry Points
 
