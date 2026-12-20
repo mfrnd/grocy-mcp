@@ -281,6 +281,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `AGENTS.md`. The rest (a first design and its plan, a Home Assistant add-on that is not part of
   this repository, an implementation status with outdated counts) was superseded. The files stay
   in the git history
+- **`ROADMAP.md`**: its checkpoints CP01 to CP16 were all done. What stays outside this
+  repository is in `docs/workflows.md` and `AGENTS.md`, and areas without first-class tools are
+  reached through the generic entity tools, as `AGENTS.md` says. The file stays in the git history
 - **`battery_id` of the equipment tools**: `equipment_create_tool` and `equipment_update_tool`
   no longer take `battery_id`, nor `grocy equipment create` and `update` `--battery-id`. Grocy
   has no link from equipment to a battery, so a call with it failed in Grocy and saved nothing,

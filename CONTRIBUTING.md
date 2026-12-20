@@ -105,7 +105,7 @@ see [SECURITY.md](./SECURITY.md).
 
 ## What to work on
 
-Check [ROADMAP.md](./ROADMAP.md) for prioritized tasks, or look at open issues.
+Look at the open issues.
 
 Good areas for contributions:
 
