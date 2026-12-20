@@ -677,13 +677,18 @@ async def stock_by_location_data(
     return result
 
 
-async def stock_search(client: GrocyClient, query: str, include_userfields: bool = False) -> str:
-    """Search for products by name or barcode, optionally also in their userfield text."""
+async def stock_search_data(
+    client: GrocyClient, query: str, include_userfields: bool = False
+) -> list[dict]:
+    """Products whose name or barcode holds the query, ignoring case, as Grocy stores them.
+
+    With `include_userfields`, also the products whose userfield text holds it; every product
+    whose userfields match lists them in `matched_userfields`.
+    """
     products = await client.get_objects("products")
     query_lower = query.lower()
     matches = [p for p in products if query_lower in p.get("name", "").lower()]
     matched_ids = {p["id"] for p in matches}  # constant-time membership, however many match
-    via: dict[int, list[str]] = {}
 
     barcodes = await client.get_objects("product_barcodes")
     barcode_ids = {b["product_id"] for b in barcodes if query_lower in b.get("barcode", "").lower()}
@@ -692,6 +697,7 @@ async def stock_search(client: GrocyClient, query: str, include_userfields: bool
             matches.append(p)
             matched_ids.add(p["id"])
 
+    via: dict[int, list[str]] = {}
     if include_userfields:
         for p in products:
             fields = [
@@ -705,12 +711,19 @@ async def stock_search(client: GrocyClient, query: str, include_userfields: bool
                     matches.append(p)
                     matched_ids.add(p["id"])
 
+    return [{**p, "matched_userfields": via[p["id"]]} if p["id"] in via else p for p in matches]
+
+
+async def stock_search(client: GrocyClient, query: str, include_userfields: bool = False) -> str:
+    """Search for products by name or barcode, optionally also in their userfield text."""
+    matches = await stock_search_data(client, query, include_userfields)
     if not matches:
         return f"No products found matching '{query}'."
 
     lines = [f"Products matching '{query}':"]
     for p in matches:
-        suffix = f" (userfield: {', '.join(via[p['id']])})" if p["id"] in via else ""
+        fields = p.get("matched_userfields")
+        suffix = f" (userfield: {', '.join(fields)})" if fields else ""
         lines.append(f"  [{p['id']}] {p.get('name', '?')}{suffix}")
     return "\n".join(lines)
 

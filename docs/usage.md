@@ -167,6 +167,10 @@ grocy stock info Milk
 grocy stock add Milk 2
 grocy stock entries Beef
 grocy stock transfer Beef 1 Fridge --entry-id 24
+grocy stock levels --product-group Dairy
+grocy stock by-location --freezer-only
+grocy stock usage-stats Milk --days 30
+grocy stock search hakket --include-userfields
 grocy shopping-list view --list-id 1
 grocy shopping-list add "Oat Milk" --amount 2 --list-id 2 --note "for breakfast"
 

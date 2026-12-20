@@ -743,3 +743,166 @@ def test_stock_entries_lists_each_entry_on_a_line():
         "Entry 24: 2 in Fridge, best before 2026-12-24, price 1.5",
         "Entry 25: 0.5 in Freezer, opened, note: from the market",
     ]
+
+
+def _invoke_with_data(name: str, value, args: list[str]):
+    """Run the CLI with the core function `name` answering `value`; returns (result, mock)."""
+    with (
+        patch(f"grocy_mcp.cli.app.{name}", new_callable=AsyncMock) as data,
+        patch("grocy_mcp.cli.app._client") as mock_client_factory,
+    ):
+        mock_client_factory.return_value.__aenter__.return_value = MagicMock()
+        data.return_value = value
+        result = runner.invoke(app, args)
+    return result, data
+
+
+def test_stock_levels_lists_products_at_zero_and_what_children_and_a_location_hold():
+    rows = [
+        {
+            "product_id": 1,
+            "name": "Milk",
+            "amount": 0,
+            "amount_aggregated": 3,
+            "stock_unit": "Pack",
+            "default_location": "Fridge",
+            "amount_in_location": 0,
+        },
+        {
+            "product_id": 2,
+            "name": "Salt",
+            "amount": 1.5,
+            "amount_aggregated": 1.5,
+            "stock_unit": None,
+            "default_location": None,
+            "amount_in_location": 1.5,
+        },
+    ]
+
+    result, _ = _invoke_with_data(
+        "stock_levels_data", rows, ["stock", "levels", "--location", "Pantry"]
+    )
+
+    assert result.stdout.splitlines() == [
+        "Milk (ID 1): 0 Pack, 3 with child products, 0 in Pantry, default location Fridge",
+        "Salt (ID 2): 1.5, 1.5 in Pantry",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("flags", "expected"),
+    [([], None), (["--high-churn"], True), (["--no-high-churn"], False)],
+)
+def test_stock_levels_filters_by_high_churn_only_when_asked(flags, expected):
+    _, data = _invoke_with_data("stock_levels_data", [], ["stock", "levels", *flags])
+
+    assert data.await_args.args[2] is expected
+
+
+def test_stock_by_location_groups_the_stock_under_each_location():
+    rows = [
+        {
+            "product_id": 1,
+            "name": "Peas",
+            "amount": 2,
+            "stock_unit": "Bag",
+            "location": "Freezer",
+            "is_freezer": True,
+        },
+        {
+            "product_id": 2,
+            "name": "Rice",
+            "amount": 1,
+            "stock_unit": None,
+            "location": "Pantry",
+            "is_freezer": False,
+        },
+        {
+            "product_id": 3,
+            "name": "Salt",
+            "amount": 0.5,
+            "stock_unit": "kg",
+            "location": "Pantry",
+            "is_freezer": False,
+        },
+    ]
+
+    result, _ = _invoke_with_data("stock_by_location_data", rows, ["stock", "by-location"])
+
+    assert result.stdout.splitlines() == [
+        "Freezer (freezer):",
+        "  Peas (ID 1): 2 Bag",
+        "Pantry:",
+        "  Rice (ID 2): 1",
+        "  Salt (ID 3): 0.5 kg",
+    ]
+
+
+def _usage(**purchases):
+    summary = {"count": 0, "total_amount": 0, "median_gap_days": None, "last_gap_days": None}
+    return {
+        "product": "Milk",
+        "product_id": 1,
+        "window_days": 30,
+        "current_stock": 2,
+        "purchases": {
+            **summary,
+            "total_spent": None,
+            "unpriced_purchases": 0,
+            "average_unit_price": None,
+            **purchases,
+        },
+        "consumes": {**summary, "spoiled_count": 0, "spoiled_amount": 0},
+        "opens": summary,
+        "average_daily_use": 0,
+        "last_movement": None,
+        "days_since_last_movement": None,
+    }
+
+
+def test_stock_usage_stats_says_when_purchases_without_a_price_are_left_out_of_the_spend():
+    stats = _usage(
+        count=3,
+        total_amount=6,
+        total_spent=5,
+        unpriced_purchases=1,
+        average_unit_price=1.25,
+        median_gap_days=7,
+        last_gap_days=10,
+    )
+
+    result, _ = _invoke_with_data("stock_usage_stats_data", stats, ["stock", "usage-stats", "Milk"])
+
+    assert result.stdout.splitlines()[1] == (
+        "Purchased: 3 times, 6; spent 5, not counting 1 without a price,"
+        " average unit price 1.25; median gap 7 days, last 10"
+    )
+
+
+def test_stock_usage_stats_of_a_product_that_never_moved():
+    result, _ = _invoke_with_data(
+        "stock_usage_stats_data", _usage(), ["stock", "usage-stats", "Milk", "--days", "30"]
+    )
+
+    assert result.stdout.splitlines() == [
+        "Milk (ID 1), last 30 days; in stock: 2",
+        "Purchased: 0 times, 0",
+        "Consumed: 0 times, 0",
+        "Opened: 0 times, 0",
+        "Average daily use: 0; no movement",
+    ]
+
+
+def test_stock_search_json_includes_userfield_matches_when_asked():
+    products = [
+        {"id": 1, "name": "Minced beef", "userfields": {"ai_notes": "hakket oksekod"}},
+        {"id": 2, "name": "Bread", "userfields": {"ai_notes": ""}},
+    ]
+    with patch("grocy_mcp.cli.app._client") as mock_client_factory:
+        mock_client = MagicMock()
+        mock_client.get_objects = AsyncMock(side_effect=[products, []])
+        mock_client_factory.return_value.__aenter__.return_value = mock_client
+        args = ["--json", "stock", "search", "hakket", "--include-userfields"]
+        result = runner.invoke(app, args)
+
+    assert json.loads(result.output) == [{**products[0], "matched_userfields": ["ai_notes"]}]

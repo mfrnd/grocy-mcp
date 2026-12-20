@@ -121,17 +121,21 @@ from grocy_mcp.core.shopping import (
 from grocy_mcp.core.stock import (
     stock_add,
     stock_barcode,
+    stock_by_location_data,
     stock_consume,
     stock_entries_data,
     stock_expiring,
     stock_info,
     stock_inventory,
+    stock_levels_data,
     stock_open,
     stock_overview,
     stock_search,
+    stock_search_data,
     stock_transfer,
 )
 from grocy_mcp.core.stock_journal import stock_journal
+from grocy_mcp.core.stock_usage import stock_usage_stats_data
 from grocy_mcp.core.system import entity_list, entity_manage, system_info
 from grocy_mcp.core.tasks import task_complete, task_create, task_delete, task_list, task_undo
 from grocy_mcp.core.utils import format_amount, parse_datetime
@@ -280,21 +284,6 @@ def _read_file_base64(path: str) -> str:
 def _write_downloaded_file(output: str, content_base64: str) -> None:
     """Write a base64 payload to disk."""
     Path(output).write_bytes(base64.b64decode(content_base64.encode("ascii")))
-
-
-async def _stock_search_json(client: GrocyClient, query: str) -> list[dict]:
-    """Return stock search matches as raw JSON-friendly product objects."""
-    products = await client.get_objects("products")
-    query_lower = query.lower()
-    matches = [p for p in products if query_lower in p.get("name", "").lower()]
-
-    barcodes = await client.get_objects("product_barcodes")
-    barcode_ids = {b["product_id"] for b in barcodes if query_lower in b.get("barcode", "").lower()}
-    for product in products:
-        if product["id"] in barcode_ids and product not in matches:
-            matches.append(product)
-
-    return matches
 
 
 async def _recipe_details_json(client: GrocyClient, recipe: str) -> dict:
@@ -515,6 +504,151 @@ def cmd_stock_entries(
     _exec(_inner())
 
 
+def _amount_with_unit(amount: float, unit: str | None) -> str:
+    return f"{format_amount(amount)} {unit}" if unit else format_amount(amount)
+
+
+@stock_app.command("levels", rich_help_panel="View")
+def cmd_stock_levels(
+    product_group: str | None = typer.Option(
+        None, "--product-group", help="Only this product group, name or ID."
+    ),
+    high_churn: bool | None = typer.Option(
+        None,
+        "--high-churn/--no-high-churn",
+        help="Only products whose high_churn userfield is set, or only those where it is not.",
+    ),
+    location: str | None = typer.Option(
+        None, "--location", help="Only products with stock there, and how much is there."
+    ),
+) -> None:
+    """List every active product with its stock, those at 0 included."""
+
+    async def _rows() -> list[dict]:
+        async with _client() as client:
+            return await stock_levels_data(client, product_group, high_churn, location)
+
+    if _output_json:
+        _exec_json(_rows())
+        return
+
+    async def _inner() -> str:
+        rows = await _rows()
+        if not rows:
+            return "No products found."
+        lines = []
+        for row in rows:
+            details = [_amount_with_unit(row["amount"], row["stock_unit"])]
+            if row["amount_aggregated"] != row["amount"]:
+                details.append(f"{format_amount(row['amount_aggregated'])} with child products")
+            if "amount_in_location" in row:
+                details.append(f"{format_amount(row['amount_in_location'])} in {location}")
+            if row["default_location"]:
+                details.append(f"default location {row['default_location']}")
+            lines.append(f"{row['name']} (ID {row['product_id']}): " + ", ".join(details))
+        return "\n".join(lines)
+
+    _exec(_inner())
+
+
+@stock_app.command("by-location", rich_help_panel="View")
+def cmd_stock_by_location(
+    location: str | None = typer.Option(None, "--location", help="Only this location, name or ID."),
+    freezer_only: bool = typer.Option(False, "--freezer-only", help="Only freezer locations."),
+) -> None:
+    """List what is stored where: the stock at each location, by product."""
+
+    async def _rows() -> list[dict]:
+        async with _client() as client:
+            return await stock_by_location_data(client, location, freezer_only)
+
+    if _output_json:
+        _exec_json(_rows())
+        return
+
+    async def _inner() -> str:
+        rows = await _rows()
+        if not rows:
+            return "No stock found."
+        lines: list[str] = []
+        current = None
+        for row in rows:
+            if row["location"] != current:
+                current = row["location"]
+                lines.append(f"{current} (freezer):" if row["is_freezer"] else f"{current}:")
+            amount = _amount_with_unit(row["amount"], row["stock_unit"])
+            lines.append(f"  {row['name']} (ID {row['product_id']}): {amount}")
+        return "\n".join(lines)
+
+    _exec(_inner())
+
+
+def _gaps(summary: dict) -> str:
+    if summary["median_gap_days"] is None:
+        return ""
+    return (
+        f"; median gap {format_amount(summary['median_gap_days'])} days,"
+        f" last {summary['last_gap_days']}"
+    )
+
+
+@stock_app.command("usage-stats", rich_help_panel="View")
+def cmd_stock_usage_stats(
+    product: str = typer.Argument(..., help="Product name or ID."),
+    days: int = typer.Option(90, "--days", min=1, max=3650, help="Window in days."),
+) -> None:
+    """Summarise a product's purchases, consumption and opens over a window of days."""
+
+    async def _stats() -> dict:
+        async with _client() as client:
+            return await stock_usage_stats_data(client, product, days)
+
+    if _output_json:
+        _exec_json(_stats())
+        return
+
+    async def _inner() -> str:
+        stats = await _stats()
+        bought, used, opened = stats["purchases"], stats["consumes"], stats["opens"]
+        spent = ""
+        if bought["total_spent"] is not None:
+            spent = f"; spent {format_amount(bought['total_spent'])}"
+            if bought["unpriced_purchases"]:
+                spent += f", not counting {bought['unpriced_purchases']} without a price"
+            spent += f", average unit price {format_amount(bought['average_unit_price'])}"
+        spoiled = (
+            f"; spoiled {used['spoiled_count']} times, {format_amount(used['spoiled_amount'])}"
+            if used["spoiled_count"]
+            else ""
+        )
+        last = (
+            f"last movement {stats['last_movement'][:10]},"
+            f" {stats['days_since_last_movement']} days ago"
+            if stats["last_movement"]
+            else "no movement"
+        )
+        head = (
+            f"{stats['product']} (ID {stats['product_id']}), last {stats['window_days']} days;"
+            f" in stock: {format_amount(stats['current_stock'])}"
+        )
+        purchased = (
+            f"Purchased: {bought['count']} times, {format_amount(bought['total_amount'])}"
+            f"{spent}{_gaps(bought)}"
+        )
+        consumed = (
+            f"Consumed: {used['count']} times, {format_amount(used['total_amount'])}"
+            f"{spoiled}{_gaps(used)}"
+        )
+        opens = (
+            f"Opened: {opened['count']} times, {format_amount(opened['total_amount'])}"
+            f"{_gaps(opened)}"
+        )
+        daily = f"Average daily use: {format_amount(stats['average_daily_use'])}; {last}"
+        return f"{head}\n{purchased}\n{consumed}\n{opens}\n{daily}"
+
+    _exec(_inner())
+
+
 @stock_app.command("transfer")
 def cmd_stock_transfer(
     product: str = typer.Argument(..., help="Product name or ID."),
@@ -572,20 +706,25 @@ def cmd_stock_open(
 
 
 @stock_app.command("search", rich_help_panel="View")
-def cmd_stock_search(query: str = typer.Argument(..., help="Search query.")) -> None:
-    """Search for products by name or barcode."""
+def cmd_stock_search(
+    query: str = typer.Argument(..., help="Search query."),
+    include_userfields: bool = typer.Option(
+        False, "--include-userfields", help="Also match the query against userfield text."
+    ),
+) -> None:
+    """Search for products by name or barcode, and with --include-userfields their userfields."""
     if _output_json:
 
         async def _inner_json():
             async with _client() as client:
-                return await _stock_search_json(client, query)
+                return await stock_search_data(client, query, include_userfields)
 
         _exec_json(_inner_json())
         return
 
     async def _inner():
         async with _client() as client:
-            return await stock_search(client, query)
+            return await stock_search(client, query, include_userfields)
 
     _exec(_inner())
 

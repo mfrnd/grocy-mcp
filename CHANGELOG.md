@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Stock views on the command line**: `grocy stock levels` (every active product with its stock,
+  those at 0 included; `--product-group`, `--high-churn/--no-high-churn`, `--location`),
+  `grocy stock by-location` (what is stored where; `--location`, `--freezer-only`) and
+  `grocy stock usage-stats PRODUCT [--days 90]`, as the tools of the same names have them;
+  `--json` gives the tool's data. `grocy stock search --include-userfields` also matches userfield
+  text, and with `--json` names the userfields that matched in `matched_userfields`
+
 ### Changed
 
 - **`SUPPORT.md` says where to get help**, as GitHub presents it: troubleshooting first, then bugs,
