@@ -12,7 +12,7 @@ from grocy_mcp.core.workflows import (
     workflow_stock_apply_data,
     workflow_stock_intake_apply_data,
 )
-from grocy_mcp.exceptions import GrocyValidationError
+from grocy_mcp.exceptions import GrocyAuthError, GrocyServerError, GrocyValidationError
 
 
 async def test_workflow_match_products_preview_exact_barcode():
@@ -294,7 +294,6 @@ async def test_workflow_stock_apply_runs_every_action_and_reports_each():
 
 
 async def test_workflow_stock_apply_failing_action_does_not_abort_the_rest():
-    from grocy_mcp.exceptions import GrocyValidationError
 
     client = AsyncMock()
     with (
@@ -363,7 +362,6 @@ async def test_workflow_stock_apply_text_summary():
 
 
 async def test_workflow_stock_apply_strips_grocy_json_wrapper_and_names_unknown_actions():
-    from grocy_mcp.exceptions import GrocyValidationError
 
     client = AsyncMock()
     wrapped = GrocyValidationError(
@@ -480,7 +478,6 @@ async def test_workflow_stock_apply_unreachable_opened_amount_without_a_write_is
 
 
 async def test_workflow_stock_apply_error_after_a_write_keeps_the_confirmed_change():
-    from grocy_mcp.exceptions import GrocyServerError
 
     client = AsyncMock()
     client.get_stock_product.side_effect = [
@@ -499,7 +496,6 @@ async def test_workflow_stock_apply_error_after_a_write_keeps_the_confirmed_chan
 
 
 async def test_workflow_stock_apply_error_before_any_write_is_an_ordinary_failure():
-    from grocy_mcp.exceptions import GrocyServerError
 
     client = AsyncMock()
     client.get_stock_product.side_effect = GrocyServerError("Server error (500): down")
@@ -514,7 +510,6 @@ async def test_workflow_stock_apply_error_before_any_write_is_an_ordinary_failur
 
 
 async def test_workflow_stock_apply_error_after_opening_reports_what_was_opened():
-    from grocy_mcp.exceptions import GrocyServerError
 
     client = AsyncMock()
     client.get_stock_product.side_effect = [
@@ -628,3 +623,80 @@ async def test_workflow_stock_apply_unexpected_errors_are_isolated_to_their_item
     assert [r["ok"] for r in result["results"]] == [False, True]
     assert result["results"][0]["error"] == "Unexpected error: RuntimeError: boom"
     assert result["applied_count"] == 1 and result["failed_count"] == 1
+
+
+INTAKE = [
+    {"product_id": 12, "amount": 2},
+    {"product_id": 44, "amount": 6},
+    {"product_id": 51, "amount": 1.5},
+]
+
+
+async def test_workflow_stock_intake_apply_failing_first_item_is_its_own_error():
+    client = AsyncMock()
+    failure = GrocyValidationError("Validation error: product does not exist")
+    client.add_stock.side_effect = failure
+
+    with pytest.raises(GrocyValidationError) as raised:
+        await workflow_stock_intake_apply_data(client, INTAKE)
+
+    assert raised.value is failure  # nothing was added, so there is nothing to report
+    assert client.add_stock.await_count == 1
+
+
+async def test_workflow_stock_intake_apply_stopping_says_what_was_added_and_what_was_not():
+    client = AsyncMock()
+    client.add_stock.side_effect = [
+        None,
+        GrocyValidationError("Validation error: product does not exist"),
+    ]
+
+    with pytest.raises(GrocyValidationError) as raised:
+        await workflow_stock_intake_apply_data(client, INTAKE)
+
+    assert str(raised.value) == (
+        "Stopped at item 1 (product 44, amount 6): Validation error: product does not exist "
+        "Already applied, do not send again: item 0 (product 12, amount 2). "
+        "Not attempted: item 2."
+    )
+    assert client.add_stock.await_count == 2
+
+
+async def test_workflow_shopping_reconcile_apply_stopping_keeps_that_it_may_have_applied():
+    client = AsyncMock()
+    maybe = (
+        "Server error (504): gateway timeout The action may still have been carried out; check "
+        "the current state before trying again."
+    )
+    client.update_shopping_list_item.side_effect = GrocyServerError(maybe)
+
+    with pytest.raises(GrocyServerError) as raised:
+        await workflow_shopping_reconcile_apply_data(
+            client,
+            [
+                {"shopping_item_id": 3, "action": "remove"},
+                {"shopping_item_id": 4, "action": "set_amount", "new_amount": 2},
+                {"shopping_item_id": 5, "action": "remove"},
+                {"shopping_item_id": 6, "action": "remove"},
+            ],
+        )
+
+    assert str(raised.value) == (
+        f"Stopped at item 1 (set shopping item 4 to 2): {maybe} Already applied, do not send "
+        "again: item 0 (remove shopping item 3). Not attempted: items 2 to 3."
+    )
+    client.remove_shopping_list_item.assert_awaited_once_with(3)
+
+
+async def test_workflow_apply_stopping_at_the_last_item_keeps_the_errors_details():
+    client = AsyncMock()
+    client.add_stock.side_effect = [None, None, GrocyAuthError("Permission denied (403)", 403)]
+
+    with pytest.raises(GrocyAuthError) as raised:
+        await workflow_stock_intake_apply_data(client, INTAKE)
+
+    assert raised.value.status_code == 403
+    assert str(raised.value).endswith(
+        "Already applied, do not send again: item 0 (product 12, amount 2); "
+        "item 1 (product 44, amount 6). Not attempted: none."
+    )
