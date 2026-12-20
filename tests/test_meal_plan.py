@@ -15,7 +15,7 @@ from grocy_mcp.core.meal_plan import (
     meal_plan_shopping_preview_text,
     meal_plan_summary_data,
 )
-from grocy_mcp.exceptions import GrocyServerError, GrocyValidationError
+from grocy_mcp.exceptions import GrocyValidationError
 
 
 async def test_meal_plan_list():
@@ -46,26 +46,23 @@ async def test_meal_plan_list_empty():
     assert result == "No meal plan entries found."
 
 
-async def test_meal_plan_add_recipe():
+@pytest.mark.parametrize(("servings", "planned"), [(None, 4), (2, 2)])
+async def test_meal_plan_add_recipe(servings, planned):
     client = AsyncMock()
     client.create_object.return_value = 10
     client.get_recipe.return_value = {"id": 5, "name": "Pancakes", "base_servings": 4}
     with patch("grocy_mcp.core.meal_plan.resolve_recipe", return_value=5):
-        result = await meal_plan_add(client, "2026-04-07", recipe="Pancakes")
-    # at the recipe's base servings, as Grocy's own form plans it; Grocy would store 1
+        result = await meal_plan_add(client, "2026-04-07", recipe="Pancakes", servings=servings)
+    # without servings at the recipe's base servings, as Grocy's own form plans it;
+    # Grocy would store 1
     client.create_object.assert_called_once_with(
-        "meal_plan", {"day": "2026-04-07", "recipe_id": 5, "type": "recipe", "recipe_servings": 4}
+        "meal_plan",
+        {"day": "2026-04-07", "recipe_id": 5, "type": "recipe", "recipe_servings": planned},
     )
-    assert result == "Meal plan entry added for 2026-04-07: recipe 'Pancakes' (4 servings) (ID 10)."
-
-
-async def test_meal_plan_add_takes_the_servings_given():
-    client = AsyncMock()
-    client.create_object.return_value = 10
-    with patch("grocy_mcp.core.meal_plan.resolve_recipe", return_value=5):
-        await meal_plan_add(client, "2026-04-07", recipe="Pancakes", servings=2)
-    assert client.create_object.call_args.args[1]["recipe_servings"] == 2
-    client.get_recipe.assert_not_called()
+    assert result == (
+        f"Meal plan entry added for 2026-04-07: recipe 'Pancakes' ({planned} servings) (ID 10)."
+    )
+    assert client.get_recipe.called is (servings is None)
 
 
 @pytest.mark.parametrize(
@@ -517,11 +514,3 @@ async def test_the_one_step_tool_writes_what_the_preview_shows():
         "  Eggs: 2 pieces",
     ]
     client.add_shopping_list_item.assert_awaited_once_with(EGGS, 2.0, 1, qu_id=PACK)
-
-
-async def test_a_failed_write_of_the_one_step_tool_is_not_reported_as_done():
-    client = _grocy([_meal(1, "2026-12-22")], [_row(7, EGGS, 3)])
-    client.add_shopping_list_item.side_effect = GrocyServerError("down")
-
-    with pytest.raises(GrocyServerError):
-        await meal_plan_shopping(client)

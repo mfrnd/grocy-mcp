@@ -131,7 +131,10 @@ reached through the generic entity tools.
 - Fixtures in `conftest.py`: `base_url`, `api_key`, `mock_api`
 - Tests are in `tests/test_{module}.py`; a new core module gets one
 - Test behaviour, or two places an ordinary change can make disagree; no test that only repeats a
-  settled setting of a workflow, the `Dockerfile` or `pyproject.toml`, or a document's wording
+  settled setting of a workflow, the `Dockerfile` or `pyproject.toml`, or a document's wording,
+  and none that only checks an argument reaches a mock unchanged, a mock's answer comes back, a
+  message's wording, or a table in the code. Two adjacent arguments of one type are the
+  exception: mypy does not see them swapped
 
 ### Models
 - All Pydantic models use `model_config = {"extra": "allow"}` for forward compatibility with Grocy API changes

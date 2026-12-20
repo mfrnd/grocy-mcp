@@ -9,7 +9,6 @@ from grocy_mcp.core.resolve import (
     is_numeric_id,
     rank_candidates,
     resolve_entity,
-    resolve_location,
     resolve_product,
     resolve_recipe,
 )
@@ -91,14 +90,6 @@ async def test_a_custom_name_field_is_compared():
     client.get_objects.return_value = [{"id": 1, "display_name": "Morning"}]
 
     assert await resolve_entity(client, "routines", "morning", name_field="display_name") == 1
-
-
-async def test_wrappers_ask_for_their_entity():
-    client = AsyncMock()
-    client.get_objects.return_value = [{"id": 3, "name": "Pantry"}]
-
-    assert await resolve_location(client, "Pantry") == 3
-    client.get_objects.assert_awaited_once_with("locations")
 
 
 def test_non_ascii_digits_are_not_ids():

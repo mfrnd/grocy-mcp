@@ -10,7 +10,6 @@ from grocy_mcp.core.shopping import (
     shopping_list_clear,
     shopping_list_remove,
     shopping_list_set_amount,
-    shopping_list_set_note,
     shopping_list_update,
     shopping_list_view,
 )
@@ -123,13 +122,6 @@ async def test_shopping_list_set_amount(mock_client):
     assert "3.0" in result
 
 
-async def test_shopping_list_set_note(mock_client):
-    result = await shopping_list_set_note(mock_client, 5, "organic")
-    mock_client.update_shopping_list_item.assert_called_once_with(5, {"note": "organic"})
-    assert "5" in result
-    assert "'organic'" in result
-
-
 async def test_shopping_list_add_note_only_line(mock_client):
     mock_client.add_shopping_list_item.return_value = 11
     result = await shopping_list_add(mock_client, note="  Spinat 300 g (Tue) ")
@@ -180,15 +172,6 @@ async def test_shopping_list_add_without_skip_flag_never_checks_the_list(mock_cl
     mock_client.get_shopping_list.assert_not_called()
 
 
-async def test_shopping_list_view_shows_note_only_lines(mock_client):
-    mock_client.get_shopping_list.return_value = [
-        {"id": 8, "product_id": None, "amount": 1, "note": "Spinat 300 g (Tue)"}
-    ]
-    result = await shopping_list_view(mock_client)
-    assert "[8] Spinat 300 g (Tue) — 1 (note)" in result
-    assert "Product None" not in result
-
-
 async def test_shopping_list_view_shows_the_quantity_of_note_only_lines(mock_client):
     mock_client.get_shopping_list.return_value = [
         {"id": 8, "product_id": None, "amount": 5, "note": "Spinat"},
@@ -197,3 +180,4 @@ async def test_shopping_list_view_shows_the_quantity_of_note_only_lines(mock_cli
     result = await shopping_list_view(mock_client)
     assert "[8] Spinat — 5 (note)" in result
     assert "[9] Basilikum — 1 (note)" in result
+    assert "Product None" not in result

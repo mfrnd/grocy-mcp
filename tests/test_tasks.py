@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from grocy_mcp.core.tasks import task_complete, task_create, task_delete, task_undo, tasks_list
+from grocy_mcp.core.tasks import task_complete, task_create, task_undo, tasks_list
 from grocy_mcp.exceptions import GrocyValidationError
 
 
@@ -84,14 +84,6 @@ async def test_task_create_with_all_options():
     assert "'Fix door'" in result
 
 
-async def test_task_complete():
-    client = AsyncMock()
-    result = await task_complete(client, 5)
-    client.complete_task.assert_called_once_with(5, None)
-    assert "5" in result
-    assert "done" in result
-
-
 async def test_task_complete_sends_the_time_in_grocys_form():
     client = AsyncMock()
     client.get_time_zone.return_value = ZoneInfo("Europe/Berlin")
@@ -118,14 +110,6 @@ async def test_task_undo():
     client.undo_task.assert_called_once_with(5)
     assert "5" in result
     assert "not done" in result
-
-
-async def test_task_delete():
-    client = AsyncMock()
-    result = await task_delete(client, 7)
-    client.delete_object.assert_called_once_with("tasks", 7)
-    assert "7" in result
-    assert "deleted" in result.lower()
 
 
 async def test_task_create_refuses_a_due_date_that_is_not_a_date():

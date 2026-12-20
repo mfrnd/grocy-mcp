@@ -582,11 +582,6 @@ def test_the_client_reads_which_threads_are_resolved_page_by_page(api: str) -> N
     assert "reviewThreads(first: 100, after: $after)" in _Api.calls[0][2]["query"]
 
 
-def test_the_client_deletes_a_review_comment(api: str) -> None:
-    review.GitHub("o/r", "secret", api).delete_comment(11)
-    assert _Api.calls[0][:2] == ("DELETE", "/repos/o/r/pulls/comments/11")
-
-
 @pytest.mark.parametrize(
     ("name", "refusal"),
     [

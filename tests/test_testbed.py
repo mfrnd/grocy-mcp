@@ -21,7 +21,6 @@ from testbed.models import ExpectedOutcome, MutationExpectation, ScenarioConfirm
 from testbed.runners.common import build_stock_apply_items, flatten_shopping_actions
 from testbed.runners.run_scenario import _StdioMcpRunner
 from testbed.runners.run_suite import run_suite
-from testbed.seed.api import GrocySeedClient
 from testbed.seed.manage import (
     _compose_command,
     _compose_env,
@@ -180,18 +179,6 @@ def test_install_api_key_needs_a_user(tmp_path):
 
     with pytest.raises(RuntimeError, match="no user"):
         install_api_key(database, "testbed-demo-key")
-
-
-@respx.mock
-def test_seed_client_sends_the_api_key():
-    route = respx.post("http://grocy.test/api/objects/locations").respond(
-        200, json={"created_object_id": 4}
-    )
-
-    with GrocySeedClient("http://grocy.test/", "testbed-demo-key") as grocy:
-        assert grocy.create_object("locations", {"name": "Pantry"}) == 4
-
-    assert route.calls.last.request.headers["GROCY-API-KEY"] == "testbed-demo-key"
 
 
 def _grocy_accepting(*keys: str) -> None:
@@ -567,16 +554,13 @@ def _failing_compose(monkeypatch) -> list[list[str]]:
     return calls
 
 
-def test_compose_up_fails_once_with_dockers_output(monkeypatch, tmp_path):
+@pytest.mark.parametrize(
+    ("helper", "command"), [(compose_up, "up -d"), (compose_restart, "restart")]
+)
+def test_compose_fails_once_with_dockers_output(monkeypatch, tmp_path, helper, command):
     calls = _failing_compose(monkeypatch)
     with pytest.raises(RuntimeError) as failure:
-        compose_up(_compose_config(tmp_path))
-    assert "docker compose up -d failed with exit status 1" in str(failure.value)
+        helper(_compose_config(tmp_path))
+    assert f"docker compose {command} failed with exit status 1" in str(failure.value)
     assert "Error: port 9283 in use" in str(failure.value)
     assert len(calls) == 1  # no second try: a failure is reported, not retried
-
-
-def test_compose_restart_fails_with_dockers_output(monkeypatch, tmp_path):
-    _failing_compose(monkeypatch)
-    with pytest.raises(RuntimeError, match="port 9283 in use"):
-        compose_restart(_compose_config(tmp_path))

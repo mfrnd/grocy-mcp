@@ -119,12 +119,6 @@ async def test_entity_update_rejects_userfields_without_request(mock_client):
     mock_client.update_object.assert_not_called()
 
 
-async def test_entity_update_plain_rename_still_works(mock_client):
-    result = await entity_manage(mock_client, "products", "update", obj_id=1, data={"name": "New"})
-    mock_client.update_object.assert_called_once_with("products", 1, {"name": "New"})
-    assert "Updated" in result
-
-
 async def test_entity_create_not_null_error_is_translated(mock_client):
     mock_client.create_object.side_effect = GrocyValidationError(
         'Validation error: {"error_message":"SQLSTATE[23000]: Integrity constraint violation: '
@@ -188,11 +182,6 @@ async def test_entity_write_to_stock_is_rejected_with_pointer_to_stock_tools(moc
 async def test_entity_write_to_other_read_only_view_is_rejected(mock_client):
     with pytest.raises(GrocyValidationError, match="'stock_log'.*read-only"):
         await entity_manage(mock_client, "stock_log", "update", obj_id=1, data={})
-
-
-async def test_entity_update_of_writable_entity_still_works(mock_client):
-    await entity_manage(mock_client, "locations", "update", obj_id=2, data={"name": "Cellar"})
-    mock_client.update_object.assert_called_once_with("locations", 2, {"name": "Cellar"})
 
 
 async def test_entity_list_current_locations_rounds_and_hides_phantom_rows(mock_client):
