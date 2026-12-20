@@ -802,3 +802,16 @@ def test_best_match_takes_the_best_candidate_and_says_so_on_stderr():
     assert picked.stderr == 'Using "Kitchen scale" (40) for "scale".\n'
     assert json.loads(picked.stdout)["id"] == 40
     mock_client.get_object.assert_awaited_once_with("equipment", 40)
+
+
+@pytest.mark.parametrize(("args", "allow_partial"), [([], False), (["--allow-partial"], True)])
+def test_recipe_consume_passes_allow_partial(args, allow_partial):
+    with patch("grocy_mcp.cli.app.recipe_consume", new_callable=AsyncMock) as mock_consume:
+        mock_consume.return_value = "ok"
+        with patch("grocy_mcp.cli.app._client") as mock_client_factory:
+            mock_client = MagicMock()
+            mock_client_factory.return_value.__aenter__.return_value = mock_client
+            result = runner.invoke(app, ["recipes", "consume", "Pancakes", *args])
+
+    assert result.exit_code == 0
+    mock_consume.assert_awaited_once_with(mock_client, "Pancakes", allow_partial)

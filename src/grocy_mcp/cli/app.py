@@ -793,12 +793,20 @@ def cmd_recipe_fulfillment(recipe: str = typer.Argument(..., help="Recipe name o
 
 
 @recipes_app.command("consume")
-def cmd_recipe_consume(recipe: str = typer.Argument(..., help="Recipe name or ID.")) -> None:
+def cmd_recipe_consume(
+    recipe: str = typer.Argument(..., help="Recipe name or ID."),
+    allow_partial: bool = typer.Option(
+        False,
+        "--allow-partial",
+        help="Consume what is in stock even when ingredients are short. Without it, nothing is "
+        "consumed when an ingredient is short.",
+    ),
+) -> None:
     """Consume stock for all ingredients of a recipe."""
 
     async def _inner():
         async with _client() as client:
-            return await recipe_consume(client, recipe)
+            return await recipe_consume(client, recipe, allow_partial)
 
     _exec(_inner())
 

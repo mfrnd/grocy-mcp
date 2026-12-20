@@ -14,8 +14,8 @@ from grocy_mcp.core.descriptions import (
     with_description,
 )
 from grocy_mcp.core.resolve import resolve_product, resolve_recipe
-from grocy_mcp.core.utils import format_amount
-from grocy_mcp.exceptions import GrocyError, GrocyResolveError
+from grocy_mcp.core.utils import format_amount, tidy_amount
+from grocy_mcp.exceptions import GrocyError, GrocyResolveError, GrocyValidationError
 
 
 async def recipes_list(
@@ -102,16 +102,51 @@ async def _resolved_positions(client: GrocyClient, recipe_id: int) -> list[dict]
     and the per-ingredient stock settings, none of which the raw `recipes_pos` rows reflect.
     """
     rows = await client.get_objects("recipes_pos_resolved", f"recipe_id={recipe_id}")
-    return [row for row in rows if row.get("recipe_id") == recipe_id]
+    positions = [row for row in rows if row.get("recipe_id") == recipe_id]
+    if positions:
+        # the view does not say which ingredients are set not to be checked for stock
+        unchecked = {
+            row["id"]
+            for row in await client.get_objects("recipes_pos", "not_check_stock_fulfillment=1")
+            if row.get("id") is not None
+        }
+        for position in positions:
+            position["stock_unchecked"] = position.get("recipe_pos_id") in unchecked
+    return positions
+
+
+def _name(position: dict) -> str:
+    return str(position.get("product_name") or f"Product {position.get('product_id')}")
+
+
+def _unchecked(position: dict) -> bool:
+    """Whether the ingredient is set in Grocy not to be checked for stock.
+
+    Grocy reports such an ingredient as fulfilled whatever is in stock, and its consume still
+    deducts what is there.
+    """
+    return bool(position.get("stock_unchecked"))
 
 
 def _shortfalls(positions: list[dict]) -> list[str]:
-    """`Name (short N)` for each ingredient whose need stock does not cover."""
-    return [
-        f"{p.get('product_name', p.get('product_id'))} (short {format_amount(p['missing_amount'])})"
-        for p in positions
-        if not int(p.get("need_fulfilled") or 0)
-    ]
+    """`Name (short N)`, or `Name (not in stock)`, for each ingredient Grocy finds short.
+
+    Grocy's own verdict per ingredient decides, as it does for its consume and its shopping list.
+    An ingredient that only needs one unit in stock is never deducted, so it has no amount; a
+    shortfall that rounds to nothing is float noise in Grocy's exact comparison, not a shortfall.
+    """
+    short = []
+    for position in positions:
+        if int(position.get("need_fulfilled") or 0):
+            continue
+        if position.get("only_check_single_unit_in_stock"):
+            short.append(f"{_name(position)} (not in stock)")
+        elif (missing := tidy_amount(position.get("missing_amount"))) is None:
+            # Grocy says short without a usable amount: short all the same
+            short.append(f"{_name(position)} (short)")
+        elif missing:
+            short.append(f"{_name(position)} (short {format_amount(missing)})")
+    return short
 
 
 async def recipe_fulfillment(client: GrocyClient, recipe: str) -> str:
@@ -125,19 +160,61 @@ async def recipe_fulfillment(client: GrocyClient, recipe: str) -> str:
         return f"Recipe '{name}' can be fulfilled: everything is in stock."
 
     missing = _shortfalls(await _resolved_positions(client, recipe_id))
-    count = fulfillment.get("missing_products_count", len(missing))
-    lines = [f"Recipe '{name}' cannot be fulfilled: {count} product(s) missing."]
+    if not missing:
+        # Grocy compares exactly: a shortfall that rounds to nothing is float noise
+        return f"Recipe '{name}' can be fulfilled: everything is in stock."
+    lines = [f"Recipe '{name}' cannot be fulfilled: {len(missing)} product(s) missing."]
     lines.extend(f"  {item}" for item in missing)
     if int(fulfillment.get("need_fulfilled_with_shopping_list") or 0):
         lines.append("Everything missing is already on the shopping list.")
     return "\n".join(lines)
 
 
-async def recipe_consume(client: GrocyClient, recipe: str) -> str:
-    """Consume stock for all ingredients of a recipe."""
+async def recipe_consume(client: GrocyClient, recipe: str, allow_partial: bool = False) -> str:
+    """Consume stock for all ingredients of a recipe.
+
+    Grocy's own consume deducts what is in stock of each ingredient and skips the rest without
+    an error. So when Grocy finds an ingredient short, nothing is consumed and the shortfall is
+    listed, unless `allow_partial` is set. Grocy checks each ingredient against the whole stock,
+    so ingredients that draw on the same stock (one product in two rows, a parent product and
+    its child) can each pass and still be short together. The check and the consume are two
+    requests: stock that changes in between is consumed as Grocy does it.
+    """
     recipe_id = await resolve_recipe(client, recipe)
+    record = await client.get_recipe(recipe_id)
+    name = record.get("name") or f"Recipe {recipe_id}"
+    positions = await _resolved_positions(client, recipe_id)
+    short = _shortfalls(positions)
+    if short and not allow_partial:
+        raise GrocyValidationError(
+            f"Recipe '{name}' was not consumed, as ingredients are short: {', '.join(short)}. "
+            "Nothing was deducted. With allow_partial (--allow-partial in the CLI), Grocy "
+            "deducts what is in stock and skips the rest."
+        )
+
+    produced = None
+    if record.get("product_id") and record.get("type", "normal") == "normal":
+        # read before the consume: a failed read afterwards would report a done consume as failed
+        product = await client.get_object("products", int(record["product_id"]))
+        servings = format_amount(float(record.get("desired_servings") or 1))
+        produced = f"Grocy booked {servings} of '{product.get('name')}', which it produces."
+
     await client.consume_recipe(recipe_id)
-    return f"Recipe '{recipe}' consumed — stock updated."
+
+    if short:
+        lines = [f"Recipe '{name}' consumed with what was in stock; short: {', '.join(short)}."]
+    else:
+        lines = [f"Recipe '{name}' consumed."]
+    unchecked = list(dict.fromkeys(_name(p) for p in positions if _unchecked(p)))
+    if unchecked:
+        lines.append(
+            "Not checked for stock, as set in Grocy; deducted as far as the stock went: "
+            + ", ".join(unchecked)
+            + "."
+        )
+    if produced:
+        lines.append(produced)
+    return "\n".join(lines)
 
 
 async def recipe_consume_preview(client: GrocyClient, recipe: str) -> str:
@@ -154,12 +231,20 @@ async def recipe_consume_preview(client: GrocyClient, recipe: str) -> str:
         in_stock = pos.get("stock_amount") or 0
         if pos.get("only_check_single_unit_in_stock"):
             status = "nothing deducted, " + ("in stock" if in_stock else "NOT IN STOCK")
-        elif int(pos.get("need_fulfilled") or 0):
+        elif _unchecked(pos):
+            status = f"not checked, deducts what is there (have {format_amount(in_stock)})"
+        elif int(pos.get("need_fulfilled") or 0) or not tidy_amount(pos.get("missing_amount")):
             status = "OK"
         else:
             status = f"SHORT (have {format_amount(in_stock)})"
         lines.append(f"  {name}: {format_amount(needed)} — {status}")
 
+    if short := _shortfalls(positions):
+        lines.append(
+            f"Short: {', '.join(short)}. Consuming is refused unless allow_partial is set "
+            "(--allow-partial in the CLI); with it, Grocy deducts what is in stock and skips "
+            "the rest."
+        )
     return "\n".join(lines)
 
 
