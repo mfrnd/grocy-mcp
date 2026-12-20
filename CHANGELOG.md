@@ -230,6 +230,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ambiguous unless one is given exactly as stored. `recipe_create_by_name_tool` resolves every
   ingredient first and creates no recipe when one is not found. The idea of refusing partial
   names for changes is adopted from Eugene Archibald's fork
+- **Breaking: `recipe_consume_tool` refuses a recipe with short ingredients.** Grocy's own
+  consume deducts what is in stock of each ingredient and skips the rest without an error, so
+  the tool reported a consumed recipe while ingredients were missing. Now nothing is consumed
+  and the shortfall is listed when Grocy finds an ingredient short, unless `allow_partial`
+  (`grocy recipes consume --allow-partial`) is set; the result then names what was short.
+  Grocy checks each ingredient against the whole stock, so ingredients that draw on the same
+  stock can each pass and still be short together. Ingredients set in Grocy not to be checked
+  for stock never refuse, and the result names them; a shortfall that rounds to nothing is not
+  one. The result also says when Grocy booked the product the recipe produces.
+  `recipe_consume_preview_tool` names the shortfall and says consuming would be refused, and
+  both it and `recipe_fulfillment_tool` list an ingredient that only needs one unit in stock as
+  "not in stock" instead of "short 0". Adopted from Eugene Archibald's fork
 
 ### Removed
 

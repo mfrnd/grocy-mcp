@@ -858,17 +858,24 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
             return await recipe_fulfillment(client, recipe)
 
     @mcp.tool()
-    async def recipe_consume_tool(recipe: str) -> str:
-        """Consume stock for all ingredients of a recipe (as if you cooked it).
+    async def recipe_consume_tool(recipe: str, allow_partial: bool = False) -> str:
+        """Consume stock for all ingredients of a recipe, as when it was cooked.
 
-        This deducts each ingredient amount from stock. Check fulfillment first
-        to make sure all ingredients are available.
+        When an ingredient is short, nothing is consumed and the shortfall is listed, unless
+        allow_partial is set: Grocy itself deducts what is in stock of each ingredient and skips
+        the rest without an error. Grocy checks each ingredient against the whole stock, so
+        ingredients drawing on the same stock (one product in two rows, a parent product and its
+        child) can each pass and still be short together. recipe_consume_preview_tool shows what
+        would be deducted. An ingredient set in Grocy not to be checked for stock never refuses;
+        the result names it. When the recipe produces a product, Grocy books it, and the result
+        says so.
 
         Args:
             recipe: Recipe name (e.g. "Spaghetti Bolognese") or numeric recipe ID.
+            allow_partial: Consume what is in stock even when ingredients are short.
         """
         async with _get_client() as client:
-            return await recipe_consume(client, recipe)
+            return await recipe_consume(client, recipe, allow_partial)
 
     @mcp.tool()
     async def recipe_add_to_shopping_tool(recipe: str) -> str:

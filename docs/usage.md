@@ -15,7 +15,8 @@ from a loose name first looks it up with `discover_candidates_tool` or `stock_se
 
 1. `recipes_list_tool` — see all available recipes
 2. `recipe_fulfillment_tool("Spaghetti Bolognese")` — check if ingredients are in stock
-3. If fulfillable: `recipe_consume_tool("Spaghetti Bolognese")` — deduct ingredients
+3. If fulfillable: `recipe_consume_tool("Spaghetti Bolognese")` — deduct ingredients; with an
+   ingredient short it consumes nothing and lists the shortfall, unless `allow_partial` is set
 4. If not: `recipe_add_to_shopping_tool("Spaghetti Bolognese")` — add missing items to shopping
    list
 
