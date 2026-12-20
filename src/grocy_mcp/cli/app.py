@@ -79,6 +79,7 @@ from grocy_mcp.core.meal_plan import (
     meal_plan_summary,
     meal_plan_summary_data,
 )
+from grocy_mcp.core.products import product_copy_data, product_create_data, products_list_data
 from grocy_mcp.core.recipes import (
     recipe_add_ingredient,
     recipe_add_to_shopping,
@@ -152,6 +153,7 @@ app = typer.Typer(help="Grocy CLI — manage stock, shopping lists, recipes and 
 stock_app = typer.Typer(help="Stock management commands.")
 shopping_app = typer.Typer(help="Shopping list commands.")
 recipes_app = typer.Typer(help="Recipe commands.")
+products_app = typer.Typer(help="Product commands: list, create and copy products.")
 chores_app = typer.Typer(help="Chore commands.")
 locations_app = typer.Typer(help="Storage location commands.")
 tasks_app = typer.Typer(help="Task management commands.")
@@ -170,6 +172,7 @@ workflow_app = typer.Typer(help="Workflow-oriented preview/apply commands.")
 app.add_typer(stock_app, name="stock")
 app.add_typer(shopping_app, name="shopping")
 app.add_typer(recipes_app, name="recipes")
+app.add_typer(products_app, name="products")
 app.add_typer(chores_app, name="chores")
 app.add_typer(locations_app, name="locations")
 app.add_typer(tasks_app, name="tasks")
@@ -235,6 +238,18 @@ def _exec(coro) -> None:
         else:
             typer.echo(f"Error: {e}", err=True)
         raise typer.Exit(1)
+
+
+def _run_or_exit(coro):
+    """Run the coroutine and return its result; a GrocyError is reported as `_exec` does."""
+    try:
+        return _run(coro)
+    except GrocyError as e:
+        if _output_json:
+            typer.echo(json.dumps({"error": str(e)}))
+        else:
+            typer.echo(f"Error: {e}", err=True)
+        raise typer.Exit(1) from None
 
 
 def _exec_json(coro) -> None:
@@ -1349,6 +1364,189 @@ def cmd_catalog_update(
             return await entity_update_view(client, entity, obj_id, parsed)
 
     _exec(_inner())
+
+
+# ----------------------------------------------------------------- Products
+
+
+def _name_values(values: list[str] | None, label: str) -> dict[str, str] | None:
+    """`NAME=VALUE` options as a mapping; the value may itself hold `=`."""
+    if not values:
+        return None
+    mapping: dict[str, str] = {}
+    for value in values:
+        name, sep, text = value.partition("=")
+        if not sep:
+            raise typer.BadParameter("NAME=VALUE expected", param_hint=f"'{label}'")
+        mapping[name] = text
+    return mapping
+
+
+def _field_text(record: dict, key: str) -> str | None:
+    """A `--field` of a listed product as text, None when it has no value.
+
+    `userfields.x` is read from its userfields, where an unset one is null.
+    """
+    holder, name = record, key
+    if key.startswith("userfields."):
+        holder, name = record.get("userfields") or {}, key.removeprefix("userfields.")
+    value = holder.get(name)
+    if value is None:
+        return None
+    return json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else str(value)
+
+
+@products_app.command("list")
+def cmd_products_list(
+    fields: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--field",
+            "-f",
+            help="Key to show, repeatable, e.g. --field min_stock_amount --field userfields.notes.",
+        ),
+    ] = None,
+    userfields_set: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--userfield-set", help="Only products with this userfield not empty; repeatable."
+        ),
+    ] = None,
+    userfields_match: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--userfield-match",
+            help="NAME=VALUE: VALUE is one of the userfield's comma-separated values; repeatable.",
+        ),
+    ] = None,
+    userfields_contains: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--userfield-contains",
+            help="NAME=TEXT: the userfield holds TEXT, ignoring case; repeatable.",
+        ),
+    ] = None,
+) -> None:
+    """List products, filtered by userfields; --json gives every key unless --field is given."""
+    match = _name_values(userfields_match, "--userfield-match")
+    contains = _name_values(userfields_contains, "--userfield-contains")
+
+    async def _records(keys: list[str] | None) -> list[dict]:
+        async with _client() as client:
+            return await products_list_data(client, keys, userfields_set, match, contains)
+
+    if _output_json:
+        _exec_json(_records(fields))
+        return
+
+    async def _inner() -> str:
+        shown = list(fields or [])
+        records = await _records(["id", "name", *shown])
+        if not records:
+            return "No products found."
+        lines = []
+        for record in records:
+            values = ((key, _field_text(record, key)) for key in shown)
+            extra = "".join(f"; {key}: {text}" for key, text in values if text is not None)
+            lines.append(f"{record.get('name')} (ID {record.get('id')}){extra}")
+        return "\n".join(lines)
+
+    _exec(_inner())
+
+
+@products_app.command("create")
+def cmd_products_create(
+    name: str = typer.Argument(..., help='Product name, generic first, e.g. "Milk, whole".'),
+    stock_unit: str = typer.Option(
+        ..., "--unit", help="Stock unit, name or ID; it cannot be changed once there is stock."
+    ),
+    location: str = typer.Option(..., "--location", help="Default location, name or ID."),
+    product_group: str | None = typer.Option(None, "--group", help="Product group, name or ID."),
+    best_before_days: int | None = typer.Option(
+        None, "--best-before-days", help="Default best-before days; -1 never expires."
+    ),
+    min_stock: float | None = typer.Option(None, "--min-stock", help="Minimum stock amount."),
+    userfields: str | None = typer.Option(
+        None, "--userfields", help='JSON object of userfields, e.g. \'{"notes": "organic"}\'.'
+    ),
+    force: bool = typer.Option(
+        False, "--force", help="Create even if a product with a near-duplicate name exists."
+    ),
+) -> None:
+    """Create a complete product: unit, location and group checked, duplicates refused.
+
+    With a near-duplicate name nothing is created: the candidates are named and the command
+    fails; use one of them, or pass --force.
+    """
+    parsed = _parse_json(userfields, "--userfields") if userfields is not None else None
+    if parsed is not None and not isinstance(parsed, dict):
+        raise typer.BadParameter("a JSON object expected", param_hint="'--userfields'")
+
+    async def _inner() -> dict:
+        async with _client() as client:
+            return await product_create_data(
+                client,
+                name,
+                stock_unit,
+                location,
+                product_group,
+                best_before_days,
+                min_stock,
+                parsed,
+                force,
+            )
+
+    result = _run_or_exit(_inner())
+    if _output_json:
+        typer.echo(json.dumps(result, default=str))
+    elif result["created"]:
+        group = f", group {result['product_group']}" if result.get("product_group") else ""
+        typer.echo(
+            f"Created product '{result['name']}' (ID {result['product_id']}): unit "
+            f"{result['stock_unit']}, location {result['location']}{group}."
+        )
+    else:
+        typer.echo(
+            "Not created: a product with the same or a very similar name exists. Use it, or "
+            "pass --force.",
+            err=True,
+        )
+        for item in result["duplicates"]:
+            typer.echo(f"  {item['name']} (ID {item['product_id']}): {item['reason']}", err=True)
+    if result.get("warning"):
+        typer.echo(f"Warning: {result['warning']}", err=True)
+    if not result["created"] or result.get("warning"):
+        raise typer.Exit(1)
+
+
+@products_app.command("copy")
+def cmd_products_copy(
+    product: str = typer.Argument(..., help="Product to copy, name or ID."),
+    name: str | None = typer.Option(
+        None, "--name", help='Name of the copy; Grocy\'s "Copy of ..." by default.'
+    ),
+) -> None:
+    """Copy a product's definition into a new product. Requires Grocy 4.7.1 or newer.
+
+    The settings and the product's own unit conversions are copied; stock, barcodes and
+    userfields are not. If the rename fails, the copy is kept: rename it, do not copy again.
+    """
+
+    async def _inner() -> dict:
+        async with _client() as client:
+            return await product_copy_data(client, product, name)
+
+    result = _run_or_exit(_inner())
+    if _output_json:
+        typer.echo(json.dumps(result, default=str))
+    else:
+        typer.echo(
+            f"Copied product {result['source_id']} to '{result['name']}' (ID "
+            f"{result['product_id']}); stock, barcodes and userfields are not copied."
+        )
+    if result.get("rename_error"):
+        typer.echo(f"Error: {result['rename_error']}", err=True)
+        raise typer.Exit(1)
 
 
 # ----------------------------------------------------------------- Batteries
