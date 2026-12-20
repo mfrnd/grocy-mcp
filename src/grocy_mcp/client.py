@@ -340,12 +340,16 @@ class GrocyClient:
         amount: float = 1,
         shopping_list_id: int = 1,
         note: str | None = None,
+        qu_id: int | None = None,
     ) -> int:
         data: dict[str, Any] = {"amount": amount, "shopping_list_id": shopping_list_id}
         if product_id is not None:
             data["product_id"] = product_id
         if note:
             data["note"] = note
+        if qu_id is not None:
+            # the unit shown; the amount is in the product's stock unit, as Grocy stores it
+            data["qu_id"] = qu_id
         return await self.create_object("shopping_list", data)
 
     async def update_shopping_list_item(self, item_id: int, data: dict) -> None:

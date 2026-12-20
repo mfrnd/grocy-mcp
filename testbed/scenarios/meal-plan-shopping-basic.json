@@ -1,0 +1,15 @@
+{
+  "id": "meal-plan-shopping-basic",
+  "description": "Plan a nested recipe and two meals that share eggs, preview what they need beyond stock and the lists, apply it to a secondary list, and preview again to find nothing more.",
+  "seed_profile": "seed/demo_profile.json",
+  "task_type": "meal_plan_shopping",
+  "input_asset": "fixtures/meal-plan-shopping-basic/plan.json",
+  "source_metadata": {
+    "shopping_list_name": "Party"
+  },
+  "golden_items_path": "scenarios/golden-items/meal-plan-shopping-basic.json",
+  "confirmation_path": "scenarios/confirmations/meal-plan-shopping-basic.json",
+  "expected_outcome_path": "scenarios/expected/meal-plan-shopping-basic.json",
+  "supported_modes": ["cli", "mcp"],
+  "supported_sources": ["golden"]
+}

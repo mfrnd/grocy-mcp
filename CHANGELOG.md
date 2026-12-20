@@ -138,6 +138,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   by name: exact, then names that start with the query, names with a word that starts with it,
   names that hold it, and names spelt nearly like it; then items that hold it in another field.
   Each candidate's `match` says which. The MCP server's instructions state the name rule
+- **Meal-plan shopping preview/apply**: `workflow_meal_plan_shopping_preview_tool` (`grocy
+  workflow meal-plan-shopping-preview`) works out what the planned meals need beyond stock and
+  the shopping lists and writes nothing; `workflow_meal_plan_shopping_apply_tool` (`grocy workflow
+  meal-plan-shopping-apply`) writes the confirmed actions exactly and refuses one whose line
+  changed since the preview. The contract is in `docs/workflows.md`
 
 ### Changed
 
@@ -242,6 +247,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `recipe_consume_preview_tool` names the shortfall and says consuming would be refused, and
   both it and `recipe_fulfillment_tool` list an ingredient that only needs one unit in stock as
   "not in stock" instead of "short 0". Adopted from Eugene Archibald's fork
+- **`meal_plan_shopping_tool` puts what the planned meals need on a list, added up per
+  product.** It called Grocy's "put missing products on shopping list" once per planned recipe,
+  which checks each ingredient against the whole stock and the list on its own: a recipe planned
+  twice counted once, the servings of the plan entry and planned products were ignored, meals
+  sharing a product ordered too little, and past and done meals counted. Now the needs of every
+  meal from `start_date`, never before today on Grocy's clock, to `end_date` that is not done are
+  added up per product at the meal's servings, nested recipes and planned products included, and
+  netted once against stock and every shopping-list line, so a second run adds nothing. Stock
+  and list lines the meals before the window will use are held back; ingredients set not to be
+  checked for stock are left out. `list_id` (`--list-id`) picks the list and an open line on it
+  is raised. A parent product and its child are counted apart, and a recipe's "do not check
+  against the shopping list" setting, a common workaround for Grocy's own behaviour, does not
+  apply. The result lists the products and amounts, no longer the recipes. It writes in one
+  step; the preview/apply pair above shows the amounts first. Adopted from Eugene Archibald's
+  and Graeme Foster's forks
 
 ### Removed
 
