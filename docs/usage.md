@@ -171,6 +171,8 @@ grocy stock levels --product-group Dairy
 grocy stock by-location --freezer-only
 grocy stock usage-stats Milk --days 30
 grocy stock search hakket --include-userfields
+grocy stock edit-entry 24 --price 2.5 --best-before-date 2026-12-31
+grocy stock undo 512
 grocy shopping-list view --list-id 1
 grocy shopping-list add "Oat Milk" --amount 2 --list-id 2 --note "for breakfast"
 

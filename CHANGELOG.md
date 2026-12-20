@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `grocy stock usage-stats PRODUCT [--days 90]`, as the tools of the same names have them;
   `--json` gives the tool's data. `grocy stock search --include-userfields` also matches userfield
   text, and with `--json` names the userfields that matched in `matched_userfields`
+- **Stock corrections on the command line**: `grocy stock edit-entry ENTRY_ID` changes the amount,
+  dates, price, location or opened state of one entry (`--open/--no-open`), and
+  `grocy stock undo BOOKING_ID` reverses a booking, as `stock_edit_entry` and `stock_undo` do
 
 ### Changed
 

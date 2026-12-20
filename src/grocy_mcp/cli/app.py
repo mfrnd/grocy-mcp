@@ -123,6 +123,7 @@ from grocy_mcp.core.stock import (
     stock_barcode,
     stock_by_location_data,
     stock_consume,
+    stock_edit_entry,
     stock_entries_data,
     stock_expiring,
     stock_info,
@@ -133,6 +134,7 @@ from grocy_mcp.core.stock import (
     stock_search,
     stock_search_data,
     stock_transfer,
+    stock_undo,
 )
 from grocy_mcp.core.stock_journal import stock_journal
 from grocy_mcp.core.stock_usage import stock_usage_stats_data
@@ -645,6 +647,55 @@ def cmd_stock_usage_stats(
         )
         daily = f"Average daily use: {format_amount(stats['average_daily_use'])}; {last}"
         return f"{head}\n{purchased}\n{consumed}\n{opens}\n{daily}"
+
+    _exec(_inner())
+
+
+@stock_app.command("edit-entry")
+def cmd_stock_edit_entry(
+    entry_id: int = typer.Argument(..., help="Stock entry ID, from `grocy stock entries`."),
+    amount: float | None = typer.Option(None, "--amount", help="New amount, greater than 0."),
+    best_before_date: str | None = typer.Option(
+        None, "--best-before-date", help="New best-before date (YYYY-MM-DD)."
+    ),
+    price: float | None = typer.Option(None, "--price", help="New price per stock unit."),
+    purchased_date: str | None = typer.Option(
+        None, "--purchased-date", help="New purchase date (YYYY-MM-DD)."
+    ),
+    location: str | None = typer.Option(None, "--location", help="New location, name or ID."),
+    open: bool | None = typer.Option(
+        None, "--open/--no-open", help="Mark the entry as opened, or as unopened."
+    ),
+) -> None:
+    """Correct one stock entry; only the options given change. This rewrites stock history.
+
+    Entry IDs change with every booking: list them again right before the edit.
+    """
+
+    async def _inner():
+        async with _client() as client:
+            return await stock_edit_entry(
+                client, entry_id, amount, best_before_date, price, purchased_date, location, open
+            )
+
+    _exec(_inner())
+
+
+@stock_app.command("undo")
+def cmd_stock_undo(
+    booking_id: int = typer.Argument(
+        ..., help="Booking ID, the number in brackets in `grocy stock journal`."
+    ),
+) -> None:
+    """Reverse a stock booking, such as an add or consume made by mistake.
+
+    This rewrites stock history. Undoing a consume brings the stock back as a new entry with a
+    new entry ID.
+    """
+
+    async def _inner():
+        async with _client() as client:
+            return await stock_undo(client, booking_id)
 
     _exec(_inner())
 

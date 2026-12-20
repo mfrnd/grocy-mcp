@@ -906,3 +906,16 @@ def test_stock_search_json_includes_userfield_matches_when_asked():
         result = runner.invoke(app, args)
 
     assert json.loads(result.output) == [{**products[0], "matched_userfields": ["ai_notes"]}]
+
+
+@pytest.mark.parametrize(
+    ("flags", "opened"),
+    [(["--price", "2.5"], None), (["--open"], True), (["--no-open", "--price", "2.5"], False)],
+)
+def test_stock_edit_entry_changes_the_opened_state_only_when_asked(flags, opened):
+    _, edit = _invoke_with_data(
+        "stock_edit_entry", "Updated.", ["stock", "edit-entry", "24", *flags]
+    )
+
+    _client, entry_id, amount, *_, open_ = edit.await_args.args
+    assert (entry_id, amount, open_) == (24, None, opened)
