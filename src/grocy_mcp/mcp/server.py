@@ -1886,8 +1886,11 @@ def main() -> None:
     )
     parser.add_argument(
         "--host",
-        default="0.0.0.0",
-        help="Bind address for streamable-http transport (default: 0.0.0.0)",
+        default="127.0.0.1",
+        help=(
+            "Bind address for streamable-http transport (default: 127.0.0.1, this machine only; "
+            "0.0.0.0 for all interfaces)"
+        ),
     )
     parser.add_argument(
         "--path",
