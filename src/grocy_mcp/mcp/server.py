@@ -1222,10 +1222,12 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         recipe: str | None = None,
         note: str = "",
         meal_type: str = "",
+        servings: float | None = None,
     ) -> str:
         """Add an entry to the meal plan.
 
-        Either specify a recipe or a free-text note (or both).
+        Either specify a recipe or a free-text note (or both). A recipe is planned at servings,
+        or at its base servings, as Grocy's own form plans it.
 
         Args:
             day: Date in YYYY-MM-DD format (e.g. "2026-04-05").
@@ -1233,9 +1235,10 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
             note: Optional free-text note (e.g. "Eat out" or "Leftovers").
             meal_type: Optional meal type (e.g. "recipe", "note"). Auto-detected
                        if not provided.
+            servings: Servings to plan the recipe at; the recipe's base servings when omitted.
         """
         async with _get_client() as client:
-            return await meal_plan_add(client, day, recipe, note, meal_type)
+            return await meal_plan_add(client, day, recipe, note, meal_type, servings)
 
     @mcp.tool()
     async def meal_plan_remove_tool(entry_id: int) -> str:

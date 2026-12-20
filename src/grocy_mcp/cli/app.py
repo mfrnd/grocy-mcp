@@ -1185,12 +1185,15 @@ def cmd_meal_plan_add(
     recipe: str | None = typer.Option(None, "--recipe", "-r", help="Recipe name or ID."),
     note: str = typer.Option("", "--note", "-n", help="Free-text note."),
     meal_type: str = typer.Option("", "--type", help="Meal type (e.g. recipe, note)."),
+    servings: float | None = typer.Option(
+        None, "--servings", help="Servings to plan the recipe at; its base servings by default."
+    ),
 ) -> None:
     """Add an entry to the meal plan."""
 
     async def _inner():
         async with _client() as client:
-            return await meal_plan_add(client, day, recipe, note, meal_type)
+            return await meal_plan_add(client, day, recipe, note, meal_type, servings)
 
     _exec(_inner())
 

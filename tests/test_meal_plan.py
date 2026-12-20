@@ -45,13 +45,37 @@ async def test_meal_plan_list_empty():
 async def test_meal_plan_add_recipe():
     client = AsyncMock()
     client.create_object.return_value = 10
+    client.get_recipe.return_value = {"id": 5, "name": "Pancakes", "base_servings": 4}
     with patch("grocy_mcp.core.meal_plan.resolve_recipe", return_value=5):
         result = await meal_plan_add(client, "2026-04-07", recipe="Pancakes")
+    # at the recipe's base servings, as Grocy's own form plans it; Grocy would store 1
     client.create_object.assert_called_once_with(
-        "meal_plan", {"day": "2026-04-07", "recipe_id": 5, "type": "recipe"}
+        "meal_plan", {"day": "2026-04-07", "recipe_id": 5, "type": "recipe", "recipe_servings": 4}
     )
-    assert "2026-04-07" in result
-    assert "'Pancakes'" in result
+    assert result == "Meal plan entry added for 2026-04-07: recipe 'Pancakes' (4 servings) (ID 10)."
+
+
+async def test_meal_plan_add_takes_the_servings_given():
+    client = AsyncMock()
+    client.create_object.return_value = 10
+    with patch("grocy_mcp.core.meal_plan.resolve_recipe", return_value=5):
+        await meal_plan_add(client, "2026-04-07", recipe="Pancakes", servings=2)
+    assert client.create_object.call_args.args[1]["recipe_servings"] == 2
+    client.get_recipe.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"note": "Leftovers", "servings": 2}, "servings needs a recipe"),
+        ({"recipe": "Pancakes", "servings": 0}, "servings must be more than 0"),
+    ],
+)
+async def test_meal_plan_add_refuses_servings_it_cannot_use(kwargs, message):
+    client = AsyncMock()
+    with pytest.raises(GrocyValidationError, match=message):
+        await meal_plan_add(client, "2026-04-07", **kwargs)
+    client.create_object.assert_not_called()
 
 
 async def test_meal_plan_add_note():
