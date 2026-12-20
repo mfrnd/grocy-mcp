@@ -81,7 +81,7 @@ time only in that form. The tools follow it:
   time zone and its current local time, which says what now, today and yesterday are for that
   Grocy. The one exception is `generated_at` in the calendar summary: the time of this server,
   in UTC and with its offset.
-- **Times given** (`tracked_time` of `battery_charge`, `--tracked-time` of `grocy batteries
+- **Times given** (`tracked_time` of `battery_charge`, `--tracked-time` of `grocy battery
   charge`) are a date and time with a space or a `T`, with or without seconds. Without an
   offset the time is Grocy's local time; with `Z` or an offset such as `+01:00` it is converted
   to Grocy's local time by the rules of Grocy's time zone, so a time before a change to or from
@@ -110,17 +110,17 @@ HTML, and both take Markdown. An update replaces the whole description: to keep 
 Markdown cannot say, the description is read as `html` and given back as `html`. A description
 stored without any HTML tag, as written through Grocy's API, is shown as it is stored.
 
-Lists show the start of each description as one line of plain text, at most
-`description_length` characters (`--description-length` in the CLI, 100 by default); 0 leaves
-them out. Markdown or HTML cut short would break, so an excerpt is always plain text. With
-`full`, `recipe_list`, `equipment_list`, `grocy recipes list` and `grocy equipment
-list` show each whole description in the chosen format. The two tools return Grocy's records, so
-a description with line breaks stays one value. The CLI's text output shows a whole description
-as a block under its item, indented by four spaces, with a blank line before the next item:
-the block ends where the next item starts, whatever the description holds. `--json` returns
-Grocy's records unchanged unless a length or a format is given.
+Lists show the start of each description as one line of plain text, at most `description_length`
+characters (`--description-length` in the CLI, 100 by default); 0 leaves them out. Markdown or HTML
+cut short would break, so an excerpt is always plain text. With `full`, `recipe_list`,
+`equipment_list`, `grocy recipe list` and `grocy equipment list` show each whole description in the
+chosen format. The two tools return Grocy's records, so a description with line breaks stays one
+value. The CLI's text output shows a whole description as a block under its item, indented by four
+spaces, with a blank line before the next item: the block ends where the next item starts, whatever
+the description holds. `--json` returns Grocy's records unchanged unless a length or a format is
+given.
 
-`discover_candidates`, `grocy catalog list` and `grocy discover search` take a number only,
+`discover_candidates`, `grocy catalog list` and `grocy discover candidates` take a number only,
 for the descriptions in their one-line summaries. The entity and catalog tools return Grocy's
 records with their HTML unchanged.
 
@@ -130,18 +130,18 @@ The command groups:
 
 ```bash
 grocy stock ...
-grocy shopping ...
-grocy products ...
-grocy recipes ...
-grocy chores ...
-grocy locations ...
-grocy tasks ...
+grocy shopping-list ...
+grocy product ...
+grocy recipe ...
+grocy chore ...
+grocy location ...
+grocy task ...
 grocy meal-plan ...
 grocy catalog ...
-grocy batteries ...
+grocy battery ...
 grocy equipment ...
 grocy calendar ...
-grocy files ...
+grocy file ...
 grocy print ...
 grocy discover ...
 grocy workflow ...
@@ -167,21 +167,21 @@ grocy stock info Milk
 grocy stock add Milk 2
 grocy stock entries Beef
 grocy stock transfer Beef 1 Fridge --entry-id 24
-grocy shopping view --list-id 1
-grocy shopping add "Oat Milk" --amount 2 --list-id 2 --note "for breakfast"
+grocy shopping-list view --list-id 1
+grocy shopping-list add "Oat Milk" --amount 2 --list-id 2 --note "for breakfast"
 
 # Products
-grocy products create "Milk, whole" --unit Pack --location Fridge --min-stock 2
-grocy products copy "Milk, whole" --name "Oat milk"
-grocy products list --userfield-set shop_ids --field userfields.shop_ids
+grocy product create "Milk, whole" --stock-unit Pack --location Fridge --min-stock-amount 2
+grocy product copy "Milk, whole" --name "Oat milk"
+grocy product list --userfield-set shop_ids --field userfields.shop_ids
 
 # Recipes and chores
-grocy recipes list
-grocy recipes details "Spaghetti Bolognese"
-grocy recipes add-to-shopping "Spaghetti Bolognese"
-grocy chores overdue
-grocy chores execute "Vacuum living room"
-grocy chores execute "Water plants" --tracked-time 2026-12-19
+grocy recipe list
+grocy recipe details "Spaghetti Bolognese"
+grocy recipe add-to-shopping-list "Spaghetti Bolognese"
+grocy chore overdue
+grocy chore execute "Vacuum living room"
+grocy chore execute "Water plants" --tracked-time 2026-12-19
 
 # Workflow preview/apply
 grocy --json workflow match-products-preview '[{"label":"whole milk","quantity":2}]'
@@ -191,8 +191,8 @@ grocy --json workflow shopping-reconcile-preview '[{"product_id":12,"amount":2}]
 
 # Catalog, planning, and discovery
 grocy --json catalog list shopping_lists
-grocy --json batteries list
-grocy --json meal-plan summary --from 2026-04-01 --to 2026-04-07
-grocy --json calendar summary --from 2026-04-01 --to 2026-04-07
-grocy --json discover search products milk
+grocy --json battery list
+grocy --json meal-plan summary --start-date 2026-04-01 --end-date 2026-04-07
+grocy --json calendar summary --start-date 2026-04-01 --end-date 2026-04-07
+grocy --json discover candidates products milk
 ```

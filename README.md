@@ -160,9 +160,9 @@ and the discover tools are always on. A kitchen agent might take
 ```bash
 grocy stock overview
 grocy stock add Milk 2
-grocy shopping view
-grocy recipes list
-grocy chores overdue
+grocy shopping-list view
+grocy recipe list
+grocy chore overdue
 ```
 
 `--json` before the command group gives machine-readable output:

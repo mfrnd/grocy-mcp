@@ -153,18 +153,18 @@ from grocy_mcp.exceptions import GrocyError
 
 app = typer.Typer(help="Grocy CLI — manage stock, shopping lists, recipes and chores.")
 stock_app = typer.Typer(help="Stock management commands.")
-shopping_app = typer.Typer(help="Shopping list commands.")
-recipes_app = typer.Typer(help="Recipe commands.")
-products_app = typer.Typer(help="Product commands: list, create and copy products.")
-chores_app = typer.Typer(help="Chore commands.")
-locations_app = typer.Typer(help="Storage location commands.")
-tasks_app = typer.Typer(help="Task management commands.")
+shopping_list_app = typer.Typer(help="Shopping list commands.")
+recipe_app = typer.Typer(help="Recipe commands.")
+product_app = typer.Typer(help="Product commands: list, create and copy products.")
+chore_app = typer.Typer(help="Chore commands.")
+location_app = typer.Typer(help="Storage location commands.")
+task_app = typer.Typer(help="Task management commands.")
 meal_plan_app = typer.Typer(help="Meal plan commands.")
 catalog_app = typer.Typer(help="First-class catalog and metadata commands.")
-batteries_app = typer.Typer(help="Battery management and lifecycle commands.")
+battery_app = typer.Typer(help="Battery management and lifecycle commands.")
 equipment_app = typer.Typer(help="Equipment commands.")
 calendar_app = typer.Typer(help="Calendar-oriented read models and iCal helpers.")
-files_app = typer.Typer(help="Grocy file-group commands.")
+file_app = typer.Typer(help="Grocy file-group commands.")
 print_app = typer.Typer(help="Print and label commands.")
 discover_app = typer.Typer(help="Search and entity-discovery helpers.")
 system_app = typer.Typer(help="System information commands.")
@@ -172,18 +172,18 @@ entity_app = typer.Typer(help="Generic entity management commands.")
 workflow_app = typer.Typer(help="Workflow-oriented preview/apply commands.")
 
 app.add_typer(stock_app, name="stock")
-app.add_typer(shopping_app, name="shopping")
-app.add_typer(recipes_app, name="recipes")
-app.add_typer(products_app, name="products")
-app.add_typer(chores_app, name="chores")
-app.add_typer(locations_app, name="locations")
-app.add_typer(tasks_app, name="tasks")
+app.add_typer(shopping_list_app, name="shopping-list")
+app.add_typer(recipe_app, name="recipe")
+app.add_typer(product_app, name="product")
+app.add_typer(chore_app, name="chore")
+app.add_typer(location_app, name="location")
+app.add_typer(task_app, name="task")
 app.add_typer(meal_plan_app, name="meal-plan")
 app.add_typer(catalog_app, name="catalog")
-app.add_typer(batteries_app, name="batteries")
+app.add_typer(battery_app, name="battery")
 app.add_typer(equipment_app, name="equipment")
 app.add_typer(calendar_app, name="calendar")
-app.add_typer(files_app, name="files")
+app.add_typer(file_app, name="file")
 app.add_typer(print_app, name="print")
 app.add_typer(discover_app, name="discover")
 app.add_typer(system_app, name="system")
@@ -614,7 +614,7 @@ def cmd_stock_barcode_lookup(
 # ------------------------------------------------------------------ Shopping
 
 
-@shopping_app.command("view")
+@shopping_list_app.command("view")
 def cmd_shopping_view(
     list_id: int = typer.Option(1, "--list-id", "-l", help="Shopping list ID."),
 ) -> None:
@@ -635,7 +635,7 @@ def cmd_shopping_view(
         _exec(_inner())
 
 
-@shopping_app.command("add")
+@shopping_list_app.command("add")
 def cmd_shopping_add(
     product: str | None = typer.Argument(
         None, help="Product name or ID (omit for a note-only line, with --note)."
@@ -656,7 +656,7 @@ def cmd_shopping_add(
     _exec(_inner())
 
 
-@shopping_app.command("update")
+@shopping_list_app.command("update")
 def cmd_shopping_update(
     item_id: int = typer.Argument(..., help="Shopping list item ID."),
     data: str = typer.Argument(..., help="JSON fields to update, e.g. '{\"amount\": 3}'."),
@@ -671,7 +671,7 @@ def cmd_shopping_update(
     _exec(_inner())
 
 
-@shopping_app.command("remove")
+@shopping_list_app.command("remove")
 def cmd_shopping_remove(
     item_id: int = typer.Argument(..., help="Shopping list item ID to remove."),
 ) -> None:
@@ -684,7 +684,7 @@ def cmd_shopping_remove(
     _exec(_inner())
 
 
-@shopping_app.command("clear")
+@shopping_list_app.command("clear")
 def cmd_shopping_clear(
     list_id: int = typer.Option(1, "--list-id", "-l", help="Shopping list ID to clear."),
 ) -> None:
@@ -697,7 +697,7 @@ def cmd_shopping_clear(
     _exec(_inner())
 
 
-@shopping_app.command("add-missing")
+@shopping_list_app.command("add-below-min-stock")
 def cmd_shopping_add_missing(
     list_id: int = typer.Option(1, "--list-id", "-l", help="Shopping list ID."),
 ) -> None:
@@ -710,7 +710,7 @@ def cmd_shopping_add_missing(
     _exec(_inner())
 
 
-@shopping_app.command("set-amount")
+@shopping_list_app.command("set-amount")
 def cmd_shopping_set_amount(
     item_id: int = typer.Argument(..., help="Shopping list item ID."),
     amount: float = typer.Argument(..., help="New quantity."),
@@ -724,7 +724,7 @@ def cmd_shopping_set_amount(
     _exec(_inner())
 
 
-@shopping_app.command("set-note")
+@shopping_list_app.command("set-note")
 def cmd_shopping_set_note(
     item_id: int = typer.Argument(..., help="Shopping list item ID."),
     note: str = typer.Argument(..., help="New note text."),
@@ -741,7 +741,7 @@ def cmd_shopping_set_note(
 # ------------------------------------------------------------------- Recipes
 
 
-@recipes_app.command("list")
+@recipe_app.command("list")
 def cmd_recipes_list(
     description_length: Annotated[
         str | None,
@@ -784,7 +784,7 @@ def cmd_recipes_list(
     _exec(_inner())
 
 
-@recipes_app.command("details")
+@recipe_app.command("details")
 def cmd_recipe_details(
     recipe: str = typer.Argument(..., help="Recipe name or ID."),
     description_format: Annotated[
@@ -815,7 +815,7 @@ def cmd_recipe_details(
     _exec(_inner())
 
 
-@recipes_app.command("fulfillment")
+@recipe_app.command("fulfillment")
 def cmd_recipe_fulfillment(recipe: str = typer.Argument(..., help="Recipe name or ID.")) -> None:
     """Check if a recipe can be fulfilled with current stock."""
     if _output_json:
@@ -835,7 +835,7 @@ def cmd_recipe_fulfillment(recipe: str = typer.Argument(..., help="Recipe name o
     _exec(_inner())
 
 
-@recipes_app.command("consume")
+@recipe_app.command("consume")
 def cmd_recipe_consume(
     recipe: str = typer.Argument(..., help="Recipe name or ID."),
     allow_partial: bool = typer.Option(
@@ -854,7 +854,7 @@ def cmd_recipe_consume(
     _exec(_inner())
 
 
-@recipes_app.command("add-to-shopping")
+@recipe_app.command("add-to-shopping-list")
 def cmd_recipe_add_to_shopping(
     recipe: str = typer.Argument(..., help="Recipe name or ID."),
 ) -> None:
@@ -867,7 +867,7 @@ def cmd_recipe_add_to_shopping(
     _exec(_inner())
 
 
-@recipes_app.command("create")
+@recipe_app.command("create")
 def cmd_recipe_create(
     name: str = typer.Argument(..., help="Recipe name."),
     description: str = typer.Option("", "--description", "-d", help="Recipe description."),
@@ -897,7 +897,7 @@ def cmd_recipe_create(
     _exec(_inner())
 
 
-@recipes_app.command("update")
+@recipe_app.command("update")
 def cmd_recipe_update(
     recipe: str = typer.Argument(..., help="Recipe name or ID."),
     name: str | None = typer.Option(None, "--name", help="New name."),
@@ -919,7 +919,7 @@ def cmd_recipe_update(
     _exec(_inner())
 
 
-@recipes_app.command("add-ingredient")
+@recipe_app.command("add-ingredient")
 def cmd_recipe_add_ingredient(
     recipe: str = typer.Argument(..., help="Recipe name or ID."),
     product: str = typer.Argument(..., help="Product name."),
@@ -934,7 +934,7 @@ def cmd_recipe_add_ingredient(
     _exec(_inner())
 
 
-@recipes_app.command("remove-ingredient")
+@recipe_app.command("remove-ingredient")
 def cmd_recipe_remove_ingredient(
     position_id: int = typer.Argument(..., help="Recipe ingredient position ID."),
 ) -> None:
@@ -947,7 +947,7 @@ def cmd_recipe_remove_ingredient(
     _exec(_inner())
 
 
-@recipes_app.command("preview")
+@recipe_app.command("consume-preview")
 def cmd_recipe_consume_preview(
     recipe: str = typer.Argument(..., help="Recipe name or ID."),
 ) -> None:
@@ -963,7 +963,7 @@ def cmd_recipe_consume_preview(
 # -------------------------------------------------------------------- Chores
 
 
-@chores_app.command("list")
+@chore_app.command("list")
 def cmd_chores_list() -> None:
     """List all chores."""
     if _output_json:
@@ -982,7 +982,7 @@ def cmd_chores_list() -> None:
         _exec(_inner())
 
 
-@chores_app.command("overdue")
+@chore_app.command("overdue")
 def cmd_chores_overdue() -> None:
     """Show overdue chores."""
     if _output_json:
@@ -1001,7 +1001,7 @@ def cmd_chores_overdue() -> None:
     _exec(_inner())
 
 
-@chores_app.command("execute")
+@chore_app.command("execute")
 def cmd_chore_execute(
     chore: str = typer.Argument(..., help="Chore name or ID."),
     done_by: int | None = typer.Option(None, "--done-by", help="User ID who completed the chore."),
@@ -1021,7 +1021,7 @@ def cmd_chore_execute(
     _exec(_inner())
 
 
-@chores_app.command("undo")
+@chore_app.command("undo")
 def cmd_chore_undo(chore: str = typer.Argument(..., help="Chore name or ID.")) -> None:
     """Undo the most recent execution of a chore."""
 
@@ -1032,16 +1032,16 @@ def cmd_chore_undo(chore: str = typer.Argument(..., help="Chore name or ID.")) -
     _exec(_inner())
 
 
-@chores_app.command("create")
+@chore_app.command("create")
 def cmd_chore_create(
     name: str = typer.Argument(..., help="Chore name."),
     period: str = typer.Option(
         "manually",
-        "--period",
+        "--period-type",
         help="manually (no schedule), hourly, daily, weekly, monthly, yearly or adaptive.",
     ),
     interval: int = typer.Option(
-        1, "--interval", min=1, help="Every this many hours, days, weeks, months or years."
+        1, "--period-interval", min=1, help="Every this many hours, days, weeks, months or years."
     ),
     weekday: Annotated[
         list[str] | None,
@@ -1069,7 +1069,7 @@ def cmd_chore_create(
 # ----------------------------------------------------------------- Locations
 
 
-@locations_app.command("list")
+@location_app.command("list")
 def cmd_locations_list() -> None:
     """List all storage locations."""
     if _output_json:
@@ -1088,10 +1088,10 @@ def cmd_locations_list() -> None:
         _exec(_inner())
 
 
-@locations_app.command("create")
+@location_app.command("create")
 def cmd_location_create(
     name: str = typer.Argument(..., help="Location name."),
-    freezer: bool = typer.Option(False, "--freezer", help="Mark as a freezer location."),
+    freezer: bool = typer.Option(False, "--is-freezer", help="Mark as a freezer location."),
     description: str = typer.Option("", "--description", "-d", help="Optional description."),
 ) -> None:
     """Create a new storage location."""
@@ -1130,9 +1130,9 @@ def cmd_stock_journal(
 # -------------------------------------------------------------------- Tasks
 
 
-@tasks_app.command("list")
+@task_app.command("list")
 def cmd_tasks_list(
-    show_done: bool = typer.Option(False, "--done", help="Include completed tasks."),
+    show_done: bool = typer.Option(False, "--show-done", help="Include completed tasks."),
 ) -> None:
     """List tasks."""
     if _output_json:
@@ -1151,11 +1151,11 @@ def cmd_tasks_list(
         _exec(_inner())
 
 
-@tasks_app.command("create")
+@task_app.command("create")
 def cmd_task_create(
     name: str = typer.Argument(..., help="Task name."),
-    due_date: str | None = typer.Option(None, "--due", help="Due date (YYYY-MM-DD)."),
-    assigned_to: int | None = typer.Option(None, "--assign", help="User ID to assign to."),
+    due_date: str | None = typer.Option(None, "--due-date", help="Due date (YYYY-MM-DD)."),
+    assigned_to: int | None = typer.Option(None, "--assigned-to", help="User ID to assign to."),
     description: str = typer.Option("", "--description", "-d", help="Task description."),
 ) -> None:
     """Create a new task."""
@@ -1167,7 +1167,7 @@ def cmd_task_create(
     _exec(_inner())
 
 
-@tasks_app.command("complete")
+@task_app.command("complete")
 def cmd_task_complete(
     task_id: int = typer.Argument(..., help="Task ID to complete."),
     done_time: str | None = typer.Option(
@@ -1185,7 +1185,7 @@ def cmd_task_complete(
     _exec(_inner())
 
 
-@tasks_app.command("undo")
+@task_app.command("undo")
 def cmd_task_undo(
     task_id: int = typer.Argument(..., help="Task ID to mark as not done."),
 ) -> None:
@@ -1198,7 +1198,7 @@ def cmd_task_undo(
     _exec(_inner())
 
 
-@tasks_app.command("delete")
+@task_app.command("delete")
 def cmd_task_delete(
     task_id: int = typer.Argument(..., help="Task ID to delete."),
 ) -> None:
@@ -1265,13 +1265,15 @@ def cmd_meal_plan_remove(
     _exec(_inner())
 
 
-@meal_plan_app.command("shopping")
+@meal_plan_app.command("add-to-shopping-list")
 def cmd_meal_plan_shopping(
     start_date: str | None = typer.Option(
-        None, "--from", help="First day (YYYY-MM-DD); today on the Grocy server, and no earlier."
+        None,
+        "--start-date",
+        help="First day (YYYY-MM-DD); today on the Grocy server, and no earlier.",
     ),
     end_date: str | None = typer.Option(
-        None, "--to", help="Last day (YYYY-MM-DD); the end of the plan by default."
+        None, "--end-date", help="Last day (YYYY-MM-DD); the end of the plan by default."
     ),
     list_id: int = typer.Option(1, "--list-id", help="Shopping list to put the amounts on."),
 ) -> None:
@@ -1289,8 +1291,8 @@ def cmd_meal_plan_shopping(
 
 @meal_plan_app.command("summary")
 def cmd_meal_plan_summary(
-    start_date: str | None = typer.Option(None, "--from", help="Start date (YYYY-MM-DD)."),
-    end_date: str | None = typer.Option(None, "--to", help="End date (YYYY-MM-DD)."),
+    start_date: str | None = typer.Option(None, "--start-date", help="Start date (YYYY-MM-DD)."),
+    end_date: str | None = typer.Option(None, "--end-date", help="End date (YYYY-MM-DD)."),
     section_id: int | None = typer.Option(
         None, "--section-id", help="Optional meal-plan section ID."
     ),
@@ -1428,7 +1430,7 @@ def _field_text(record: dict, key: str) -> str | None:
     return json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else str(value)
 
 
-@products_app.command("list")
+@product_app.command("list")
 def cmd_products_list(
     fields: Annotated[
         list[str] | None,
@@ -1486,18 +1488,24 @@ def cmd_products_list(
     _exec(_inner())
 
 
-@products_app.command("create")
+@product_app.command("create")
 def cmd_products_create(
     name: str = typer.Argument(..., help='Product name, generic first, e.g. "Milk, whole".'),
     stock_unit: str = typer.Option(
-        ..., "--unit", help="Stock unit, name or ID; it cannot be changed once there is stock."
+        ...,
+        "--stock-unit",
+        help="Stock unit, name or ID; it cannot be changed once there is stock.",
     ),
     location: str = typer.Option(..., "--location", help="Default location, name or ID."),
-    product_group: str | None = typer.Option(None, "--group", help="Product group, name or ID."),
-    best_before_days: int | None = typer.Option(
-        None, "--best-before-days", help="Default best-before days; -1 never expires."
+    product_group: str | None = typer.Option(
+        None, "--product-group", help="Product group, name or ID."
     ),
-    min_stock: float | None = typer.Option(None, "--min-stock", help="Minimum stock amount."),
+    best_before_days: int | None = typer.Option(
+        None, "--default-best-before-days", help="Default best-before days; -1 never expires."
+    ),
+    min_stock: float | None = typer.Option(
+        None, "--min-stock-amount", help="Minimum stock amount."
+    ),
     userfields: str | None = typer.Option(
         None, "--userfields", help='JSON object of userfields, e.g. \'{"notes": "organic"}\'.'
     ),
@@ -1551,7 +1559,7 @@ def cmd_products_create(
         raise typer.Exit(1)
 
 
-@products_app.command("copy")
+@product_app.command("copy")
 def cmd_products_copy(
     product: str = typer.Argument(..., help="Product to copy, name or ID."),
     name: str | None = typer.Option(
@@ -1584,7 +1592,7 @@ def cmd_products_copy(
 # ----------------------------------------------------------------- Batteries
 
 
-@batteries_app.command("list")
+@battery_app.command("list")
 def cmd_batteries_list() -> None:
     """List batteries with next estimated charge time."""
     if _output_json:
@@ -1603,7 +1611,7 @@ def cmd_batteries_list() -> None:
     _exec(_inner())
 
 
-@batteries_app.command("details")
+@battery_app.command("details")
 def cmd_battery_details(battery: str = typer.Argument(..., help="Battery name or ID.")) -> None:
     """Show detailed battery information."""
     if _output_json:
@@ -1622,7 +1630,7 @@ def cmd_battery_details(battery: str = typer.Argument(..., help="Battery name or
     _exec(_inner())
 
 
-@batteries_app.command("due")
+@battery_app.command("due")
 def cmd_batteries_due(
     days: int = typer.Option(7, "--days", help="Include batteries due within this many days."),
 ) -> None:
@@ -1643,7 +1651,7 @@ def cmd_batteries_due(
     _exec(_inner())
 
 
-@batteries_app.command("overdue")
+@battery_app.command("overdue")
 def cmd_batteries_overdue() -> None:
     """Show batteries that are already overdue."""
     if _output_json:
@@ -1662,7 +1670,7 @@ def cmd_batteries_overdue() -> None:
     _exec(_inner())
 
 
-@batteries_app.command("charge")
+@battery_app.command("charge")
 def cmd_battery_charge(
     battery: str = typer.Argument(..., help="Battery name or ID."),
     tracked_time: str | None = typer.Option(
@@ -1680,7 +1688,7 @@ def cmd_battery_charge(
     _exec(_inner())
 
 
-@batteries_app.command("history")
+@battery_app.command("history")
 def cmd_battery_history(battery: str = typer.Argument(..., help="Battery name or ID.")) -> None:
     """Show charge-cycle history for a battery."""
     if _output_json:
@@ -1699,7 +1707,7 @@ def cmd_battery_history(battery: str = typer.Argument(..., help="Battery name or
     _exec(_inner())
 
 
-@batteries_app.command("undo-cycle")
+@battery_app.command("undo-cycle")
 def cmd_battery_undo_cycle(
     cycle_id: int = typer.Argument(..., help="Battery charge-cycle ID."),
 ) -> None:
@@ -1712,11 +1720,13 @@ def cmd_battery_undo_cycle(
     _exec(_inner())
 
 
-@batteries_app.command("create")
+@battery_app.command("create")
 def cmd_battery_create(
     name: str = typer.Argument(..., help="Battery name."),
     used_in: str = typer.Option("", "--used-in", help="What this battery is used in."),
-    charge_interval_days: int = typer.Option(0, "--interval-days", help="Charge interval in days."),
+    charge_interval_days: int = typer.Option(
+        0, "--charge-interval-days", help="Charge interval in days."
+    ),
     description: str = typer.Option("", "--description", "-d", help="Optional description."),
 ) -> None:
     """Create a new battery."""
@@ -1728,13 +1738,13 @@ def cmd_battery_create(
     _exec(_inner())
 
 
-@batteries_app.command("update")
+@battery_app.command("update")
 def cmd_battery_update(
     battery: str = typer.Argument(..., help="Battery name or ID."),
     name: str | None = typer.Option(None, "--name", help="New battery name."),
     used_in: str | None = typer.Option(None, "--used-in", help="Updated usage text."),
     charge_interval_days: int | None = typer.Option(
-        None, "--interval-days", help="Updated interval."
+        None, "--charge-interval-days", help="Updated interval."
     ),
     description: str | None = typer.Option(
         None, "--description", "-d", help="Updated description."
@@ -1876,8 +1886,8 @@ def cmd_equipment_update(
 
 @calendar_app.command("summary")
 def cmd_calendar_summary(
-    start_date: str | None = typer.Option(None, "--from", help="Start date (YYYY-MM-DD)."),
-    end_date: str | None = typer.Option(None, "--to", help="End date (YYYY-MM-DD)."),
+    start_date: str | None = typer.Option(None, "--start-date", help="Start date (YYYY-MM-DD)."),
+    end_date: str | None = typer.Option(None, "--end-date", help="End date (YYYY-MM-DD)."),
 ) -> None:
     """Summarize chores, batteries, tasks, and meal-plan entries in one read-only view."""
     if _output_json:
@@ -1937,15 +1947,17 @@ def cmd_calendar_sharing_link() -> None:
 # --------------------------------------------------------------------- Files
 
 
-@files_app.command("download")
+@file_app.command("download")
 def cmd_files_download(
     group: str = typer.Argument(..., help="Grocy file group."),
     file_name: str = typer.Argument(..., help="Plain file name as shown by Grocy."),
     output: str | None = typer.Option(None, "--output", "-o", help="Optional output path."),
-    picture: bool = typer.Option(False, "--picture", help="Force serve as picture."),
-    width: int | None = typer.Option(None, "--width", help="Best-fit width for picture downloads."),
+    picture: bool = typer.Option(False, "--force-picture", help="Force serve as picture."),
+    width: int | None = typer.Option(
+        None, "--best-fit-width", help="Best-fit width for picture downloads."
+    ),
     height: int | None = typer.Option(
-        None, "--height", help="Best-fit height for picture downloads."
+        None, "--best-fit-height", help="Best-fit height for picture downloads."
     ),
 ) -> None:
     """Download a file from a Grocy file group."""
@@ -1975,7 +1987,7 @@ def cmd_files_download(
         raise typer.Exit(1)
 
 
-@files_app.command("upload")
+@file_app.command("upload")
 def cmd_files_upload(
     group: str = typer.Argument(..., help="Grocy file group."),
     file_name: str = typer.Argument(..., help="File name to store in Grocy."),
@@ -1999,7 +2011,7 @@ def cmd_files_upload(
     _exec(_inner())
 
 
-@files_app.command("delete")
+@file_app.command("delete")
 def cmd_files_delete(
     group: str = typer.Argument(..., help="Grocy file group."),
     file_name: str = typer.Argument(..., help="Plain file name."),
@@ -2095,7 +2107,7 @@ def cmd_print_shopping_list_thermal() -> None:
 # ------------------------------------------------------------------ Discover
 
 
-@discover_app.command("search")
+@discover_app.command("candidates")
 def cmd_discover_search(
     entity: str = typer.Argument(..., help="One of products, recipes, chores, locations, tasks."),
     query: str = typer.Argument(..., help="Search query."),
@@ -2126,7 +2138,7 @@ def cmd_discover_search(
     _exec(_inner())
 
 
-@discover_app.command("describe-entity")
+@discover_app.command("describe")
 def cmd_discover_describe_entity(
     entity: str = typer.Argument(..., help="Grocy entity name."),
 ) -> None:
@@ -2329,10 +2341,12 @@ def cmd_workflow_shopping_reconcile_apply(
 @workflow_app.command("meal-plan-shopping-preview")
 def cmd_workflow_meal_plan_shopping_preview(
     start_date: str | None = typer.Option(
-        None, "--from", help="First day (YYYY-MM-DD); today on the Grocy server, and no earlier."
+        None,
+        "--start-date",
+        help="First day (YYYY-MM-DD); today on the Grocy server, and no earlier.",
     ),
     end_date: str | None = typer.Option(
-        None, "--to", help="Last day (YYYY-MM-DD); the end of the plan by default."
+        None, "--end-date", help="Last day (YYYY-MM-DD); the end of the plan by default."
     ),
     list_id: int = typer.Option(1, "--list-id", help="Shopping list the actions write to."),
 ) -> None:

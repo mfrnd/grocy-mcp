@@ -70,7 +70,7 @@ uv run --locked grocy-mcp --transport streamable-http --auth passthrough --host 
 
 # Run CLI
 uv run --locked grocy stock overview
-uv run --locked grocy shopping view
+uv run --locked grocy shopping-list view
 ```
 
 CI's `gate` workflow runs these checks plus the deterministic testbed suite (which needs Docker),

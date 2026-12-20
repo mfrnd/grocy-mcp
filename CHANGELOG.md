@@ -37,6 +37,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the stock workflows, `shopping-list` the tools that put a recipe or the meal plan on a list
   and the shopping workflows, `meal-plan` its shopping workflows. Client settings that name
   tools, such as an allowlist entry `mcp__grocy__stock_add_tool`, need the new names
+- **Breaking: CLI groups are singular and the CLI names match the tools**: groups, commands
+  and options take the names of the tools and their parameters:
+
+  | Before | Now |
+  | --- | --- |
+  | `grocy products`, `locations`, `shopping`, `recipes` | `grocy product`, `location`, `shopping-list`, `recipe` |
+  | `grocy chores`, `tasks`, `batteries`, `files` | `grocy chore`, `task`, `battery`, `file` |
+  | `shopping add-missing` | `shopping-list add-below-min-stock` |
+  | `recipes add-to-shopping`, `recipes preview` | `recipe add-to-shopping-list`, `recipe consume-preview` |
+  | `meal-plan shopping` | `meal-plan add-to-shopping-list` |
+  | `discover search`, `discover describe-entity` | `discover candidates`, `discover describe` |
+  | `--from`, `--to` (`meal-plan`, `calendar summary`, the meal-plan workflow) | `--start-date`, `--end-date` |
+  | `product create --unit --group --best-before-days --min-stock` | `--stock-unit --product-group --default-best-before-days --min-stock-amount` |
+  | `chore create --period --interval` | `--period-type --period-interval` |
+  | `location create --freezer` | `--is-freezer` |
+  | `task list --done`, `task create --due --assign` | `--show-done`, `--due-date --assigned-to` |
+  | `battery create/update --interval-days` | `--charge-interval-days` |
+  | `file download --picture --width --height` | `--force-picture --best-fit-width --best-fit-height` |
 - **Breaking: the catalog takes Grocy's entity names, the same on both sides**:
   `grocy catalog list shopping_lists` instead of `shopping-lists`, which the CLI alone accepted
   (and `shopping_lists` it refused). The catalog tools take only the nine catalog entities, as the

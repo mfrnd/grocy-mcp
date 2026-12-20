@@ -273,7 +273,7 @@ async def _recipe_url_shopping_flow(
         list_id = shopping_list_id
         for item in apply_items:
             args = [
-                "shopping",
+                "shopping-list",
                 "add",
                 str(item["product_id"]),
                 "--amount",
@@ -406,7 +406,7 @@ async def _meal_plan_shopping_flow(
                     str(meal["servings"]),
                 ],
             )
-        window = ["--to", last_day, "--list-id", str(shopping_list_id)]
+        window = ["--end-date", last_day, "--list-id", str(shopping_list_id)]
         preview = run_cli_json(config, ["workflow", "meal-plan-shopping-preview", *window])
         run_cli_json(
             config, ["workflow", "meal-plan-shopping-apply", json_dumps(preview["actions"])]

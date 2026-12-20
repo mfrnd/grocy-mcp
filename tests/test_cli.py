@@ -21,7 +21,7 @@ def test_shopping_add_with_all_options():
             result = runner.invoke(
                 app,
                 [
-                    "shopping",
+                    "shopping-list",
                     "add",
                     "Butter",
                     "--amount",
@@ -45,7 +45,7 @@ def test_chore_create_with_a_schedule():
             mock_client_factory.return_value.__aenter__.return_value = mock_client
             result = runner.invoke(
                 app,
-                ["chores", "create", "Bins", "--period", "weekly", "--interval", "2"]
+                ["chore", "create", "Bins", "--period-type", "weekly", "--period-interval", "2"]
                 + ["--weekday", "monday", "--weekday", "thursday"],
             )
 
@@ -64,7 +64,7 @@ def test_recipe_create_with_description_and_ingredients():
             result = runner.invoke(
                 app,
                 [
-                    "recipes",
+                    "recipe",
                     "create",
                     "Pasta",
                     "--description",
@@ -118,7 +118,7 @@ def test_shopping_view_with_list_id():
         with patch("grocy_mcp.cli.app._client") as mock_client_factory:
             mock_client = MagicMock()
             mock_client_factory.return_value.__aenter__.return_value = mock_client
-            result = runner.invoke(app, ["shopping", "view", "--list-id", "3"])
+            result = runner.invoke(app, ["shopping-list", "view", "--list-id", "3"])
 
     assert result.exit_code == 0
     mock_view.assert_awaited_once_with(mock_client, 3)
@@ -160,7 +160,7 @@ def test_recipe_details_json_output():
                 ]
             )
             mock_client_factory.return_value.__aenter__.return_value = mock_client
-            result = runner.invoke(app, ["--json", "recipes", "details", "Pancakes"])
+            result = runner.invoke(app, ["--json", "recipe", "details", "Pancakes"])
 
     assert result.exit_code == 0
 
@@ -189,7 +189,7 @@ def test_chores_overdue_json_output():
         )
         mock_client.get_local_time = AsyncMock(return_value=datetime(2026, 12, 19, 18, 30))
         mock_client_factory.return_value.__aenter__.return_value = mock_client
-        result = runner.invoke(app, ["--json", "chores", "overdue"])
+        result = runner.invoke(app, ["--json", "chore", "overdue"])
 
     assert result.exit_code == 0
 
@@ -222,7 +222,7 @@ def test_stock_journal_json_output():
 
 def test_shopping_update_invalid_json():
     """Malformed JSON should produce a clear error and exit code 2."""
-    result = runner.invoke(app, ["shopping", "update", "1", "not-json"])
+    result = runner.invoke(app, ["shopping-list", "update", "1", "not-json"])
     assert result.exit_code == 2
     assert "invalid JSON" in result.output
 
@@ -236,7 +236,7 @@ def test_entity_manage_invalid_json():
 
 def test_recipe_create_invalid_ingredients_json():
     """Malformed --ingredients JSON should produce a clear error."""
-    result = runner.invoke(app, ["recipes", "create", "Test", "--ingredients", "[broken"])
+    result = runner.invoke(app, ["recipe", "create", "Test", "--ingredients", "[broken"])
     assert result.exit_code == 2
     assert "invalid JSON" in result.output
 
@@ -293,7 +293,7 @@ def test_cli_tasks_list_command():
         mock_fn.return_value = "Tasks:\n  [1] Buy milk"
         with patch("grocy_mcp.cli.app._client") as mock_cf:
             mock_cf.return_value.__aenter__.return_value = MagicMock()
-            result = runner.invoke(app, ["tasks", "list"])
+            result = runner.invoke(app, ["task", "list"])
 
     assert result.exit_code == 0
     assert "Buy milk" in result.output
@@ -305,7 +305,7 @@ def test_cli_locations_list_command():
         mock_fn.return_value = "Locations:\n  [1] Fridge"
         with patch("grocy_mcp.cli.app._client") as mock_cf:
             mock_cf.return_value.__aenter__.return_value = MagicMock()
-            result = runner.invoke(app, ["locations", "list"])
+            result = runner.invoke(app, ["location", "list"])
 
     assert result.exit_code == 0
     assert "Fridge" in result.output
@@ -331,7 +331,7 @@ def test_cli_recipe_preview_command():
         )
         with patch("grocy_mcp.cli.app._client") as mock_cf:
             mock_cf.return_value.__aenter__.return_value = MagicMock()
-            result = runner.invoke(app, ["recipes", "preview", "Pancakes"])
+            result = runner.invoke(app, ["recipe", "consume-preview", "Pancakes"])
 
     assert result.exit_code == 0
     assert "Preview" in result.output
@@ -488,7 +488,7 @@ def test_equipment_list_shows_whole_descriptions_as_blocks():
 
 
 def test_description_length_is_a_number_or_full():
-    result = runner.invoke(app, ["recipes", "list", "--description-length", "-1"])
+    result = runner.invoke(app, ["recipe", "list", "--description-length", "-1"])
 
     assert result.exit_code == 2
     assert "or full" in result.output
@@ -520,7 +520,8 @@ def test_meal_plan_shopping_passes_the_window_and_the_list():
             mock_client = MagicMock()
             mock_client_factory.return_value.__aenter__.return_value = mock_client
             result = runner.invoke(
-                app, ["meal-plan", "shopping", "--to", "2026-12-27", "--list-id", "2"]
+                app,
+                ["meal-plan", "add-to-shopping-list", "--end-date", "2026-12-27", "--list-id", "2"],
             )
 
     assert result.exit_code == 0
@@ -570,7 +571,7 @@ def test_products_list_shows_the_fields_asked_for_and_filters_by_userfield():
     ]
     with patch("grocy_mcp.cli.app._client") as mock_client_factory:
         mock_client_factory.return_value.__aenter__.return_value = _products_client(products)
-        args = ["products", "list", "--field", "userfields.shop", "--field", "min_stock_amount"]
+        args = ["product", "list", "--field", "userfields.shop", "--field", "min_stock_amount"]
         result = runner.invoke(app, [*args, "--userfield-match", "shop=b=2"])
 
     assert result.exit_code == 0
@@ -584,14 +585,14 @@ def test_products_list_leaves_out_a_field_without_a_value():
     with patch("grocy_mcp.cli.app._client") as mock_client_factory:
         mock_client_factory.return_value.__aenter__.return_value = _products_client(products)
         result = runner.invoke(
-            app, ["products", "list", "--field", "userfields.shop", "--field", "min_stock_amount"]
+            app, ["product", "list", "--field", "userfields.shop", "--field", "min_stock_amount"]
         )
 
     assert result.stdout.splitlines() == ["Bread (ID 2)"]
 
 
 def test_products_list_refuses_a_filter_without_a_value():
-    result = runner.invoke(app, ["products", "list", "--userfield-contains", "notes"])
+    result = runner.invoke(app, ["product", "list", "--userfield-contains", "notes"])
 
     assert result.exit_code == 2
     assert "NAME=VALUE expected" in result.output
@@ -609,7 +610,7 @@ def test_products_create_names_the_duplicates_and_fails():
             "duplicates": [{"product_id": 4, "name": "Milk, whole", "reason": "same words"}],
         }
         result = runner.invoke(
-            app, ["products", "create", "Whole milk", "--unit", "Pack", "--location", "Fridge"]
+            app, ["product", "create", "Whole milk", "--stock-unit", "Pack", "--location", "Fridge"]
         )
 
     assert result.exit_code == 1
@@ -645,14 +646,14 @@ def test_products_create_passes_the_userfields_and_reports_the_product():
         result = runner.invoke(
             app,
             [
-                "products",
+                "product",
                 "create",
                 "Oat milk",
-                "--unit",
+                "--stock-unit",
                 "Pack",
                 "--location",
                 "Pantry",
-                "--group",
+                "--product-group",
                 "Drinks",
                 "--userfields",
                 '{"notes": "organic"}',
@@ -669,7 +670,18 @@ def test_products_create_passes_the_userfields_and_reports_the_product():
 
 def test_products_create_refuses_userfields_that_are_not_an_object():
     result = runner.invoke(
-        app, ["products", "create", "Milk", "--unit", "1", "--location", "1", "--userfields", "[1]"]
+        app,
+        [
+            "product",
+            "create",
+            "Milk",
+            "--stock-unit",
+            "1",
+            "--location",
+            "1",
+            "--userfields",
+            "[1]",
+        ],
     )
 
     assert result.exit_code == 2
@@ -689,7 +701,7 @@ def test_products_copy_reports_a_kept_copy_whose_rename_failed():
             "name": "Copy of Milk",
             "rename_error": "renaming it failed",
         }
-        result = runner.invoke(app, ["products", "copy", "Milk", "--name", "Oat milk"])
+        result = runner.invoke(app, ["product", "copy", "Milk", "--name", "Oat milk"])
 
     assert result.exit_code == 1
     assert "'Copy of Milk' (ID 12)" in result.stdout
