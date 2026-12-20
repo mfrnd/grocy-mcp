@@ -26,7 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`SUPPORT.md` says where to get help**, as GitHub presents it: troubleshooting first, then bugs,
   ideas and questions as issues, and vulnerabilities through `SECURITY.md`. What it held before
-  moved by reader: what is kept stable, the versioning rule and the supported Python and Grocy
+  moved by reader: what callers rely on, the versioning rule and the supported Python and Grocy
   versions to `docs/compatibility.md`, and the release steps, the rehearsal and the settings a
   release needs to `RELEASING.md`. The pages that named the project by its old name use
   `grocy-mcp-ng`; the command `grocy-mcp`, the config folder and the forks' names keep theirs

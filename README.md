@@ -202,16 +202,17 @@ shared` and how the image is built.
 | [Container image](./docs/container.md) | Tags, default command, how the image is built |
 | [Troubleshooting](./docs/troubleshooting.md) | The common error messages and what to do about them |
 | [Changelog](./CHANGELOG.md) | What changed since the last release |
-| [Compatibility and versions](./docs/compatibility.md) | What is kept stable, versioning, supported Python and Grocy versions |
+| [Compatibility and versions](./docs/compatibility.md) | What may break before `1.0`, versioning, supported Python and Grocy versions |
 | [Getting help](./SUPPORT.md) | Where a bug, a question or an idea goes |
 | [Security policy](./SECURITY.md) | How to report a vulnerability |
 
 ## Status
 
-In active development and moving toward a stable `1.0`.
-[Compatibility and versions](./docs/compatibility.md) lists what is kept stable between releases,
-such as the tool names and the [workflow JSON contracts](./docs/workflows.md#json-contracts), and
-how the version number moves.
+In active development and moving toward a stable `1.0`. Until then a release may rename tools,
+commands and options, marked "Breaking" in the [changelog](./CHANGELOG.md).
+[Compatibility and versions](./docs/compatibility.md) lists what callers rely on, such as the tool
+names and the [workflow JSON contracts](./docs/workflows.md#json-contracts), and how the version
+number moves.
 
 ## Contributing
 
