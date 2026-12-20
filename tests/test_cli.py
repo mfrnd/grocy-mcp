@@ -4,6 +4,7 @@ import json
 from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
 from typer.testing import CliRunner
 
 from grocy_mcp.cli.app import app
@@ -47,7 +48,7 @@ def test_recipes_list_command():
 
     assert result.exit_code == 0
     assert "ok" in result.output
-    mock_recipes_list.assert_awaited_once_with(mock_client)
+    mock_recipes_list.assert_awaited_once_with(mock_client, 100, "plain")
 
 
 def test_chores_list_command():
@@ -139,7 +140,7 @@ def test_recipe_create_with_description_and_ingredients():
 
     assert result.exit_code == 0
     mock_create.assert_awaited_once_with(
-        mock_client, "Pasta", "Italian pasta", [{"product_id": 1, "amount": 2}]
+        mock_client, "Pasta", "Italian pasta", [{"product_id": 1, "amount": 2}], "markdown"
     )
 
 
@@ -726,3 +727,61 @@ def test_system_info_json_has_grocys_time_zone_and_time():
         "Europe/Berlin",
         "2026-12-20 18:30:00",
     )
+
+
+@pytest.mark.parametrize(
+    ("args", "description"),
+    [([], "<p><b>AAA</b></p>"), (["--description-format", "markdown"], "**AAA**")],
+)
+def test_equipment_details_json_keeps_grocys_html_unless_a_format_is_given(args, description):
+    with patch("grocy_mcp.cli.app._client") as mock_client_factory:
+        mock_client = MagicMock()
+        mock_client.get_object = AsyncMock(
+            return_value={"id": 1, "name": "Scale", "description": "<p><b>AAA</b></p>"}
+        )
+        mock_client_factory.return_value.__aenter__.return_value = mock_client
+        result = runner.invoke(app, ["--json", "equipment", "details", "1", *args])
+
+    assert result.exit_code == 0
+    assert json.loads(result.output)["description"] == description
+
+
+def test_equipment_list_shows_whole_descriptions_as_blocks():
+    with patch("grocy_mcp.cli.app._client") as mock_client_factory:
+        mock_client = MagicMock()
+        mock_client.get_objects = AsyncMock(
+            return_value=[
+                {"id": 1, "name": "Scale", "description": "<p>Use <b>AAA</b></p><p>Tare</p>"},
+                {"id": 2, "name": "Mixer", "description": ""},
+            ]
+        )
+        mock_client_factory.return_value.__aenter__.return_value = mock_client
+        result = runner.invoke(
+            app,
+            [
+                "equipment",
+                "list",
+                "--description-length",
+                "full",
+                "--description-format",
+                "markdown",
+            ],
+        )
+
+    assert result.exit_code == 0
+    assert result.output.splitlines() == [
+        "Equipment (2 item(s)):",
+        "  [1] Scale",
+        "    Use **AAA**",
+        "",
+        "    Tare",
+        "",
+        "  [2] Mixer",
+    ]
+
+
+def test_description_length_is_a_number_or_full():
+    result = runner.invoke(app, ["recipes", "list", "--description-length", "-1"])
+
+    assert result.exit_code == 2
+    assert "or full" in result.output

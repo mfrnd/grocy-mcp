@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from grocy_mcp.client import GrocyClient
+from grocy_mcp.core.descriptions import LIST_DESCRIPTION_LENGTH, description_excerpt
 from grocy_mcp.exceptions import GrocyValidationError
 
 EXPOSED_ENTITIES = {
@@ -224,10 +225,15 @@ def _display_name(item: dict[str, Any], spec: EntitySpec) -> str:
     return str(item)
 
 
-def _summary_parts(item: dict[str, Any], fields: tuple[str, ...]) -> list[str]:
+def _summary_parts(
+    item: dict[str, Any], fields: tuple[str, ...], description_length: int
+) -> list[str]:
     parts: list[str] = []
     for field in fields:
         value = item.get(field)
+        if field == "description":
+            # Grocy keeps some descriptions as HTML: the summary shows the start as plain text.
+            value = description_excerpt(value, description_length)
         if value not in (None, "", []):
             parts.append(f"{field}={value}")
     return parts
@@ -280,7 +286,12 @@ async def list_entity_records(
     return items
 
 
-async def list_entity_view(client: GrocyClient, entity: str, query: str | None = None) -> str:
+async def list_entity_view(
+    client: GrocyClient,
+    entity: str,
+    query: str | None = None,
+    description_length: int = LIST_DESCRIPTION_LENGTH,
+) -> str:
     spec = _require_entity(entity)
     items = await list_entity_records(client, entity, query)
     if not items:
@@ -290,7 +301,7 @@ async def list_entity_view(client: GrocyClient, entity: str, query: str | None =
     lines = [f"{spec.title} ({len(items)} item(s)):"]
     for item in items:
         name = _display_name(item, spec)
-        parts = _summary_parts(item, spec.summary_fields)
+        parts = _summary_parts(item, spec.summary_fields, description_length)
         suffix = f" — {', '.join(parts)}" if parts else ""
         lines.append(f"  [{item.get('id', '?')}] {name}{suffix}")
     return "\n".join(lines)
@@ -323,6 +334,7 @@ async def search_entity_candidates_data(
     entity: str,
     query: str,
     limit: int = 10,
+    description_length: int = LIST_DESCRIPTION_LENGTH,
 ) -> list[dict]:
     spec = _require_entity(entity)
     items = await list_entity_records(client, entity, query)
@@ -332,17 +344,23 @@ async def search_entity_candidates_data(
             {
                 "id": item.get("id"),
                 "label": _display_name(item, spec),
-                "summary": _summary_parts(item, spec.summary_fields),
+                "summary": _summary_parts(item, spec.summary_fields, description_length),
             }
         )
     return candidates
 
 
 async def search_entity_candidates(
-    client: GrocyClient, entity: str, query: str, limit: int = 10
+    client: GrocyClient,
+    entity: str,
+    query: str,
+    limit: int = 10,
+    description_length: int = LIST_DESCRIPTION_LENGTH,
 ) -> str:
     spec = _require_entity(entity)
-    candidates = await search_entity_candidates_data(client, entity, query, limit)
+    candidates = await search_entity_candidates_data(
+        client, entity, query, limit, description_length
+    )
     if not candidates:
         return f"No {spec.title.lower()} found matching '{query}'."
     lines = [f"{spec.title} matching '{query}':"]

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime
-from html.parser import HTMLParser
 from typing import Any
 
 from grocy_mcp.client import GROCY_TIME_FORMAT, GrocyClient
@@ -108,38 +107,6 @@ def format_amount(value: float) -> str:
     """
     value = round(float(value), AMOUNT_DECIMALS) + 0.0
     return f"{value:.{AMOUNT_DECIMALS}f}".rstrip("0").rstrip(".")
-
-
-class _TextExtractor(HTMLParser):
-    _BLOCKS = frozenset({"br", "p", "div", "li", "tr", "ul", "ol", "table", "blockquote"})
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.parts: list[str] = []
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag in self._BLOCKS or re.fullmatch(r"h[1-6]", tag):
-            self.parts.append("\n- " if tag == "li" else "\n")
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag in self._BLOCKS or re.fullmatch(r"h[1-6]", tag):
-            self.parts.append("\n")
-
-    def handle_data(self, data: str) -> None:
-        self.parts.append(data)
-
-
-def plain_text(value: str | None, limit: int | None = None) -> str:
-    """Text of a description Grocy stores as HTML; with `limit` one line, cut to that length."""
-    parser = _TextExtractor()
-    parser.feed(value or "")
-    parser.close()
-    lines = (" ".join(line.split()) for line in "".join(parser.parts).splitlines())
-    text = "\n".join(line for line in lines if line)
-    if limit is None:
-        return text
-    text = " ".join(text.split())
-    return text if len(text) <= limit else text[: limit - 3].rstrip() + "..."
 
 
 def zero_rows_note(hidden: int) -> str:

@@ -75,10 +75,34 @@ time only in that form. The tools follow it:
 ## Descriptions
 
 Grocy keeps the descriptions of products, recipes and equipment as HTML from its editor. The
-structured output (the equipment tools, `--json`) keeps Grocy's own HTML: an update replaces the
-whole description, so a change to an equipment description starts from that HTML and keeps its
-formatting. The text views (the recipe tools, the CLI's text output) show descriptions as plain
-text, cut to 100 characters in lists.
+recipe and equipment tools show and take them in one of three formats, chosen with
+`description_format` (`--description-format` in the CLI):
+
+- **`markdown`**: converted from Grocy's HTML and back, as far as Markdown can say it. Bold,
+  lists, links, pictures and tables stay; underline, colours, font sizes and alignment become
+  plain text, and an embedded video becomes a link. HTML written into Markdown passes through.
+- **`plain`**: plain text. A description given is escaped, and its blank lines and line breaks
+  become paragraphs and line breaks.
+- **`html`**: Grocy's own value, unchanged both ways.
+
+The MCP tools read and write Markdown by default. The CLI shows plain text and `--json` Grocy's
+HTML, and both take Markdown. An update replaces the whole description: to keep formatting that
+Markdown cannot say, the description is read as `html` and given back as `html`. A description
+stored without any HTML tag, as written through Grocy's API, is shown as it is stored.
+
+Lists show the start of each description as one line of plain text, at most
+`description_length` characters (`--description-length` in the CLI, 100 by default); 0 leaves
+them out. Markdown or HTML cut short would break, so an excerpt is always plain text. With
+`full`, `recipes_list_tool`, `equipment_list_tool`, `grocy recipes list` and `grocy equipment
+list` show each whole description in the chosen format. The two tools return Grocy's records, so
+a description with line breaks stays one value. The CLI's text output shows a whole description
+as a block under its item, indented by four spaces, with a blank line before the next item:
+the block ends where the next item starts, whatever the description holds. `--json` returns
+Grocy's records unchanged unless a length or a format is given.
+
+`discover_candidates_tool`, `grocy catalog list` and `grocy discover search` take a number only,
+for the descriptions in their one-line summaries. The entity and catalog tools return Grocy's
+records with their HTML unchanged.
 
 ## Command line
 

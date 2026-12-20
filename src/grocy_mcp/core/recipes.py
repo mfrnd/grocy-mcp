@@ -3,31 +3,68 @@
 from __future__ import annotations
 
 from grocy_mcp.client import GrocyClient
+from grocy_mcp.core.descriptions import (
+    LIST_DESCRIPTION_LENGTH,
+    DescriptionFormat,
+    DescriptionLength,
+    description_from_grocy,
+    description_to_grocy,
+    list_description,
+    list_lines,
+    with_description,
+)
 from grocy_mcp.core.resolve import resolve_product, resolve_recipe
-from grocy_mcp.core.utils import format_amount, plain_text
+from grocy_mcp.core.utils import format_amount
 from grocy_mcp.exceptions import GrocyError
 
-_LIST_DESCRIPTION_LENGTH = 100
 
+async def recipes_list(
+    client: GrocyClient,
+    description_length: DescriptionLength = LIST_DESCRIPTION_LENGTH,
+    description_format: DescriptionFormat = "plain",
+) -> str:
+    """Return a formatted list of all recipes, with their descriptions.
 
-async def recipes_list(client: GrocyClient) -> str:
-    """Return a formatted list of all recipes, with the start of each description."""
+    `description_length` is the most characters of each description shown, as one line of plain
+    text (0 leaves them out), or "full" for the whole description in `description_format`.
+    """
     recipes = await client.get_recipes()
     if not recipes:
         return "No recipes found."
-    lines = ["Recipes:"]
-    for r in recipes:
-        desc = plain_text(r.get("description"), _LIST_DESCRIPTION_LENGTH)
-        desc_str = f" — {desc}" if desc else ""
-        lines.append(f"  [{r['id']}] {r.get('name', '?')}{desc_str}")
-    return "\n".join(lines)
+    items = (
+        (
+            f"[{r['id']}] {r.get('name', '?')}",
+            list_description(r.get("description"), description_length, description_format),
+        )
+        for r in recipes
+    )
+    return "\n".join(["Recipes:", *list_lines(items, description_length == "full")])
 
 
-async def recipe_details(client: GrocyClient, recipe: str) -> str:
-    """Return detailed information about a recipe including ingredients."""
+async def recipes_list_data(
+    client: GrocyClient,
+    description_length: DescriptionLength | None = None,
+    description_format: DescriptionFormat | None = None,
+) -> list[dict]:
+    """Return the recipes as Grocy stores them, each description as `recipes_list` shows it.
+
+    Without a length or a format, the descriptions are Grocy's HTML.
+    """
+    recipes = await client.get_recipes()
+    return [with_description(r, description_format, description_length) for r in recipes]
+
+
+async def recipe_details(
+    client: GrocyClient, recipe: str, description_format: DescriptionFormat = "plain"
+) -> str:
+    """Return detailed information about a recipe including ingredients.
+
+    The description comes last, unindented and in `description_format`, so that it can be
+    copied into an update as it is.
+    """
     recipe_id = await resolve_recipe(client, recipe)
     r = await client.get_recipe(recipe_id)
-    description = plain_text(r.get("description"))
+    description = description_from_grocy(r.get("description"), description_format)
 
     positions = await client.get_objects("recipes_pos")
     recipe_positions = [p for p in positions if p.get("recipe_id") == recipe_id]
@@ -37,8 +74,6 @@ async def recipe_details(client: GrocyClient, recipe: str) -> str:
     lines = [f"Recipe: {r.get('name', f'Recipe {recipe_id}')}"]
     if r.get("base_servings"):
         lines.append(f"  Servings: {format_amount(r['base_servings'])}")
-    if description:
-        lines.append("  Description: " + description.replace("\n", "\n    "))
 
     if recipe_positions:
         lines.append("  Ingredients:")
@@ -55,6 +90,8 @@ async def recipe_details(client: GrocyClient, recipe: str) -> str:
     else:
         lines.append("  Ingredients: none listed")
 
+    if description:
+        lines += ["  Description:", description]
     return "\n".join(lines)
 
 
@@ -138,14 +175,16 @@ async def recipe_create(
     name: str,
     description: str = "",
     ingredients: list[dict] | None = None,
+    description_format: DescriptionFormat = "html",
 ) -> str:
     """Create a new recipe with optional ingredients.
 
-    Ingredients are dicts with 'product_id' and 'amount' keys.
+    Ingredients are dicts with 'product_id' and 'amount' keys; the description is given in
+    `description_format`.
     """
     recipe_data: dict = {"name": name}
     if description:
-        recipe_data["description"] = description
+        recipe_data["description"] = description_to_grocy(description, description_format)
 
     recipe_id = await client.create_object("recipes", recipe_data)
 
@@ -164,15 +203,17 @@ async def recipe_create_by_name(
     name: str,
     description: str = "",
     ingredients: list[dict] | None = None,
+    description_format: DescriptionFormat = "html",
 ) -> str:
     """Create a recipe with ingredients specified by product name.
 
     Each ingredient dict should have 'product' (name) and 'amount'.
-    Product names are resolved to IDs automatically.
+    Product names are resolved to IDs automatically. The description is given in
+    `description_format`.
     """
     recipe_data: dict = {"name": name}
     if description:
-        recipe_data["description"] = description
+        recipe_data["description"] = description_to_grocy(description, description_format)
 
     recipe_id = await client.create_object("recipes", recipe_data)
 
@@ -201,14 +242,15 @@ async def recipe_update(
     recipe: str,
     name: str | None = None,
     description: str | None = None,
+    description_format: DescriptionFormat = "html",
 ) -> str:
-    """Update a recipe's name or description."""
+    """Update a recipe's name or description, the description given in `description_format`."""
     recipe_id = await resolve_recipe(client, recipe)
     data: dict = {}
     if name is not None:
         data["name"] = name
     if description is not None:
-        data["description"] = description
+        data["description"] = description_to_grocy(description, description_format)
 
     if not data:
         return "No fields to update."

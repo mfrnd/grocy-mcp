@@ -208,11 +208,12 @@ async def test_recipe_details_shows_units_servings_and_positions(mock_client):
     assert result.splitlines() == [
         "Recipe: Pancakes",
         "  Servings: 4",
-        "  Description: Mix.",
-        "    Fry.",
         "  Ingredients:",
         "    - Flour: 200 g (sifted) [position 7]",
         "    - Salt: 1 pinch [position 8]",
+        "  Description:",
+        "Mix.",
+        "Fry.",
     ]
 
 

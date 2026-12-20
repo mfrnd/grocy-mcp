@@ -154,8 +154,8 @@ Every checkpoint uses the same merge gate:
   - details
   - create
   - update
-- Grocy links no battery to equipment, so the tools offer none; a description is Grocy's HTML in
-  the structured data and plain text in the CLI's text output
+- Grocy links no battery to equipment, so the tools offer none; descriptions are shown and taken
+  as plain text, Markdown or HTML
 
 ### [x] CP11 - Task categories and assignment-aware flows
 
