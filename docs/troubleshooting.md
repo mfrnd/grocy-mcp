@@ -54,12 +54,22 @@ A change timed out or got a gateway error (502, 503, 504) after it was sent, so 
 applied it. It is not sent again, because a second attempt could apply it twice. Check the current
 state in Grocy before repeating the action. Reads are retried on their own.
 
-**"No products found matching '...'"**
-The name resolver uses case-insensitive substring matching. Check `grocy stock search`
-to see available product names. Numeric IDs can also be passed directly.
+**"No product is named '...'. Closest: ..."**
+Names are taken only when they are exact, ignoring case and spacing, so that nothing acts on the
+wrong item. The error lists the closest names with their IDs; give one of them, or the ID.
+`discover_candidates_tool` (`grocy discover search`) and `stock_search_tool` (`grocy stock
+search`) find names. On the command line, `--best-match` takes the one candidate that holds the
+name as whole words or is the name with a typo, and says which on stderr.
 
-**"Multiple products match '...'"**
-Be more specific with the name, or use the numeric ID shown in the error message.
+**"... and no single candidate is closest"** or **"... no candidate is close enough to take"**
+With `--best-match`, more than one candidate could be meant, for example "cream" in "Ice cream"
+and "Sour cream", or "tomato" against "Tomatoes" and "Tomato sauce"; or none holds the name as
+whole words and none is the name with a typo: "tea" is only inside "Steak", "peas" is
+spelt like "Pears" without being it. Give the exact name or the ID.
+
+**"2 products are named '...'"**
+Two items have names that differ only in case or spacing, and neither is stored exactly as the
+name was given. Give the ID shown in the error message.
 
 **MCP server not connecting in Claude Desktop**
 Make sure the `command` in the MCP config points to the `grocy-mcp` executable

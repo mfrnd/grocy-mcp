@@ -15,7 +15,7 @@ from grocy_mcp.core.descriptions import (
 )
 from grocy_mcp.core.resolve import resolve_product, resolve_recipe
 from grocy_mcp.core.utils import format_amount
-from grocy_mcp.exceptions import GrocyError
+from grocy_mcp.exceptions import GrocyError, GrocyResolveError
 
 
 async def recipes_list(
@@ -207,10 +207,26 @@ async def recipe_create_by_name(
 ) -> str:
     """Create a recipe with ingredients specified by product name.
 
-    Each ingredient dict should have 'product' (name) and 'amount'.
-    Product names are resolved to IDs automatically. The description is given in
-    `description_format`.
+    Each ingredient dict should have 'product' (an exact name or ID) and 'amount'. Every
+    product is resolved before anything is created: when one does not resolve, no recipe is
+    created. The description is given in `description_format`.
     """
+    resolved: list[tuple[str, int, object]] = []
+    unresolved: list[str] = []
+    for ingredient in ingredients or []:
+        product_name = str(ingredient.get("product", ""))
+        try:
+            product_id = await resolve_product(client, product_name)
+        except GrocyResolveError as exc:
+            unresolved.append(f"{product_name} ({exc})")
+            continue
+        resolved.append((product_name, product_id, ingredient.get("amount", 1)))
+    if unresolved:
+        raise GrocyResolveError(
+            f"No recipe was created: {len(unresolved)} ingredient(s) not found: "
+            + "; ".join(unresolved)
+        )
+
     recipe_data: dict = {"name": name}
     if description:
         recipe_data["description"] = description_to_grocy(description, description_format)
@@ -219,17 +235,13 @@ async def recipe_create_by_name(
 
     ingredient_count = 0
     failed: list[str] = []
-    if ingredients:
-        for ingredient in ingredients:
-            product_name = ingredient.get("product", "")
-            amount = ingredient.get("amount", 1)
-            try:
-                product_id = await resolve_product(client, product_name)
-                pos_data = {"recipe_id": recipe_id, "product_id": product_id, "amount": amount}
-                await client.create_object("recipes_pos", pos_data)
-                ingredient_count += 1
-            except GrocyError as exc:
-                failed.append(f"{product_name} ({exc})")
+    for product_name, product_id, amount in resolved:
+        try:
+            pos_data = {"recipe_id": recipe_id, "product_id": product_id, "amount": amount}
+            await client.create_object("recipes_pos", pos_data)
+            ingredient_count += 1
+        except GrocyError as exc:
+            failed.append(f"{product_name} ({exc})")
 
     result = f"Recipe '{name}' created (ID {recipe_id}) with {ingredient_count} ingredient(s)."
     if failed:

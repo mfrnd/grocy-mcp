@@ -264,6 +264,14 @@ def _parse_json_arg(value: str, label: str) -> Any:
         raise GrocyValidationError(f"Invalid JSON for {label}: {e}") from e
 
 
+_INSTRUCTIONS = """\
+Products, recipes, chores, locations, batteries and equipment are named by their exact name,
+ignoring case and spacing, or by their numeric ID. A name that matches nothing exactly is refused
+with the closest candidates and nothing is done. The list and search tools give the names, such
+as discover_candidates_tool and stock_search_tool. No tool acts on a guessed name.
+"""
+
+
 def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
     """Create and return a FastMCP server with all Grocy tools registered.
 
@@ -272,7 +280,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
             caller's Bearer token is checked as its Grocy API key.
     """
     auth = GrocyKeyVerifier(passthrough_url) if passthrough_url else None
-    mcp = FastMCP("grocy-mcp", auth=auth)
+    mcp = FastMCP("grocy-mcp", instructions=_INSTRUCTIONS, auth=auth)
 
     @mcp.custom_route("/healthz", methods=["GET"])
     async def healthz(request: Request) -> PlainTextResponse:
@@ -908,8 +916,9 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
     ) -> str:
         """Create a recipe with ingredients specified by product name instead of ID.
 
-        This is the easier alternative to recipe_create_tool — you can use
-        product names directly, and they will be resolved automatically.
+        This is the easier alternative to recipe_create_tool: products are given by their exact
+        name or ID instead of only their ID. When one is not found, no recipe is created and the
+        error lists the closest names.
 
         Args:
             name: Recipe name (e.g. "Banana Bread").
@@ -953,7 +962,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
 
         Args:
             recipe: Recipe name or ID.
-            product: Product name (e.g. "Flour") — resolved automatically.
+            product: Exact product name (e.g. "Flour") or numeric product ID.
             amount: Quantity needed for the recipe (default 1).
         """
         async with _get_client() as client:
@@ -1552,9 +1561,14 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
     ) -> list[dict]:
         """Search products, recipes, chores, locations, tasks, or supported metadata domains.
 
+        Finds the exact names the other tools take. Candidates are ranked by name: the exact
+        name first, then names that start with the query, names with a word that starts with
+        it, names that hold it, and names spelt nearly like it; then items that hold it in
+        another field. Each candidate's "match" says which.
+
         Args:
             entity: The domain to search, e.g. products or recipes.
-            query: Text to look for in any field.
+            query: Text to look for, by name first, then in any field.
             limit: The most candidates returned.
             description_length: The most characters of each description in a summary, as one line
                 of plain text (default 100); 0 leaves them out.

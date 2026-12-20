@@ -7,6 +7,7 @@ from typing import Any
 
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.descriptions import LIST_DESCRIPTION_LENGTH, description_excerpt
+from grocy_mcp.core.resolve import rank_candidates
 from grocy_mcp.exceptions import GrocyValidationError
 
 EXPOSED_ENTITIES = {
@@ -336,18 +337,31 @@ async def search_entity_candidates_data(
     limit: int = 10,
     description_length: int = LIST_DESCRIPTION_LENGTH,
 ) -> list[dict]:
+    """Candidates for `query`, ranked by name the way names are resolved, then the items that
+    hold it in another field.
+
+    Each candidate says how it matched: `exact`, `prefix`, `word`, `substring`, `spelling` or
+    `other field`.
+    """
     spec = _require_entity(entity)
-    items = await list_entity_records(client, entity, query)
-    candidates = []
-    for item in items[:limit]:
-        candidates.append(
-            {
-                "id": item.get("id"),
-                "label": _display_name(item, spec),
-                "summary": _summary_parts(item, spec.summary_fields, description_length),
-            }
-        )
-    return candidates
+    # Recipes: only the ones a person made, not those Grocy keeps for the meal plan.
+    items = await client.get_recipes() if entity == "recipes" else await client.get_objects(entity)
+    ranked = rank_candidates(items, query, lambda item: _display_name(item, spec))
+    named = {id(c.item) for c in ranked}
+    found = [(c.item, c.kind) for c in ranked] + [
+        (item, "other field")
+        for item in items
+        if id(item) not in named and _row_matches(item, query)
+    ]
+    return [
+        {
+            "id": item.get("id"),
+            "label": _display_name(item, spec),
+            "match": kind,
+            "summary": _summary_parts(item, spec.summary_fields, description_length),
+        }
+        for item, kind in found[:limit]
+    ]
 
 
 async def search_entity_candidates(

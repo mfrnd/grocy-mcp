@@ -88,10 +88,13 @@ structured JSON contracts for preview/apply workflows ([docs/workflows.md](./doc
 read-only views before risky mutations in a new area; model interpretation (images, OCR, prompts)
 stays outside this repository.
 
-**Name resolution** (`core/resolve.py`): an ASCII-digit string is an ID; otherwise all records
-are fetched and matched case-insensitively by substring, a single exact match winning over
-broader ones; ambiguity raises `GrocyResolveError` with the candidates. Areas Grocy covers that
-have no first-class tools are reached through the generic entity tools.
+**Name resolution** (`core/resolve.py`): an ASCII-digit string is an ID; otherwise only an exact
+name resolves, compared after Unicode NFC, case folding and collapsing spaces. Any other name
+raises `GrocyResolveError` with the closest candidates, ranked as `discover_candidates_tool`
+ranks them (exact, prefix, word start, substring, close spelling); no tool acts on a guess. The
+CLI's `--best-match` takes the one candidate that holds the name as whole words or is the name
+with a typo, and says so on stderr. Areas Grocy covers that have no first-class tools are
+reached through the generic entity tools.
 
 **Config resolution order** (highest priority first):
 1. CLI arguments / function parameters
