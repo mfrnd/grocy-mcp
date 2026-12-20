@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   release needs to `RELEASING.md`. The pages that named the project by its old name use
   `grocy-mcp-ng`; the command `grocy-mcp`, the config folder and the forks' names keep theirs
 
+### Fixed
+
+- **README**: it names the tools without a CLI command: stock levels, stock by location, usage
+  statistics, editing a stock entry, undoing a stock booking and creating a recipe from ingredient
+  names. It said creating and copying a product, which `grocy products` has done since it was added
+
 ## [0.3.0] - 2026-12-20
 
 Breaking changes, in short: the project is published as `grocy-mcp-ng`, on PyPI and as the image

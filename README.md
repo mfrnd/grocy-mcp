@@ -32,8 +32,9 @@ rather than by Grocy's numeric IDs.
   print actions
 
 Almost all of it is available twice, from one implementation: as about 100 MCP tools, and as the
-`grocy` command with a `--json` mode for scripts. Creating and copying a product are MCP tools
-only so far.
+`grocy` command with a `--json` mode for scripts. Stock levels, stock by location, usage
+statistics, editing a stock entry, undoing a stock booking and creating a recipe from ingredient
+names are MCP tools only so far.
 
 ## Requirements
 
