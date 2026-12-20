@@ -342,6 +342,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Recipe names** were also matched against the hidden recipes Grocy keeps for each meal-plan
   day and week; names now resolve against real recipes only, as `recipes_list_tool` lists them,
   and `discover_candidates_tool` leaves the hidden ones out too
+- **Meal plan servings**: `meal_plan_add_tool` gave Grocy no servings, so every recipe was
+  planned at 1 serving. It now plans a recipe at its base servings, as Grocy's own form does, or
+  at `servings` (`grocy meal-plan add --servings`). Entries planned earlier keep their 1 serving
 
 ## [0.2.0] - 2026-04-01
 

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.resolve import resolve_recipe
-from grocy_mcp.core.utils import require_dates
+from grocy_mcp.core.utils import format_amount, require_dates
+from grocy_mcp.exceptions import GrocyValidationError
 
 
 def _meal_plan_section_id(entry: dict) -> int | None:
@@ -60,15 +61,27 @@ async def meal_plan_add(
     recipe: str | None = None,
     note: str = "",
     meal_type: str = "",
+    servings: float | None = None,
 ) -> str:
-    """Add an entry to the meal plan."""
+    """Add an entry to the meal plan.
+
+    A recipe is planned at `servings`, or at its base servings as Grocy's own form does;
+    Grocy stores 1 serving when none is given. A note has no servings.
+    """
     require_dates(day=day)
+    if servings is not None and recipe is None:
+        raise GrocyValidationError("servings needs a recipe: a note has no servings.")
+    if servings is not None and servings <= 0:
+        raise GrocyValidationError("servings must be more than 0.")
     data: dict = {"day": day}
 
     if recipe is not None:
         recipe_id = await resolve_recipe(client, recipe)
         data["recipe_id"] = recipe_id
         data["type"] = meal_type or "recipe"
+        if servings is None:
+            servings = float((await client.get_recipe(recipe_id)).get("base_servings") or 1)
+        data["recipe_servings"] = servings
     else:
         data["type"] = meal_type or "note"
 
@@ -76,7 +89,11 @@ async def meal_plan_add(
         data["note"] = note
 
     entry_id = await client.create_object("meal_plan", data)
-    label = f"recipe '{recipe}'" if recipe else f"note '{note}'"
+    label = (
+        f"recipe '{recipe}' ({format_amount(servings or 1)} servings)"
+        if recipe
+        else f"note '{note}'"
+    )
     return f"Meal plan entry added for {day}: {label} (ID {entry_id})."
 
 
