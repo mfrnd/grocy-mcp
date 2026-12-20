@@ -2,7 +2,10 @@
 
 from unittest.mock import AsyncMock
 
+import pytest
+
 from grocy_mcp.core.calendar import calendar_summary_data
+from grocy_mcp.exceptions import GrocyValidationError
 
 
 async def test_calendar_summary_data_filters_by_window():
@@ -42,3 +45,10 @@ async def test_calendar_summary_data_filters_by_window():
     assert [battery["battery_id"] for battery in result["batteries"]] == [9]
     assert [entry["id"] for entry in result["meal_plan"]] == [11]
     assert result["meal_plan"][0]["recipe_name"] == "Pancakes"
+
+
+async def test_calendar_refuses_a_window_that_is_not_a_date():
+    client = AsyncMock()
+    with pytest.raises(GrocyValidationError, match="start_date must be formatted as YYYY-MM-DD"):
+        await calendar_summary_data(client, start_date="2026-04-31")
+    assert client.mock_calls == []

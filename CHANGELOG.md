@@ -110,6 +110,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `weekly`, `monthly`, `yearly`, `adaptive`), `period_interval`, `weekdays`, `day_of_month`,
   `start_date` and `description`, and `grocy chores create` takes the same as `--period`,
   `--interval`, `--weekday` (repeated), `--day-of-month`, `--start-date` and `--description`
+- **Grocy's time zone in the system info**: `system_info_tool` (and `grocy system info`, with
+  `--json` as `timezone` and `time_local`) shows Grocy's time zone and current local time, the
+  zone all of Grocy's times are in and what now, today and yesterday are for that Grocy
 
 ### Changed
 
@@ -253,7 +256,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   were off by Grocy's offset from UTC (an hour late in Berlin in winter, eight hours early on
   the US West Coast). They now compare with Grocy's own current time (`GET /api/system/time`),
   asked on every call, because Grocy's time zone can change while this server runs. The due
-  times in the battery views no longer carry a `+00:00` offset
+  times in the battery views are given as Grocy writes them (`2026-12-20 18:00:00`) instead of
+  with a `T` and a `+00:00` offset
+- **Times given to the battery tool**: Grocy takes a charge time only as `YYYY-MM-DD HH:MM:SS`
+  and records the current time for any other form without an error, so a `tracked_time` such
+  as `2026-12-20T17:00:00Z` was lost. `battery_charge_tool` (and `grocy batteries charge
+  --tracked-time`) now takes a date and time with a space or a `T`, seconds optional, in
+  Grocy's local time or with `Z` or an offset, which is converted to Grocy's local time by the
+  rules of its time zone (from the system or the new `tzdata` dependency); any other form is
+  refused
+- **Dates checked**: the day of `meal_plan_add_tool`, the `due_date` of `task_create_tool` and
+  the windows of the meal plan and calendar tools (and the same commands of the CLI) refuse
+  anything but `YYYY-MM-DD`. Before, the meal plan entry and the task were stored with the value
+  as given, the meal plan windows compared it as text, and the calendar failed with a bare
+  Python error
 
 ## [0.2.0] - 2026-04-01
 

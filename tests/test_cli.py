@@ -1,5 +1,6 @@
 """Tests for the CLI application."""
 
+import json
 from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -198,7 +199,6 @@ def test_stock_overview_json_output():
         result = runner.invoke(app, ["--json", "stock", "overview"])
 
     assert result.exit_code == 0
-    import json
 
     data = json.loads(result.output)
     assert isinstance(data, list)
@@ -216,7 +216,6 @@ def test_shopping_view_json_output():
         result = runner.invoke(app, ["--json", "shopping", "view"])
 
     assert result.exit_code == 0
-    import json
 
     data = json.loads(result.output)
     assert data[0]["id"] == 1
@@ -236,7 +235,6 @@ def test_stock_search_json_output():
         result = runner.invoke(app, ["--json", "stock", "search", "milk"])
 
     assert result.exit_code == 0
-    import json
 
     data = json.loads(result.output)
     assert data == [{"id": 1, "name": "Milk"}]
@@ -259,7 +257,6 @@ def test_recipe_details_json_output():
             result = runner.invoke(app, ["--json", "recipes", "details", "Pancakes"])
 
     assert result.exit_code == 0
-    import json
 
     data = json.loads(result.output)
     assert data["id"] == 5
@@ -289,7 +286,6 @@ def test_chores_overdue_json_output():
         result = runner.invoke(app, ["--json", "chores", "overdue"])
 
     assert result.exit_code == 0
-    import json
 
     data = json.loads(result.output)
     assert len(data) == 1
@@ -310,7 +306,6 @@ def test_stock_journal_json_output():
         result = runner.invoke(app, ["--json", "stock", "journal"])
 
     assert result.exit_code == 0
-    import json
 
     data = json.loads(result.output)
     assert [entry["id"] for entry in data] == [2, 1]
@@ -325,7 +320,6 @@ def test_tasks_list_json_hides_done_by_default():
         result = runner.invoke(app, ["--json", "tasks", "list"])
 
     assert result.exit_code == 0
-    import json
 
     data = json.loads(result.output)
     assert data == [{"id": 1, "name": "Open task", "done": 0}]
@@ -436,7 +430,6 @@ def test_cli_error_json_mode():
         result = runner.invoke(app, ["--json", "stock", "overview"])
 
     assert result.exit_code == 1
-    import json
 
     data = json.loads(result.output)
     assert "error" in data
@@ -524,7 +517,6 @@ def test_workflow_match_products_preview_json_output():
             )
 
     assert result.exit_code == 0
-    import json
 
     data = json.loads(result.output)
     assert data[0]["status"] == "matched"
@@ -573,7 +565,6 @@ def test_workflow_stock_intake_apply_json_output():
             )
 
     assert result.exit_code == 0
-    import json
 
     data = json.loads(result.output)
     assert data["applied_count"] == 1
@@ -611,7 +602,6 @@ def test_workflow_shopping_reconcile_preview_json_output():
             )
 
     assert result.exit_code == 0
-    import json
 
     data = json.loads(result.output)
     assert data[0]["actions"][0]["shopping_item_id"] == 5
@@ -628,7 +618,6 @@ def test_catalog_list_json_output():
             result = runner.invoke(app, ["--json", "catalog", "list", "shopping-lists"])
 
     assert result.exit_code == 0
-    import json
 
     data = json.loads(result.output)
     assert data == [{"id": 1, "name": "Pantry"}]
@@ -645,7 +634,6 @@ def test_batteries_overdue_json_output():
             result = runner.invoke(app, ["--json", "batteries", "overdue"])
 
     assert result.exit_code == 0
-    import json
 
     data = json.loads(result.output)
     assert data[0]["battery_id"] == 1
@@ -661,7 +649,6 @@ def test_calendar_summary_json_output():
             result = runner.invoke(app, ["--json", "calendar", "summary"])
 
     assert result.exit_code == 0
-    import json
 
     data = json.loads(result.output)
     assert data["tasks"] == []
@@ -686,7 +673,6 @@ def test_files_upload_json_output(tmp_path):
             )
 
     assert result.exit_code == 0
-    import json
 
     data = json.loads(result.output)
     assert data["uploaded"] is True
@@ -702,7 +688,6 @@ def test_discover_describe_entity_json_output():
             result = runner.invoke(app, ["--json", "discover", "describe-entity", "products"])
 
     assert result.exit_code == 0
-    import json
 
     data = json.loads(result.output)
     assert data["entity"] == "products"
@@ -720,3 +705,24 @@ def test_shopping_add_note_only_line_with_skip_flag():
             )
     assert result.exit_code == 0, result.output
     mock_add.assert_awaited_once_with(mock_client, None, 1.0, 1, "Spinat 300 g", True)
+
+
+def test_system_info_json_has_grocys_time_zone_and_time():
+    with patch("grocy_mcp.cli.app._client") as mock_client_factory:
+        mock_client = MagicMock()
+        mock_client.get_system_info = AsyncMock(
+            return_value={"grocy_version": {"Version": "4.7.1"}}
+        )
+        mock_client.get_system_time = AsyncMock(
+            return_value={"timezone": "Europe/Berlin", "time_local": "2026-12-20 18:30:00"}
+        )
+        mock_client_factory.return_value.__aenter__.return_value = mock_client
+        result = runner.invoke(app, ["--json", "system", "info"])
+
+    assert result.exit_code == 0
+    data = json.loads(result.output)
+    assert (data["grocy_version"]["Version"], data["timezone"], data["time_local"]) == (
+        "4.7.1",
+        "Europe/Berlin",
+        "2026-12-20 18:30:00",
+    )

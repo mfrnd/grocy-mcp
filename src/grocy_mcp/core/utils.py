@@ -7,6 +7,9 @@ from datetime import date, datetime
 from html.parser import HTMLParser
 from typing import Any
 
+from grocy_mcp.client import GROCY_TIME_FORMAT, GrocyClient
+from grocy_mcp.exceptions import GrocyValidationError
+
 _DATETIME_FORMATS = [
     "%Y-%m-%d %H:%M:%S",
     "%Y-%m-%dT%H:%M:%S",
@@ -37,6 +40,43 @@ def is_iso_date(value: str) -> bool:
         return date.fromisoformat(value).isoformat() == value
     except ValueError:
         return False
+
+
+def require_dates(**values: str | None) -> None:
+    """Refuse every given value that is not a `YYYY-MM-DD` date, naming its parameter."""
+    for field, value in values.items():
+        if value is not None and not is_iso_date(value):
+            raise GrocyValidationError(f"{field} must be formatted as YYYY-MM-DD.")
+
+
+_TIME_INPUT = re.compile(
+    r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:?\d{2})?"
+)
+
+
+async def grocy_time_input(client: GrocyClient, value: str, field: str) -> str:
+    """A time given to a tool, in the one form Grocy takes: `YYYY-MM-DD HH:MM:SS`, its local time.
+
+    Grocy records the current time instead of any other form, without an error, so every other
+    form is converted or refused here. A time without an offset is Grocy's local time; one with
+    `Z` or an offset is converted to it by the rules of Grocy's time zone.
+    """
+    text = value.strip()
+    when = None
+    if _TIME_INPUT.fullmatch(text):
+        try:
+            when = datetime.fromisoformat(text)
+        except ValueError:  # a month 13 or an hour 25 passes the pattern
+            pass
+    if when is None:
+        raise GrocyValidationError(
+            f"{field} must be a date and time such as '2026-12-20 18:00' in Grocy's local time, "
+            "or one with Z or an offset such as '2026-12-20T17:00:00Z', which is converted to "
+            "Grocy's local time."
+        )
+    if when.tzinfo is not None:
+        when = when.astimezone(await client.get_time_zone()).replace(tzinfo=None)
+    return when.strftime(GROCY_TIME_FORMAT)
 
 
 NEVER_DATE = "2999-12-31"  # Grocy's stand-in for "never due"

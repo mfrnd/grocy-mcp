@@ -6,7 +6,7 @@ from datetime import timedelta
 
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.resolve import resolve_entity
-from grocy_mcp.core.utils import parse_datetime
+from grocy_mcp.core.utils import grocy_time_input, parse_datetime
 
 
 async def batteries_list(client: GrocyClient) -> str:
@@ -100,7 +100,7 @@ async def batteries_due_data(client: GrocyClient, days: int = 7) -> list[dict]:
     for entry in current:
         next_charge = parse_datetime(entry.get("next_estimated_charge_time"))
         if next_charge and now <= next_charge <= cutoff:
-            due_items.append({**entry, "next_estimated_charge_time": next_charge.isoformat()})
+            due_items.append(entry)
     return sorted(due_items, key=lambda item: item["next_estimated_charge_time"])
 
 
@@ -126,12 +126,14 @@ async def batteries_overdue_data(client: GrocyClient) -> list[dict]:
     for entry in current:
         next_charge = parse_datetime(entry.get("next_estimated_charge_time"))
         if next_charge and next_charge < now:
-            overdue_items.append({**entry, "next_estimated_charge_time": next_charge.isoformat()})
+            overdue_items.append(entry)
     return sorted(overdue_items, key=lambda item: item["next_estimated_charge_time"])
 
 
 async def battery_charge(client: GrocyClient, battery: str, tracked_time: str | None = None) -> str:
-    """Track a battery charge cycle."""
+    """Track a battery charge cycle, at `tracked_time` (see `grocy_time_input`) or now."""
+    if tracked_time is not None:
+        tracked_time = await grocy_time_input(client, tracked_time, "tracked_time")
     battery_id = await resolve_entity(client, "batteries", battery)
     await client.charge_battery(battery_id, tracked_time)
     return f"Battery '{battery}' charged."

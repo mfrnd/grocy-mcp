@@ -180,6 +180,9 @@ def _grocy_per_key(mock_api, *, info_used: bool = True) -> list[str]:
     mock_api.get("/user").mock(side_effect=user)
     if info_used:
         mock_api.get("/system/info").mock(side_effect=info)
+        mock_api.get("/system/time").respond(
+            200, json={"timezone": "UTC", "time_local": "2026-12-20 18:00:00"}
+        )
     return seen
 
 

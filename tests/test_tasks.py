@@ -2,7 +2,10 @@
 
 from unittest.mock import AsyncMock
 
+import pytest
+
 from grocy_mcp.core.tasks import task_complete, task_create, task_delete, task_undo, tasks_list
+from grocy_mcp.exceptions import GrocyValidationError
 
 
 async def test_tasks_list():
@@ -102,3 +105,10 @@ async def test_task_delete():
     client.delete_object.assert_called_once_with("tasks", 7)
     assert "7" in result
     assert "deleted" in result.lower()
+
+
+async def test_task_create_refuses_a_due_date_that_is_not_a_date():
+    client = AsyncMock()
+    with pytest.raises(GrocyValidationError, match="due_date must be formatted as YYYY-MM-DD"):
+        await task_create(client, "Buy present", due_date="next friday")
+    client.create_object.assert_not_awaited()

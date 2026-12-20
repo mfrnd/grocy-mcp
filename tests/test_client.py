@@ -2,7 +2,7 @@
 
 import json
 import ssl
-from datetime import datetime
+from datetime import UTC, datetime
 
 import httpx
 import pytest
@@ -597,3 +597,23 @@ def test_parse_grocy_version():
     assert parse_grocy_version("4.7") == parse_grocy_version("4.7.0")
     assert parse_grocy_version("v4.8.0-beta2") == (4, 8, 0)
     assert parse_grocy_version("unknown") is None
+
+
+@pytest.mark.parametrize(
+    ("zone", "expected"),
+    [
+        ("Europe/Berlin", "2026-07-01 14:00:00+02:00"),  # by the zone's rules: summer time
+        ("Not/AZone", "2026-07-01 13:00:00+01:00"),  # no rules known: Grocy's current offset
+    ],
+)
+async def test_time_zone_is_grocys_own(client, mock_api, zone, expected):
+    mock_api.get("/system/time").respond(
+        200,
+        json={
+            "timezone": zone,
+            "time_local": "2026-01-10 18:30:00",
+            "time_utc": "2026-01-10 17:30:00",
+        },
+    )
+    noon_utc = datetime(2026, 7, 1, 12, tzinfo=UTC)
+    assert str(noon_utc.astimezone(await client.get_time_zone())) == expected

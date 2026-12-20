@@ -37,6 +37,12 @@ async def test_system_info(live_client):
     assert "grocy_version" in info
 
 
+async def test_time_zone_has_known_rules(live_client):
+    """Grocy names a zone whose rules are known, so times with an offset convert exactly."""
+    now = await live_client.get_system_time()
+    assert str(await live_client.get_time_zone()) == now["timezone"]
+
+
 async def test_get_stock(live_client):
     """Stock endpoint should return a list."""
     stock = await live_client.get_stock()

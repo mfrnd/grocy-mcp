@@ -16,6 +16,10 @@ def mock_client():
         "php_version": "8.1.0",
         "sqlite_version": "3.39.0",
     }
+    client.get_system_time.return_value = {
+        "timezone": "Europe/Berlin",
+        "time_local": "2026-12-20 18:30:00",
+    }
     client.get_objects.return_value = [
         {"id": 1, "name": "Item A"},
         {"id": 2, "name": "Item B"},
@@ -30,6 +34,7 @@ def mock_client():
 async def test_system_info(mock_client):
     result = await system_info(mock_client)
     assert "3.3.2" in result
+    assert "Time zone: Europe/Berlin\n  Local time: 2026-12-20 18:30:00" in result
 
 
 async def test_entity_list(mock_client):

@@ -51,6 +51,27 @@ confirm with the user first.
 
 Flows that start from a receipt or a photo are in [Workflows](./workflows.md).
 
+## Times and time zones
+
+Grocy keeps every time as the wall-clock time where it runs, without a time zone, and takes a
+time only in that form. The tools follow it:
+
+- **Times returned** are Grocy's local time as Grocy writes them (`2026-12-20 18:00:00`), and
+  dates are calendar days (`2026-12-20`). `system_info_tool` (`grocy system info`) names Grocy's
+  time zone and its current local time, which says what now, today and yesterday are for that
+  Grocy. The one exception is `generated_at` in the calendar summary: the time of this server,
+  in UTC and with its offset.
+- **Times given** (`tracked_time` of `battery_charge_tool`, `--tracked-time` of `grocy batteries
+  charge`) are a date and time with a space or a `T`, with or without seconds. Without an
+  offset the time is Grocy's local time; with `Z` or an offset such as `+01:00` it is converted
+  to Grocy's local time by the rules of Grocy's time zone, so a time before a change to or from
+  summer time gets the offset of its own day. A zone name without known rules falls back to
+  Grocy's current offset. Any other form is refused, because Grocy would record the current time
+  instead, without an error.
+- **Dates given** are `YYYY-MM-DD` only, a calendar day in Grocy's time zone.
+- **Overdue and due** compare with Grocy's current time, asked from Grocy on every call, never
+  with the clock of the machine this server runs on.
+
 ## Command line
 
 The command groups:

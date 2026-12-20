@@ -29,6 +29,7 @@ dependencies = [
     "typer>=0.12",
     "pydantic>=2.0",
     "platformdirs>=4.0",
+    "tzdata>=2024.1",
 ]
 
 [project.optional-dependencies]

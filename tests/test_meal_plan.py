@@ -2,12 +2,16 @@
 
 from unittest.mock import AsyncMock, patch
 
+import pytest
+
 from grocy_mcp.core.meal_plan import (
     meal_plan_add,
     meal_plan_list,
     meal_plan_remove,
     meal_plan_shopping,
+    meal_plan_summary_data,
 )
+from grocy_mcp.exceptions import GrocyValidationError
 
 
 async def test_meal_plan_list():
@@ -112,3 +116,18 @@ async def test_meal_plan_shopping_no_recipes():
     ]
     result = await meal_plan_shopping(client)
     assert "No recipes found" in result
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda client: meal_plan_add(client, "2026-12-20T00:00Z", note="Leftovers"),
+        lambda client: meal_plan_shopping(client, start_date="20.12.2026"),
+        lambda client: meal_plan_summary_data(client, end_date="2026-12-20 18:00"),
+    ],
+)
+async def test_a_day_that_is_not_a_date_is_refused_before_grocy_is_asked(call):
+    client = AsyncMock()
+    with pytest.raises(GrocyValidationError, match="must be formatted as YYYY-MM-DD"):
+        await call(client)
+    assert client.mock_calls == []

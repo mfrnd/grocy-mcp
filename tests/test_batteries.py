@@ -2,12 +2,17 @@
 
 from datetime import datetime
 from unittest.mock import AsyncMock
+from zoneinfo import ZoneInfo
+
+import pytest
 
 from grocy_mcp.core.batteries import (
     batteries_due_data,
     batteries_overdue_data,
+    battery_charge,
     battery_cycle_history_data,
 )
+from grocy_mcp.exceptions import GrocyValidationError
 
 
 async def test_batteries_due_data():
@@ -43,7 +48,7 @@ async def test_batteries_due_and_overdue_go_by_grocys_local_time():
 
     assert [b["name"] for b in overdue] == ["Remote"]
     assert [(b["name"], b["next_estimated_charge_time"]) for b in due] == [
-        ("Scale", "2026-12-19T19:00:00")
+        ("Scale", "2026-12-19 19:00:00")
     ]
 
 
@@ -81,3 +86,22 @@ async def test_battery_cycle_history_data_filters_and_sorts():
     result = await battery_cycle_history_data(client, "Remote battery")
 
     assert [cycle["id"] for cycle in result] == [3, 2]
+
+
+async def test_battery_charge_sends_the_time_in_grocys_form():
+    client = AsyncMock()
+    client.get_objects.return_value = [{"id": 1, "name": "Remote"}]
+    client.get_time_zone.return_value = ZoneInfo("Europe/Berlin")
+
+    await battery_charge(client, "Remote", "2026-12-20T17:00:00Z")
+
+    client.charge_battery.assert_awaited_once_with(1, "2026-12-20 18:00:00")
+
+
+async def test_battery_charge_refuses_a_time_grocy_would_replace_with_now():
+    client = AsyncMock()
+
+    with pytest.raises(GrocyValidationError, match="tracked_time"):
+        await battery_charge(client, "Remote", "yesterday 18:00")
+
+    client.charge_battery.assert_not_awaited()

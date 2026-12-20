@@ -1285,7 +1285,14 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
 
     @mcp.tool()
     async def battery_charge_tool(battery: str, tracked_time: str | None = None) -> str:
-        """Track a battery charge cycle."""
+        """Track a battery charge cycle.
+
+        Args:
+            battery: Battery name or numeric battery ID.
+            tracked_time: When it was charged, now when omitted. A date and time such as
+                "2026-12-20 18:00" is Grocy's local time; one with Z or an offset such as
+                "2026-12-20T17:00:00Z" is converted to it.
+        """
         async with _get_client() as client:
             return await battery_charge(client, battery, tracked_time)
 
@@ -1368,7 +1375,12 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> dict:
-        """Return a read-only planning summary across tasks, chores, batteries, and meal plan."""
+        """Return a read-only planning summary across tasks, chores, batteries, and meal plan.
+
+        Args:
+            start_date: Optional start date filter (YYYY-MM-DD, inclusive).
+            end_date: Optional end date filter (YYYY-MM-DD, inclusive).
+        """
         async with _get_client() as client:
             return await calendar_summary_data(client, start_date, end_date)
 
@@ -1573,9 +1585,11 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
 
     @mcp.tool()
     async def system_info_tool() -> str:
-        """Show Grocy server version, PHP version, and SQLite version.
+        """Show Grocy server version, PHP version, SQLite version, time zone and local time.
 
-        Useful for verifying connectivity and checking compatibility.
+        Useful for verifying connectivity and checking compatibility. Grocy's times, as the other
+        tools return them, are in this time zone without an offset; the local time says what now,
+        today and yesterday are for this Grocy.
         """
         async with _get_client() as client:
             return await system_info(client)
