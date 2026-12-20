@@ -87,6 +87,7 @@ from grocy_mcp.core.recipes import (
 )
 from grocy_mcp.core.reference_data import (
     catalog_create,
+    catalog_details_data,
     catalog_list_data,
     catalog_update,
     discover_candidates_data,
@@ -1408,7 +1409,7 @@ def create_mcp_server(
     async def catalog_details_tool(entity: str, obj_id: int) -> dict:
         """Return details for a first-class catalog entity record."""
         async with _get_client() as client:
-            return await client.get_object(entity, obj_id)
+            return await catalog_details_data(client, entity, obj_id)
 
     @tool()
     async def catalog_create_tool(entity: str, data: str) -> str:

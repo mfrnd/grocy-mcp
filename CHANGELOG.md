@@ -37,6 +37,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the stock workflows, `shopping-list` the tools that put a recipe or the meal plan on a list
   and the shopping workflows, `meal-plan` its shopping workflows. Client settings that name
   tools, such as an allowlist entry `mcp__grocy__stock_add_tool`, need the new names
+- **Breaking: the catalog takes Grocy's entity names, the same on both sides**:
+  `grocy catalog list shopping_lists` instead of `shopping-lists`, which the CLI alone accepted
+  (and `shopping_lists` it refused). The catalog tools take only the nine catalog entities, as the
+  CLI did; products, recipes, chores, locations and tasks have tools of their own. An unknown
+  entity is refused with the list of catalog entities, by `catalog_details` too, which passed any
+  name to Grocy
 
 ### Fixed
 

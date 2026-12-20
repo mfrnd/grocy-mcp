@@ -2,12 +2,16 @@
 
 from unittest.mock import AsyncMock
 
+import pytest
+
 from grocy_mcp.core.reference_data import (
+    catalog_details_data,
     catalog_list,
     catalog_list_data,
     discover_candidates_data,
     discover_describe_data,
 )
+from grocy_mcp.exceptions import GrocyValidationError
 
 
 async def test_list_entity_view_for_shopping_locations():
@@ -34,6 +38,15 @@ async def test_list_entity_records_applies_query_filter():
     result = await catalog_list_data(client, "shopping_lists", "pan")
 
     assert result == [{"id": 1, "name": "Pantry"}]
+
+
+@pytest.mark.parametrize("entity", ["products", "shopping-lists"])
+async def test_catalog_refuses_other_entities_and_names_the_catalog_ones(entity):
+    client = AsyncMock()
+
+    with pytest.raises(GrocyValidationError, match="Catalog entities: shopping_lists, "):
+        await catalog_details_data(client, entity, 1)
+    client.get_object.assert_not_called()
 
 
 async def test_search_entity_candidates_data_for_products():

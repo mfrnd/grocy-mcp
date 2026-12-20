@@ -96,6 +96,7 @@ from grocy_mcp.core.recipes import (
 from grocy_mcp.core.reference_data import (
     catalog_create,
     catalog_details,
+    catalog_details_data,
     catalog_list,
     catalog_list_data,
     catalog_update,
@@ -195,26 +196,6 @@ _cli_api_key: str | None = None
 _output_json: bool = False
 _best_match: bool = False
 
-_CATALOG_ENTITY_ALIASES = {
-    "shopping-lists": "shopping_lists",
-    "shopping_locations": "shopping_locations",
-    "shopping-locations": "shopping_locations",
-    "quantity-units": "quantity_units",
-    "quantity_units": "quantity_units",
-    "quantity-conversions": "quantity_unit_conversions",
-    "quantity_unit_conversions": "quantity_unit_conversions",
-    "product-groups": "product_groups",
-    "product_groups": "product_groups",
-    "task-categories": "task_categories",
-    "task_categories": "task_categories",
-    "meal-plan-sections": "meal_plan_sections",
-    "meal_plan_sections": "meal_plan_sections",
-    "products-last-purchased": "products_last_purchased",
-    "products_last_purchased": "products_last_purchased",
-    "products-average-price": "products_average_price",
-    "products_average_price": "products_average_price",
-}
-
 
 def _run(coro):
     """Run an async coroutine synchronously.
@@ -289,17 +270,6 @@ def _parse_json(value: str, label: str) -> dict | list:
     except json.JSONDecodeError as e:
         typer.echo(f"Error: invalid JSON for {label}: {e}", err=True)
         raise typer.Exit(2) from e
-
-
-def _catalog_entity(value: str) -> str:
-    """Normalize a catalog domain alias into a Grocy entity name."""
-    key = value.strip().lower()
-    entity = _CATALOG_ENTITY_ALIASES.get(key)
-    if entity is None:
-        supported = ", ".join(sorted(_CATALOG_ENTITY_ALIASES))
-        typer.echo(f"Error: unsupported catalog domain '{value}'. Supported: {supported}", err=True)
-        raise typer.Exit(2)
-    return entity
 
 
 def _read_file_base64(path: str) -> str:
@@ -1347,8 +1317,8 @@ def cmd_meal_plan_summary(
 
 @catalog_app.command("list")
 def cmd_catalog_list(
-    domain: str = typer.Argument(
-        ..., help="Catalog domain, e.g. shopping-lists or quantity-units."
+    entity: str = typer.Argument(
+        ..., help="Catalog entity, as Grocy names it: shopping_lists, quantity_units, ..."
     ),
     query: str | None = typer.Argument(None, help="Optional query filter."),
     description_length: int = typer.Option(
@@ -1359,7 +1329,6 @@ def cmd_catalog_list(
     ),
 ) -> None:
     """List supported catalog and metadata entities."""
-    entity = _catalog_entity(domain)
     if _output_json:
 
         async def _inner_json():
@@ -1378,16 +1347,15 @@ def cmd_catalog_list(
 
 @catalog_app.command("details")
 def cmd_catalog_details(
-    domain: str = typer.Argument(..., help="Catalog domain."),
+    entity: str = typer.Argument(..., help="Catalog entity, e.g. shopping_lists."),
     obj_id: int = typer.Argument(..., help="Object ID."),
 ) -> None:
     """Show details for a supported catalog entity record."""
-    entity = _catalog_entity(domain)
     if _output_json:
 
         async def _inner_json():
             async with _client() as client:
-                return await client.get_object(entity, obj_id)
+                return await catalog_details_data(client, entity, obj_id)
 
         _exec_json(_inner_json())
         return
@@ -1401,11 +1369,10 @@ def cmd_catalog_details(
 
 @catalog_app.command("create")
 def cmd_catalog_create(
-    domain: str = typer.Argument(..., help="Writable catalog domain."),
+    entity: str = typer.Argument(..., help="Writable catalog entity, e.g. product_groups."),
     data: str = typer.Argument(..., help="JSON object for the new record."),
 ) -> None:
     """Create a supported catalog entity record."""
-    entity = _catalog_entity(domain)
     parsed = _parse_json(data, "data")
 
     async def _inner():
@@ -1417,12 +1384,11 @@ def cmd_catalog_create(
 
 @catalog_app.command("update")
 def cmd_catalog_update(
-    domain: str = typer.Argument(..., help="Writable catalog domain."),
+    entity: str = typer.Argument(..., help="Writable catalog entity, e.g. product_groups."),
     obj_id: int = typer.Argument(..., help="Object ID."),
     data: str = typer.Argument(..., help="JSON object with updated fields."),
 ) -> None:
     """Update a supported catalog entity record."""
-    entity = _catalog_entity(domain)
     parsed = _parse_json(data, "data")
 
     async def _inner():
@@ -2131,7 +2097,7 @@ def cmd_print_shopping_list_thermal() -> None:
 
 @discover_app.command("search")
 def cmd_discover_search(
-    domain: str = typer.Argument(..., help="One of products, recipes, chores, locations, tasks."),
+    entity: str = typer.Argument(..., help="One of products, recipes, chores, locations, tasks."),
     query: str = typer.Argument(..., help="Search query."),
     limit: int = typer.Option(10, "--limit", help="Maximum candidates to return."),
     description_length: int = typer.Option(
@@ -2141,8 +2107,7 @@ def cmd_discover_search(
         help="Most characters of each description shown; 0 leaves them out.",
     ),
 ) -> None:
-    """Search one of the high-value Grocy domains for candidate matches."""
-    entity = domain.strip().lower()
+    """Search one of the high-value Grocy entities for candidate matches."""
     if _output_json:
 
         async def _inner_json():

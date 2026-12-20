@@ -406,7 +406,7 @@ def test_catalog_list_json_output():
         with patch("grocy_mcp.cli.app._client") as mock_cf:
             mock_client = MagicMock()
             mock_cf.return_value.__aenter__.return_value = mock_client
-            result = runner.invoke(app, ["--json", "catalog", "list", "shopping-lists"])
+            result = runner.invoke(app, ["--json", "catalog", "list", "shopping_lists"])
 
     assert result.exit_code == 0
 

@@ -200,9 +200,33 @@ ENTITY_SPECS: dict[str, EntitySpec] = {
 }
 
 
+CATALOG_ENTITIES = (
+    "shopping_lists",
+    "shopping_locations",
+    "quantity_units",
+    "quantity_unit_conversions",
+    "product_groups",
+    "task_categories",
+    "meal_plan_sections",
+    "products_last_purchased",
+    "products_average_price",
+)
+"""The entities of the catalog tools and commands; the others have tools of their own."""
+
+
 def _require_entity(entity: str) -> EntitySpec:
     if entity not in ENTITY_SPECS:
-        raise GrocyValidationError(f"Unsupported entity helper '{entity}'.")
+        raise GrocyValidationError(
+            f"Unsupported entity '{entity}'. Supported: {', '.join(sorted(ENTITY_SPECS))}."
+        )
+    return ENTITY_SPECS[entity]
+
+
+def _require_catalog_entity(entity: str) -> EntitySpec:
+    if entity not in CATALOG_ENTITIES:
+        raise GrocyValidationError(
+            f"'{entity}' is not a catalog entity. Catalog entities: {', '.join(CATALOG_ENTITIES)}."
+        )
     return ENTITY_SPECS[entity]
 
 
@@ -280,7 +304,7 @@ async def catalog_list_data(
     entity: str,
     query: str | None = None,
 ) -> list[dict]:
-    _require_entity(entity)
+    _require_catalog_entity(entity)
     items = await client.get_objects(entity)
     if query:
         items = [item for item in items if _row_matches(item, query)]
@@ -293,7 +317,7 @@ async def catalog_list(
     query: str | None = None,
     description_length: int = LIST_DESCRIPTION_LENGTH,
 ) -> str:
-    spec = _require_entity(entity)
+    spec = _require_catalog_entity(entity)
     items = await catalog_list_data(client, entity, query)
     if not items:
         suffix = f" matching '{query}'" if query else ""
@@ -308,14 +332,20 @@ async def catalog_list(
     return "\n".join(lines)
 
 
+async def catalog_details_data(client: GrocyClient, entity: str, obj_id: int) -> dict:
+    """One record of a catalog entity, as Grocy stores it."""
+    _require_catalog_entity(entity)
+    return await client.get_object(entity, obj_id)
+
+
 async def catalog_details(client: GrocyClient, entity: str, obj_id: int) -> str:
-    spec = _require_entity(entity)
+    spec = _require_catalog_entity(entity)
     item = await client.get_object(entity, obj_id)
     return f"{spec.singular.title()} details:\n{_format_details(item)}"
 
 
 async def catalog_create(client: GrocyClient, entity: str, data: dict) -> str:
-    spec = _require_entity(entity)
+    spec = _require_catalog_entity(entity)
     if spec.read_only or entity in READ_ONLY_ENTITIES:
         raise GrocyValidationError(f"{spec.title} are read-only and cannot be created.")
     created_id = await client.create_object(entity, data)
@@ -323,7 +353,7 @@ async def catalog_create(client: GrocyClient, entity: str, data: dict) -> str:
 
 
 async def catalog_update(client: GrocyClient, entity: str, obj_id: int, data: dict) -> str:
-    spec = _require_entity(entity)
+    spec = _require_catalog_entity(entity)
     if spec.read_only or entity in READ_ONLY_ENTITIES:
         raise GrocyValidationError(f"{spec.title} are read-only and cannot be updated.")
     await client.update_object(entity, obj_id, data)

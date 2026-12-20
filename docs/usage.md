@@ -190,7 +190,7 @@ grocy --json workflow stock-intake-apply '[{"product_id":12,"amount":2}]'
 grocy --json workflow shopping-reconcile-preview '[{"product_id":12,"amount":2}]'
 
 # Catalog, planning, and discovery
-grocy --json catalog list shopping-lists
+grocy --json catalog list shopping_lists
 grocy --json batteries list
 grocy --json meal-plan summary --from 2026-04-01 --to 2026-04-07
 grocy --json calendar summary --from 2026-04-01 --to 2026-04-07
