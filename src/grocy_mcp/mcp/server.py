@@ -1518,7 +1518,9 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         """Apply confirmed stock additions using explicit Grocy product IDs.
 
         Apply only confirmed IDs from a prior preview step. This tool does not
-        resolve names implicitly.
+        resolve names implicitly. Items are added in order; at the first that fails the tool
+        stops, and its error names the items already added, which must not be sent again, and
+        the items not attempted (positions counted from 0).
 
         Args:
             items: JSON array of confirmed apply items, each with product_id and amount, and
@@ -1572,6 +1574,10 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
     @mcp.tool()
     async def workflow_shopping_reconcile_apply_tool(actions: str) -> dict:
         """Apply explicit shopping-list reconciliation actions from a preview step.
+
+        Actions run in order; at the first that fails the tool stops, and its error names the
+        actions already applied, which must not be sent again, and the actions not attempted
+        (positions counted from 0).
 
         Args:
             actions: JSON array of action objects from the "actions" lists returned by

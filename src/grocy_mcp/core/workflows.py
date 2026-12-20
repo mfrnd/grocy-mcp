@@ -5,11 +5,12 @@ from __future__ import annotations
 import json
 import re
 from collections import defaultdict
-from typing import Literal
+from typing import Literal, cast
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from grocy_mcp.client import GrocyClient
+from grocy_mcp.core.utils import format_amount
 from grocy_mcp.exceptions import GrocyError, GrocyValidationError
 from grocy_mcp.workflow_models import (
     StockAction,
@@ -52,6 +53,32 @@ def _parse_model_list[T: BaseModel](
         except ValidationError as error:
             raise GrocyValidationError(_validation_message(f"{label}[{index}]", error)) from error
     return parsed
+
+
+def _stopped_at(
+    error: GrocyError, index: int, failed: str, applied: list[str], total: int
+) -> GrocyError:
+    """The error of a batch that stopped at item `index`, saying what was already applied.
+
+    It keeps the original error's type, attributes and text, so a failure that may still have
+    reached Grocy keeps saying so. With nothing applied yet the original error is enough.
+    """
+    if not applied:
+        return error
+    rest = range(index + 1, total)
+    not_attempted = (
+        "none"
+        if not rest
+        else f"item {rest[0]}"
+        if len(rest) == 1
+        else f"items {rest[0]} to {rest[-1]}"
+    )
+    stopped = type(error)(
+        f"Stopped at item {index} ({failed}): {error} Already applied, do not send again: "
+        f"{'; '.join(applied)}. Not attempted: {not_attempted}."
+    )
+    stopped.__dict__.update(error.__dict__)  # e.g. the status code of an auth error
+    return stopped
 
 
 def _dedupe_products(products: list[dict]) -> list[dict]:
@@ -218,7 +245,8 @@ async def workflow_stock_intake_apply_data(client: GrocyClient, items: list[dict
 
     parsed_items = _parse_model_list(items, WorkflowApplyItem, "items")
 
-    for item in parsed_items:
+    applied: list[str] = []
+    for index, item in enumerate(parsed_items):
         options = item.model_dump(
             include={
                 "price",
@@ -229,10 +257,17 @@ async def workflow_stock_intake_apply_data(client: GrocyClient, items: list[dict
             },
         )
         # same per-product lock as inventory/consume, so an add cannot slip into their sequences
+        described = f"product {item.product_id}, amount {format_amount(item.amount)}"
         async with product_lock(item.product_id):
-            await client.add_stock(
-                item.product_id, item.amount, **{k: v for k, v in options.items() if v is not None}
-            )
+            try:
+                await client.add_stock(
+                    item.product_id,
+                    item.amount,
+                    **{k: v for k, v in options.items() if v is not None},
+                )
+            except GrocyError as error:
+                raise _stopped_at(error, index, described, applied, len(parsed_items)) from error
+        applied.append(f"item {index} ({described})")
 
     return {
         "applied_count": len(parsed_items),
@@ -361,13 +396,23 @@ async def workflow_shopping_reconcile_apply_data(
     """Apply explicit shopping-list reconciliation actions."""
     parsed_actions = _parse_model_list(actions, WorkflowShoppingReconcileApplyAction, "actions")
 
-    for action in parsed_actions:
-        if action.action == "remove":
-            await client.remove_shopping_list_item(action.shopping_item_id)
-        else:
-            await client.update_shopping_list_item(
-                action.shopping_item_id, {"amount": action.new_amount}
-            )
+    applied: list[str] = []
+    for index, action in enumerate(parsed_actions):
+        try:
+            if action.action == "remove":
+                described = f"remove shopping item {action.shopping_item_id}"
+                await client.remove_shopping_list_item(action.shopping_item_id)
+            else:
+                new_amount = cast(float, action.new_amount)  # the model requires it here
+                described = (
+                    f"set shopping item {action.shopping_item_id} to {format_amount(new_amount)}"
+                )
+                await client.update_shopping_list_item(
+                    action.shopping_item_id, {"amount": new_amount}
+                )
+        except GrocyError as error:
+            raise _stopped_at(error, index, described, applied, len(parsed_actions)) from error
+        applied.append(f"item {index} ({described})")
 
     return {
         "applied_count": len(parsed_actions),
@@ -413,7 +458,8 @@ _stock_action_adapter: TypeAdapter = TypeAdapter(StockAction)
 async def workflow_stock_apply_data(client: GrocyClient, actions: list[dict] | object) -> dict:
     """Apply mixed stock actions (consume, open, inventory, transfer) one by one.
 
-    Unlike the intake apply, a failing action does not abort the others: every action gets its
+    Unlike the intake and shopping-reconcile applies, which stop at the first failure and say
+    what was already applied, a failing action does not abort the others: every action gets its
     own result, and the reply says exactly which were applied. Actions run in the order given, so
     several actions on the same product see each other's effects.
     """

@@ -120,6 +120,13 @@ with none moves on to the next stage. If every stage finds nothing, the result i
 actions in the order given; a failing action does not stop the others, and each gets its own
 result. Its parameters are in the tool's description.
 
+`workflow_stock_intake_apply_tool` and `workflow_shopping_reconcile_apply_tool` apply their items
+in the order given and stop at the first one that fails. If that is the first item, its error is
+returned as it is and nothing was applied. Otherwise the error names the item it stopped at, by its
+position in the list counted from 0, the items already applied, which must not be sent again, and
+the items not attempted. An error that says the action may still have been carried out keeps
+saying so; that item's state is checked in Grocy before it is sent again.
+
 | MCP tool | CLI command |
 | --- | --- |
 | `workflow_match_products_preview_tool` | `grocy workflow match-products-preview` |

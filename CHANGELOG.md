@@ -270,6 +270,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   anything but `YYYY-MM-DD`. Before, the meal plan entry and the task were stored with the value
   as given, the meal plan windows compared it as text, and the calendar failed with a bare
   Python error
+- **Workflow applies that stop part-way**: `workflow_stock_intake_apply_tool` and
+  `workflow_shopping_reconcile_apply_tool` (and `grocy workflow stock-intake-apply` and
+  `shopping-reconcile-apply`) stop at the first item that fails, and reported only that item's
+  error although the items before it were already applied, so sending the list again booked them
+  twice. The error now also names the item it stopped at, the items already applied and the
+  items not attempted, and keeps its type and any note that the item may still have been carried
+  out
 
 ## [0.2.0] - 2026-04-01
 
