@@ -139,6 +139,14 @@ each agent its own Grocy user with only the rights it needs, and a key with an e
 > defaults to `127.0.0.1`, this machine only; give another address only when something that
 > authenticates its callers, such as a reverse proxy, sits in front.
 
+All tools are offered unless `--toolsets` (or `GROCY_MCP_TOOLSETS`) names the sets to offer,
+comma-separated, for a client that copes badly with about 100 tools: `stock` (with locations and
+the stock journal), `shopping`, `recipes`, `meal-plan`, `chores`, `tasks`, `batteries`,
+`equipment`, `calendar`, `files` (with printing), `catalog`, `workflow` and `entity` (the generic
+entity tools and userfields). System information and the discover tools are always on. A kitchen
+agent might take `--toolsets stock,shopping,recipes,meal-plan,workflow`. An unknown name stops the
+server at start.
+
 [Usage examples](./docs/usage.md) shows how an agent chains the tools for everyday tasks.
 
 ## Use the CLI

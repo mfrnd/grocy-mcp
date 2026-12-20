@@ -16,7 +16,7 @@ def test_create_mcp_server_returns_server_with_correct_name():
 def test_main_stdio_default(monkeypatch):
     """Default transport is stdio."""
     server = MagicMock()
-    monkeypatch.setattr("grocy_mcp.mcp.server.create_mcp_server", lambda: server)
+    monkeypatch.setattr("grocy_mcp.mcp.server.create_mcp_server", lambda **_: server)
     monkeypatch.setattr("grocy_mcp.mcp.server._check_key_at_start", lambda: None)
     monkeypatch.setattr("sys.argv", ["grocy-mcp"])
     main()
@@ -26,7 +26,7 @@ def test_main_stdio_default(monkeypatch):
 def test_main_http_with_defaults(monkeypatch):
     """HTTP transport passes host, port, path, stateless_http."""
     server = MagicMock()
-    monkeypatch.setattr("grocy_mcp.mcp.server.create_mcp_server", lambda: server)
+    monkeypatch.setattr("grocy_mcp.mcp.server.create_mcp_server", lambda **_: server)
     monkeypatch.setattr("grocy_mcp.mcp.server._check_key_at_start", lambda: None)
     monkeypatch.setattr(
         "sys.argv", ["grocy-mcp", "--transport", "streamable-http", "--auth", "shared"]
@@ -44,7 +44,7 @@ def test_main_http_with_defaults(monkeypatch):
 def test_main_http_custom_args(monkeypatch):
     """HTTP transport respects --host, --port, --path."""
     server = MagicMock()
-    monkeypatch.setattr("grocy_mcp.mcp.server.create_mcp_server", lambda: server)
+    monkeypatch.setattr("grocy_mcp.mcp.server.create_mcp_server", lambda **_: server)
     monkeypatch.setattr(
         "sys.argv",
         [
@@ -401,3 +401,56 @@ async def test_recipes_list_tool_gives_excerpts_or_whole_markdown(monkeypatch, l
     assert result.structured_content["result"] == [
         {"id": 1, "name": "Pancakes", "description": description}
     ]
+
+
+async def test_every_tool_is_in_one_toolset_or_always_on():
+    from grocy_mcp.mcp.server import TOOLSETS
+
+    for tool in await create_mcp_server().list_tools():
+        assert len(tool.tags) == 1 and tool.tags <= {"core", *TOOLSETS}, tool.name
+
+
+async def test_toolsets_offer_only_their_tools_and_the_core_ones():
+    names = {
+        tool.name for tool in await create_mcp_server(toolsets=frozenset({"chores"})).list_tools()
+    }
+
+    assert "chore_execute_tool" in names and "discover_candidates_tool" in names
+    assert "system_info_tool" in names
+    assert "stock_add_tool" not in names and "entity_delete_tool" not in names
+
+
+@pytest.mark.parametrize(
+    ("argv", "env", "expected"),
+    [
+        ([], None, None),
+        (["--toolsets", " Stock, shopping "], None, frozenset({"stock", "shopping"})),
+        ([], "recipes", frozenset({"recipes"})),
+        (["--toolsets", "tasks"], "recipes", frozenset({"tasks"})),  # the option wins
+    ],
+)
+def test_main_takes_the_toolsets_from_the_option_or_the_environment(
+    monkeypatch, argv, env, expected
+):
+    created = {}
+    monkeypatch.setattr(
+        "grocy_mcp.mcp.server.create_mcp_server",
+        lambda **kwargs: created.update(kwargs) or MagicMock(),
+    )
+    monkeypatch.setattr("grocy_mcp.mcp.server._check_key_at_start", lambda: None)
+    if env is None:
+        monkeypatch.delenv("GROCY_MCP_TOOLSETS", raising=False)
+    else:
+        monkeypatch.setenv("GROCY_MCP_TOOLSETS", env)
+    monkeypatch.setattr("sys.argv", ["grocy-mcp", *argv])
+
+    main()
+
+    assert created["toolsets"] == expected
+
+
+def test_main_refuses_an_unknown_toolset(monkeypatch):
+    monkeypatch.setattr("sys.argv", ["grocy-mcp", "--toolsets", "stock,pantry"])
+
+    with pytest.raises(SystemExit, match="Unknown toolset 'pantry'. Toolsets: stock, shopping"):
+        main()
