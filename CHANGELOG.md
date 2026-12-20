@@ -9,10 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Product creation**: `product_create_tool` creates a complete product in one call (name, stock
-  unit and default location by name or ID and checked to exist, optional group, best-before days,
-  minimum stock and userfields) and returns near-duplicate candidates instead of creating unless
-  `force` is set
+- **Product creation**: `product_create_tool` (and `grocy products create`) creates a complete
+  product in one call (name, stock unit and default location by name or ID and checked to exist,
+  optional group, best-before days, minimum stock and userfields) and returns near-duplicate
+  candidates instead of creating unless `force` is set
 - **Shopping list notes**: `shopping_list_add_tool` (and `grocy shopping add`) accepts a note-only
   line without a product and an optional `skip_if_present` that does nothing when the product or
   identical note is already listed; the shopping list view shows note-only lines
@@ -41,8 +41,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `workflow_stock_intake_apply_tool` accept optional `price` (per stock unit), `best_before_date`
   (YYYY-MM-DD), `location_id`, `purchased_date` and `shopping_location_id`; `stock_add_tool` also
   accepts a location by name or ID via `location`
-- **Bulk product read**: `products_list_tool` returns every product with its `userfields` in one
-  request, with optional `fields` (e.g. `userfields.bilkatogo_ids`) and `userfields_set` filters
+- **Bulk product read**: `products_list_tool` (and `grocy products list`) returns every product with
+  its `userfields` in one request, with optional `fields` (e.g. `userfields.bilkatogo_ids`) and
+  `userfields_set` filters
 - **Stock levels**: `stock_levels_tool` lists all active products including those at 0 stock, with
   stock unit and default location, filterable by product group or `high_churn`
 - **Userfields tool**: `userfields_set_tool` writes Grocy custom userfield values via
@@ -87,10 +88,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the connected Grocy's version first and fails with "... needs Grocy X.Y.Z or newer; the
   connected Grocy is ..." instead of a bare "Not found". A version found new enough is
   remembered per Grocy for the life of the server; an older one is asked again on the next call
-- **Copying a product**: `product_copy_tool(product, name=None)` copies a product's definition
-  and its product-specific unit conversions into a new product (Grocy 4.7.1 or newer), and
-  renames the copy when a name is given. Stock, barcodes and userfields are not copied. When the
-  rename fails, the copy is kept and the reply names it, so it is renamed rather than copied again
+- **Copying a product**: `product_copy_tool(product, name=None)` (and `grocy products copy`) copies
+  a product's definition and its product-specific unit conversions into a new product (Grocy 4.7.1
+  or newer), and renames the copy when a name is given. Stock, barcodes and userfields are not
+  copied. When the rename fails, the copy is kept and the reply names it, so it is renamed rather
+  than copied again
 - **`GROCY_API_KEY_FILE`**: the API key can come from a file that holds only the key (a trailing
   newline is ignored); setting it together with `GROCY_API_KEY` is refused. The MCP server logs
   at start which source provided the key, never the key

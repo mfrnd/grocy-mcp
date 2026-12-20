@@ -125,6 +125,7 @@ The command groups:
 ```bash
 grocy stock ...
 grocy shopping ...
+grocy products ...
 grocy recipes ...
 grocy chores ...
 grocy locations ...
@@ -160,6 +161,11 @@ grocy stock info Milk
 grocy stock add Milk 2
 grocy shopping view --list-id 1
 grocy shopping add "Oat Milk" --amount 2 --list-id 2 --note "for breakfast"
+
+# Products
+grocy products create "Milk, whole" --unit Pack --location Fridge --min-stock 2
+grocy products copy "Milk, whole" --name "Oat milk"
+grocy products list --userfield-set shop_ids --field userfields.shop_ids
 
 # Recipes and chores
 grocy recipes list
