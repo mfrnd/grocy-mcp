@@ -5,7 +5,7 @@ interfaces call the same code, so every flow here works either way.
 
 ## Tool chains for an agent
 
-These are practical multi-step flows an AI agent can perform by chaining grocy-mcp tools together.
+These are practical multi-step flows an AI agent can perform by chaining grocy-mcp-ng's tools together.
 
 Names are exact, ignoring case and spacing, or numeric IDs. A name that matches nothing exactly
 is refused with the closest candidates and their IDs, and nothing is done; a flow that starts

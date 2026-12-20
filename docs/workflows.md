@@ -5,13 +5,13 @@ outside Grocy, such as a receipt, a photo or a chat message, and one starts from
 plan. They are built so that nothing is written before a person or an agent has confirmed what
 will be written.
 
-The JSON contracts below are a stable surface: [SUPPORT.md](../SUPPORT.md) treats a change to them
+The JSON contracts below are a stable surface: [Compatibility and versions](./compatibility.md) treats a change to them
 as compatibility-sensitive, and a change that adds a contract updates this page in the same pull
 request.
 
 ## What this project does and what stays outside
 
-`grocy-mcp` intentionally stays on the Grocy side of the boundary.
+grocy-mcp-ng intentionally stays on the Grocy side of the boundary.
 
 - This repo handles Grocy-aware matching, preview/apply flows, CLI commands, and MCP tools.
 - Raw images, OCR payloads, and model-specific prompting stay outside this repo.
@@ -240,7 +240,7 @@ grocy --json workflow shopping-reconcile-preview '[{"product_id":12,"amount":2},
 
 ## Sample prompts for the step outside this project
 
-Prompts like these, used with ChatGPT or Claude outside `grocy-mcp`, produce normalized items
+Prompts like these, used with ChatGPT or Claude outside grocy-mcp-ng, produce normalized items
 before the MCP or CLI workflow commands are called:
 
 ```text

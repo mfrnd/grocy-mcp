@@ -122,7 +122,7 @@ reached through the generic entity tools.
 ### Error Handling
 - Custom exception hierarchy rooted at `GrocyError` in `exceptions.py`
 - Subtypes: `GrocyAuthError`, `GrocyValidationError`, `GrocyNotFoundError`, `GrocyServerError`, `GrocyResolveError`, `GrocyVersionError`
-- A tool that needs a newer Grocy than the oldest supported one (`SUPPORT.md`) calls
+- A tool that needs a newer Grocy than the oldest supported one (`docs/compatibility.md`) calls
   `client.require_version("X.Y.Z", "Doing this")` before that endpoint and names the minimum in
   its description ("requires Grocy X.Y.Z or newer")
 - Client uses `async with GrocyClient(...)` context manager for cleanup
@@ -182,7 +182,7 @@ reached through the generic entity tools.
   plain text.
 - **Tags and releases**: never push with `--tags`; every `v*` tag that reaches the repository
   publishes a release, the image and the package on PyPI. A release is the maintainer's step,
-  described in `SUPPORT.md`. Only `release.yml` publishes to PyPI, through Trusted Publishing; do
+  described in `RELEASING.md`. Only `release.yml` publishes to PyPI, through Trusted Publishing; do
   not add another way to publish or an API token.
 
 ## Entry Points

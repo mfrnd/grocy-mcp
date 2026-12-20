@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **`SUPPORT.md` says where to get help**, as GitHub presents it: troubleshooting first, then bugs,
+  ideas and questions as issues, and vulnerabilities through `SECURITY.md`. What it held before
+  moved by reader: what is kept stable, the versioning rule and the supported Python and Grocy
+  versions to `docs/compatibility.md`, and the release steps, the rehearsal and the settings a
+  release needs to `RELEASING.md`. The pages that named the project by its old name use
+  `grocy-mcp-ng`; the command `grocy-mcp`, the config folder and the forks' names keep theirs
+
+### Fixed
+
+- **README**: it names the tools without a CLI command: stock levels, stock by location, usage
+  statistics, editing a stock entry, undoing a stock booking and creating a recipe from ingredient
+  names. It said creating and copying a product, which `grocy products` has done since it was added
+
 ## [0.3.0] - 2026-12-20
 
 Breaking changes, in short: the project is published as `grocy-mcp-ng`, on PyPI and as the image
@@ -217,7 +234,7 @@ described below.
   original author's, which is unchanged. The package metadata names "grocy-mcp contributors" as
   its authors
 - **Version**: set in one place, `pyproject.toml`. The unused `grocy_mcp.__version__`, a second
-  copy to keep in step by hand, is removed; `importlib.metadata.version("grocy-mcp")` gives the
+  copy to keep in step by hand, is removed; `importlib.metadata.version("grocy-mcp-ng")` gives the
   installed version. A release sets it with `uv version`, and `SUPPORT.md` states the versioning
   rule: while the version is `0.x.y`, a breaking change raises the minor version
 - **Development**: dependencies are locked in `uv.lock`. Set up with

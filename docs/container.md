@@ -56,4 +56,4 @@ gate, and publishes nothing. The image installs exactly the runtime dependency v
 `uv.lock` (hash-checked), and is built with the uv and the build backend, hatchling, that
 `uv.lock` pins, also hash-checked. The installed package carries the `LICENSE`.
 
-To build the image locally: `docker build -t grocy-mcp .`.
+To build the image locally: `docker build -t grocy-mcp-ng .`.

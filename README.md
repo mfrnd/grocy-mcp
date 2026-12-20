@@ -32,8 +32,9 @@ rather than by Grocy's numeric IDs.
   print actions
 
 Almost all of it is available twice, from one implementation: as about 100 MCP tools, and as the
-`grocy` command with a `--json` mode for scripts. Creating and copying a product are MCP tools
-only so far.
+`grocy` command with a `--json` mode for scripts. Stock levels, stock by location, usage
+statistics, editing a stock entry, undoing a stock booking and creating a recipe from ingredient
+names are MCP tools only so far.
 
 ## Requirements
 
@@ -198,14 +199,16 @@ shared` and how the image is built.
 | [Container image](./docs/container.md) | Tags, default command, how the image is built |
 | [Troubleshooting](./docs/troubleshooting.md) | The common error messages and what to do about them |
 | [Changelog](./CHANGELOG.md) | What changed since the last release |
-| [Support policy](./SUPPORT.md) | What is kept stable, versioning, how a release is made |
+| [Compatibility and versions](./docs/compatibility.md) | What is kept stable, versioning, supported Python and Grocy versions |
+| [Getting help](./SUPPORT.md) | Where a bug, a question or an idea goes |
 | [Security policy](./SECURITY.md) | How to report a vulnerability |
 
 ## Status
 
-In active development and moving toward a stable `1.0`. `pyproject.toml` has the version.
-[SUPPORT.md](./SUPPORT.md) lists the surfaces that are treated as compatibility-sensitive (MCP
-tool names, CLI command names, the [workflow JSON contracts](./docs/workflows.md#json-contracts)) and the versioning rule.
+In active development and moving toward a stable `1.0`.
+[Compatibility and versions](./docs/compatibility.md) lists what is kept stable between releases,
+such as the tool names and the [workflow JSON contracts](./docs/workflows.md#json-contracts), and
+how the version number moves.
 
 ## Contributing
 

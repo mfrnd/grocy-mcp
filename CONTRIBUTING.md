@@ -145,7 +145,7 @@ Good areas for contributions:
   onto `main` before it is merged (`git rebase main`, then force-push), so the history between
   merge commits stays linear. Do not use GitHub's "Update branch" button: it merges `main` into the
   branch.
-- A release is the maintainer's step (`SUPPORT.md`). Publishing happens only in `release.yml`, for a
+- A release is the maintainer's step (`RELEASING.md`). Publishing happens only in `release.yml`, for a
   `v*` tag, through PyPI's Trusted Publishing; do not add another way to publish or an API token.
 
 ### Commits

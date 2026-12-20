@@ -2,7 +2,7 @@ name: release
 
 # **A release is a `vX.Y.Z` tag on a commit of `main`.** It publishes the container image (the tags
 # `X.Y.Z` and `X.Y` of ghcr.io/mfrnd/grocy-mcp-ng, through docker.yml) and then the package
-# `grocy-mcp-ng` on PyPI. SUPPORT.md has the steps and the settings this needs once.
+# `grocy-mcp-ng` on PyPI. RELEASING.md has the steps and the settings this needs.
 #
 # **Refused before anything is built**: a tag that names another version than `pyproject.toml`, a
 # commit `main` does not hold, a commit the gate has not passed on, a version `CHANGELOG.md` has no

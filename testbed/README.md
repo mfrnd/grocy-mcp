@@ -87,7 +87,7 @@ Provider-backed runs:
 ## How it works
 
 **The boundary it tests.** External models do the receipt parsing, pantry interpretation and
-recipe extraction; `grocy-mcp` does the matching, preview/apply and the changes to Grocy. The
+recipe extraction; grocy-mcp-ng does the matching, preview/apply and the changes to Grocy. The
 scenarios check that handoff through the normalized workflow schema of
 [docs/workflows.md](../docs/workflows.md).
 

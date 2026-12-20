@@ -109,7 +109,7 @@ jobs:
       - run: uv run --locked pytest -v
 
   # On the newest Grocy, the one testbed/compose.yaml names and Dependabot moves, and on the oldest
-  # one the README and SUPPORT.md promise. That one is pinned here, where Dependabot leaves it, and
+  # one the README and docs/compatibility.md promise. That one is pinned here, where Dependabot leaves it, and
   # is raised by hand, together with those two files, when support for it ends.
   testbed:
     name: testbed (Grocy ${{ matrix.grocy.name }})
