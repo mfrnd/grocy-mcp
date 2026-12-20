@@ -5,7 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-20
+
+Breaking changes, in short: the project is published as `grocy-mcp-ng`, on PyPI and as the image
+`ghcr.io/mfrnd/grocy-mcp-ng`; the HTTP transport needs `--auth` and listens on `127.0.0.1` by
+default; names must be exact; `recipe_consume_tool` refuses a recipe with short ingredients;
+`recipes_list_tool` returns records instead of text; a description given is Markdown by default;
+the equipment tools no longer take `battery_id`; and Python 3.11 is no longer supported. Each is
+described below.
 
 ### Added
 
@@ -128,15 +135,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each description shown, as one line of plain text, 100 by default; 0 leaves them out. For
   recipes and equipment, `full` shows each whole description in the chosen format, in the CLI's
   text output as an indented block under its item
-- **`--best-match`** for the CLI: a name that matches nothing exactly resolves to the one
-  candidate that holds it as whole words ("milk" in "Whole milk") or is it with a typo, word for
-  word and with the same numbers ("tomatos" for "Tomatoes"), said on stderr as it is taken, before the command acts on it
-  (`Using "Tomatoes" (40) for "tomatos".`), and only when no other candidate comes close.
-  A name inside a longer word ("tea" in "Steak", "milk" in "Milkshake" or "Milk-chocolate"),
-  short words spelt alike ("peas" and "Pears"), another number or code ("Ibuprofen 400mg" and
-  "Ibuprofen 200mg", "Battery AAA" and "Battery AA"), a typo of one word of a longer name
-  ("chiken" and "Chicken soup"), or a second close candidate ("tomato" against "Tomatoes" and
-  "Tomato sauce") are refused as without the option
+- **`--best-match`** for the CLI: a name that matches nothing exactly resolves to the one candidate
+  that holds it as whole words ("milk" in "Whole milk") or is it with a typo, word for word and with
+  the same numbers ("tomatos" for "Tomatoes"), said on stderr as it is taken, before the command
+  acts on it (`Using "Tomatoes" (40) for "tomatos".`), and only when no other candidate comes close.
+  A name inside a longer word ("tea" in "Steak", "milk" in "Milkshake" or "Milk-chocolate"), short
+  words spelt alike ("peas" and "Pears"), another number or code ("Ibuprofen 400mg" and "Ibuprofen
+  200mg", "Battery AAA" and "Battery AA"), a typo of one word of a longer name ("chiken" and
+  "Chicken soup"), or a second close candidate ("tomato" against "Tomatoes" and "Tomato sauce") are
+  refused as without the option
 - **Ranked search**: `discover_candidates_tool` (and `grocy discover search`) ranks candidates
   by name: exact, then names that start with the query, names with a word that starts with it,
   names that hold it, and names spelt nearly like it; then items that hold it in another field.
@@ -199,11 +206,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **README**: rewritten around what a first-time reader needs: what the project is, the
   requirements, install, configure, and the three ways to use it (MCP client, CLI, container). It
   explains the HTTP auth modes and warns that `--auth shared` does not authenticate its callers, so
-  whoever reaches the port can use every tool with the server's Grocy API key, binds `127.0.0.1` in
-  its HTTP example, and names the original project and the forks whose work is adopted here. Its
-  container section says that the image holds no Grocy API key by default and each caller sends its
-  own. The reference material moved to pages under `docs/`: usage examples, workflows, container
-  image, troubleshooting. The tool count is corrected to about 100
+  whoever reaches the port can use every tool with the server's Grocy API key, and names the
+  original project and the forks whose work is adopted here. Its container section says that the
+  image holds no Grocy API key by default and each caller sends its own. The reference material
+  moved to pages under `docs/`: usage examples, workflows, container image, troubleshooting. The
+  tool count is corrected to about 100
 - **Docs**: the README, `CONTRIBUTING.md` and the issue templates no longer address the reader
   directly
 - **License**: the copyright notice gains a second line, "grocy-mcp contributors", below the
@@ -239,12 +246,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   client, which saves about half a second per tool call on some systems. `SSL_CERT_FILE` and
   `SSL_CERT_DIR` are read when the first client is created; a change takes effect on restart.
   `httpx` 0.28 is the oldest supported
-- **A description given is Markdown by default** in `recipe_create_tool`,
+- **Breaking: a description given is Markdown by default** in `recipe_create_tool`,
   `recipe_create_by_name_tool`, `recipe_update_tool`, `equipment_create_tool`,
   `equipment_update_tool` and their CLI commands. HTML still passes through and most plain text
   reads the same, but `*`, `_`, `#` and line breaks now act as Markdown;
   `description_format="html"` (`--description-format html`) stores the text as given, as before
-- **`recipes_list_tool` returns Grocy's recipe records** instead of text, like
+- **Breaking: `recipes_list_tool` returns Grocy's recipe records** instead of text, like
   `equipment_list_tool`, so that a whole description with line breaks stays one value.
   `equipment_list_tool` shows the start of each description by default instead of all of it;
   `description_length="full"` shows all of it
