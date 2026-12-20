@@ -31,12 +31,6 @@ async def live_client():
         yield client
 
 
-async def test_system_info(live_client):
-    """Verify connectivity by fetching system info."""
-    info = await live_client.get_system_info()
-    assert "grocy_version" in info
-
-
 async def test_time_zone_has_known_rules(live_client):
     """Grocy names a zone whose rules are known, so times with an offset convert exactly."""
     now = await live_client.get_system_time()

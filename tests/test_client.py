@@ -24,33 +24,12 @@ async def client(base_url, api_key, mock_api):
         yield c
 
 
-async def test_get_objects(client, mock_api):
-    mock_api.get("/objects/products").mock(
-        return_value=httpx.Response(200, json=[{"id": 1, "name": "Milk"}])
-    )
-    result = await client.get_objects("products")
-    assert result == [{"id": 1, "name": "Milk"}]
-
-
-async def test_get_object(client, mock_api):
-    mock_api.get("/objects/products/1").mock(
-        return_value=httpx.Response(200, json={"id": 1, "name": "Milk"})
-    )
-    result = await client.get_object("products", 1)
-    assert result == {"id": 1, "name": "Milk"}
-
-
 async def test_create_object(client, mock_api):
     mock_api.post("/objects/products").mock(
         return_value=httpx.Response(200, json={"created_object_id": 5})
     )
     result = await client.create_object("products", {"name": "Bread"})
     assert result == 5
-
-
-async def test_delete_object(client, mock_api):
-    mock_api.delete("/objects/products/1").mock(return_value=httpx.Response(204))
-    await client.delete_object("products", 1)
 
 
 async def test_update_userfields(client, mock_api):
@@ -63,27 +42,6 @@ async def test_update_userfields_not_found(client, mock_api):
     mock_api.put("/userfields/products/87").mock(return_value=httpx.Response(404))
     with pytest.raises(GrocyNotFoundError):
         await client.update_userfields("products", 87, {"ai_notes": "x"})
-
-
-async def test_get_stock(client, mock_api):
-    mock_api.get("/stock").mock(
-        return_value=httpx.Response(200, json=[{"product_id": 1, "amount": 3}])
-    )
-    result = await client.get_stock()
-    assert len(result) == 1
-
-
-async def test_add_stock(client, mock_api):
-    mock_api.post("/stock/products/1/add").mock(return_value=httpx.Response(200, json=[{"id": 10}]))
-    result = await client.add_stock(1, 2.0)
-    assert result is not None
-
-
-async def test_consume_stock(client, mock_api):
-    mock_api.post("/stock/products/1/consume").mock(
-        return_value=httpx.Response(200, json=[{"id": 10}])
-    )
-    await client.consume_stock(1, 1.0)
 
 
 async def test_get_volatile_stock(client, mock_api):
@@ -352,42 +310,21 @@ async def test_clients_share_one_tls_context(base_url, api_key, monkeypatch):
         client_module._tls_context.cache_clear()
 
 
-async def test_transfer_stock_sends_from_and_to_location(client, mock_api):
+@pytest.mark.parametrize(
+    ("from_location_id", "sent_from"), [(3, {"location_id_from": 3}), (None, {})]
+)
+async def test_transfer_stock_sends_from_and_to_location(
+    client, mock_api, from_location_id, sent_from
+):
     route = mock_api.post("/stock/products/6/transfer").mock(
         return_value=httpx.Response(200, json=[{"id": 28}])
     )
-    await client.transfer_stock(6, 2.0, to_location_id=2, from_location_id=3)
+    await client.transfer_stock(6, 2.0, to_location_id=2, from_location_id=from_location_id)
     assert json.loads(route.calls.last.request.content) == {
         "amount": 2.0,
         "location_id_to": 2,
-        "location_id_from": 3,
+        **sent_from,
     }
-
-
-async def test_transfer_stock_without_from_location_omits_it(client, mock_api):
-    route = mock_api.post("/stock/products/6/transfer").mock(
-        return_value=httpx.Response(200, json=[])
-    )
-    await client.transfer_stock(6, 1.0, to_location_id=2)
-    assert "location_id_from" not in json.loads(route.calls.last.request.content)
-
-
-async def test_get_stock_locations(client, mock_api):
-    mock_api.get("/stock/products/6/locations").mock(
-        return_value=httpx.Response(
-            200, json=[{"location_id": 3, "location_name": "Pantry", "amount": 3}]
-        )
-    )
-    assert (await client.get_stock_locations(6))[0]["location_name"] == "Pantry"
-
-
-async def test_update_stock_entry_and_undo_booking(client, mock_api):
-    put = mock_api.put("/stock/entry/24").mock(return_value=httpx.Response(200, json=[{"id": 5}]))
-    undo = mock_api.post("/stock/bookings/17/undo").mock(return_value=httpx.Response(204))
-    await client.update_stock_entry(24, {"amount": 2, "price": 1.5})
-    await client.undo_booking(17)
-    assert json.loads(put.calls.last.request.content) == {"amount": 2, "price": 1.5}
-    assert undo.called
 
 
 async def test_add_shopping_list_item_without_product_sends_no_product_id(client, mock_api):

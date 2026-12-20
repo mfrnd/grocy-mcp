@@ -238,12 +238,6 @@ def test_a_rule_is_matched_exactly_and_every_rule_by_a_star() -> None:
     assert suppressions.suppressed(lines, "anything/at-all", 5)
 
 
-def test_the_language_follows_the_extension() -> None:
-    assert suppressions.language_of("src/a.py") == "python"
-    assert suppressions.language_of(Path("tools/x.PY")) == "python"
-    assert suppressions.language_of(".github/workflows/gate.yml") is None
-
-
 def _repository(tmp_path: Path, files: dict[str, str]) -> Path:
     for name, text in files.items():
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)

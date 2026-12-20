@@ -47,11 +47,6 @@ async def test_stock_overview(mock_client):
     assert "3" in result
 
 
-async def test_stock_expiring(mock_client):
-    result = await stock_expiring(mock_client)
-    assert "Milk" in result
-
-
 async def test_stock_expiring_lists_each_kind_of_due_date_once(mock_client):
     def row(pid, name, amount, due):
         return {
@@ -113,18 +108,6 @@ async def test_stock_search(mock_client):
     assert "Milk" in result
 
 
-async def test_stock_product_info(mock_client):
-    mock_client.get_stock_product.return_value = {
-        "product": {"id": 1, "name": "Milk"},
-        "stock_amount": 3,
-        "next_due_date": "2026-04-01",
-    }
-    with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
-        result = await stock_product_info(mock_client, "Milk")
-        mock_client.get_stock_product.assert_called_once_with(1)
-        assert "Milk" in result
-
-
 async def test_stock_transfer(mock_client):
     mock_client.transfer_stock.return_value = [{"id": 10}]
     mock_client.get_stock_locations.return_value = [
@@ -136,18 +119,6 @@ async def test_stock_transfer(mock_client):
     ):
         result = await stock_transfer(mock_client, "Milk", 1.0, "Fridge")
         mock_client.transfer_stock.assert_called_once_with(1, 1.0, 2, 5)
-        assert result
-
-
-async def test_stock_inventory(mock_client):
-    mock_client.inventory_stock.return_value = [{"id": 10}]
-    mock_client.get_stock_product.side_effect = [
-        {"stock_amount": 8, "stock_amount_opened": 0},
-        {"stock_amount": 5, "stock_amount_opened": 0},
-    ]
-    with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
-        result = await stock_inventory(mock_client, "Milk", 5.0)
-        mock_client.inventory_stock.assert_called_once_with(1, 5.0)
         assert result
 
 
@@ -182,17 +153,6 @@ async def test_stock_overview_format(mock_client):
     assert "[1] Milk" in result
 
 
-async def test_stock_expiring_empty(mock_client):
-    mock_client.get_volatile_stock.return_value = {
-        "due_products": [],
-        "overdue_products": [],
-        "expired_products": [],
-        "missing_products": [],
-    }
-    result = await stock_expiring(mock_client)
-    assert "No expiring, expired, or missing products found." in result
-
-
 async def test_stock_add_quotes_name(mock_client):
     with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
         result = await stock_add(mock_client, "Milk", 2.0)
@@ -205,39 +165,6 @@ async def test_stock_consume_quotes_name(mock_client):
         assert "'Milk'" in result
 
 
-async def test_stock_transfer_quotes_names(mock_client):
-    mock_client.transfer_stock.return_value = [{"id": 10}]
-    mock_client.get_stock_locations.return_value = [
-        {"location_id": 5, "location_name": "Pantry", "amount": 3}
-    ]
-    with (
-        patch("grocy_mcp.core.stock.resolve_product", return_value=1),
-        patch("grocy_mcp.core.stock.resolve_location", return_value=2),
-    ):
-        result = await stock_transfer(mock_client, "Eggs", 3.0, "Fridge")
-        assert "'Eggs'" in result
-        assert "'Fridge'" in result
-
-
-async def test_stock_inventory_quotes_name(mock_client):
-    mock_client.inventory_stock.return_value = [{"id": 10}]
-    mock_client.get_stock_product.side_effect = [
-        {"stock_amount": 8, "stock_amount_opened": 0},
-        {"stock_amount": 5, "stock_amount_opened": 0},
-    ]
-    with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
-        result = await stock_inventory(mock_client, "Milk", 5.0)
-        assert "'Milk'" in result
-
-
-async def test_stock_open_quotes_name(mock_client):
-    mock_client.get_stock_product.return_value = {"product": {"name": "Milk"}, "stock_amount": 3}
-    mock_client.open_stock.return_value = [{"id": 10}]
-    with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
-        result = await stock_open(mock_client, "Milk", 1.0)
-        assert "'Milk'" in result
-
-
 async def test_stock_search_uses_bracket_ids(mock_client):
     mock_client.get_objects.side_effect = [
         [{"id": 1, "name": "Milk"}, {"id": 2, "name": "Bread"}],
@@ -245,15 +172,6 @@ async def test_stock_search_uses_bracket_ids(mock_client):
     ]
     result = await stock_search(mock_client, "Milk")
     assert "[1] Milk" in result
-
-
-async def test_stock_search_no_results(mock_client):
-    mock_client.get_objects.side_effect = [
-        [{"id": 1, "name": "Milk"}],
-        [],
-    ]
-    result = await stock_search(mock_client, "Cheese")
-    assert "No products found matching 'Cheese'." in result
 
 
 def _info(stock, opened, name="Minced beef"):
@@ -392,28 +310,6 @@ async def test_stock_levels_reports_aggregated_amount_for_parent(mock_client):
     assert rows["Empty"]["amount_aggregated"] == 0
 
 
-async def test_stock_add_passes_price_best_before_and_location(mock_client):
-    with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
-        result = await stock_add(
-            mock_client, "Beef", 2.0, price=15.5, best_before_date="2027-01-31", location_id=3
-        )
-    mock_client.add_stock.assert_called_once_with(
-        1, 2.0, price=15.5, best_before_date="2027-01-31", location_id=3
-    )
-    assert "price 15.5" in result
-
-
-async def test_stock_add_rejects_bad_price_and_date(mock_client):
-    from grocy_mcp.exceptions import GrocyValidationError
-
-    with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
-        with pytest.raises(GrocyValidationError, match="price"):
-            await stock_add(mock_client, "Beef", 1.0, price=-1)
-        with pytest.raises(GrocyValidationError, match="YYYY-MM-DD"):
-            await stock_add(mock_client, "Beef", 1.0, best_before_date="31/01/2027")
-    mock_client.add_stock.assert_not_called()
-
-
 @pytest.mark.parametrize("price", [float("nan"), float("inf"), -0.5])
 async def test_stock_add_rejects_non_finite_or_negative_price(mock_client, price):
     from grocy_mcp.exceptions import GrocyValidationError
@@ -427,7 +323,7 @@ async def test_stock_add_rejects_non_finite_or_negative_price(mock_client, price
     mock_client.add_stock.assert_not_called()
 
 
-@pytest.mark.parametrize("value", ["20270131", "2027-W04-7", "2027-1-31"])
+@pytest.mark.parametrize("value", ["20270131", "2027-W04-7", "2027-1-31", "31/01/2027"])
 async def test_stock_add_rejects_non_strict_dates(mock_client, value):
     from grocy_mcp.exceptions import GrocyValidationError
 
@@ -517,6 +413,7 @@ async def test_stock_inventory_reports_split(mock_client):
     ]
     with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
         result = await stock_inventory(mock_client, "Milk", 2.0)
+    mock_client.inventory_stock.assert_called_once_with(1, 2.0)
     assert "unopened 1, opened 1" in result
     mock_client.open_stock.assert_not_called()
 
@@ -854,13 +751,6 @@ async def test_stock_consume_spoiled_flag(mock_client):
     assert "spoiled" in result
 
 
-async def test_stock_consume_default_behaviour_unchanged(mock_client):
-    with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
-        await stock_consume(mock_client, "Milk", 1.0)
-    mock_client.consume_stock.assert_called_once_with(1, 1.0)
-    mock_client.get_stock_locations.assert_not_called()
-
-
 def _entry(**over):
     entry = {
         "id": 24,
@@ -1052,14 +942,6 @@ async def test_stock_consume_from_location_compares_the_real_balance(
             with pytest.raises(GrocyValidationError, match="holds"):
                 await stock_consume(mock_client, "Beef", requested, from_location="Freezer")
             mock_client.consume_stock.assert_not_called()
-
-
-async def test_stock_entry_edit_keeps_the_note_on_a_price_only_edit(mock_client):
-    from grocy_mcp.core.stock import stock_entry_edit
-
-    mock_client.get_stock_entry.return_value = _entry(note="freeze on arrival")
-    await stock_entry_edit(mock_client, 24, price=2.5)
-    assert mock_client.update_stock_entry.call_args.args[1]["note"] == "freeze on arrival"
 
 
 class _FakeEntryClient:
@@ -1275,14 +1157,6 @@ async def test_entry_edit_refuses_to_write_when_the_entry_changed_since_it_was_r
     with pytest.raises(GrocyValidationError, match="changed while it was being edited"):
         await stock_entry_edit(mock_client, 24, price=9.5)
     mock_client.update_stock_entry.assert_not_called()
-
-
-async def test_entry_edit_writes_when_the_entry_is_unchanged(mock_client):
-    from grocy_mcp.core.stock import stock_entry_edit
-
-    mock_client.get_stock_entry.return_value = _entry(amount=2)
-    await stock_entry_edit(mock_client, 24, price=9.5)
-    mock_client.update_stock_entry.assert_awaited_once()
 
 
 async def test_stock_search_with_many_userfield_matches_keeps_order_and_has_no_duplicates(

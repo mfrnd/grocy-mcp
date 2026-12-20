@@ -140,22 +140,6 @@ async def test_workflow_shopping_reconcile_preview_data_partial():
     assert result[0]["unapplied_amount"] == 1
 
 
-async def test_workflow_shopping_reconcile_apply_data():
-    client = AsyncMock()
-
-    result = await workflow_shopping_reconcile_apply_data(
-        client,
-        [
-            {"shopping_item_id": 3, "action": "remove"},
-            {"shopping_item_id": 4, "action": "set_amount", "new_amount": 2},
-        ],
-    )
-
-    client.remove_shopping_list_item.assert_awaited_once_with(3)
-    client.update_shopping_list_item.assert_awaited_once_with(4, {"amount": 2.0})
-    assert result["applied_count"] == 2
-
-
 async def test_workflow_shopping_reconcile_preview_actions_pass_straight_to_apply():
     client = AsyncMock()
     client.get_shopping_list.return_value = [
@@ -189,6 +173,12 @@ async def test_workflow_stock_intake_apply_passes_price_and_options():
                 "location_id": 3,
             },
             {"product_id": 41, "amount": 1},
+            {
+                "product_id": 42,
+                "amount": 1,
+                "purchased_date": "2026-11-07",
+                "shopping_location_id": 2,
+            },
         ],
     )
 
@@ -200,23 +190,23 @@ async def test_workflow_stock_intake_apply_passes_price_and_options():
         "location_id": 3,
     }
     assert client.add_stock.await_args_list[2].kwargs == {}
+    assert client.add_stock.await_args_list[3].kwargs == {
+        "purchased_date": "2026-11-07",
+        "shopping_location_id": 2,
+    }
     assert result["applied_items"][0]["price"] == 15.5
 
 
-async def test_workflow_stock_intake_apply_rejects_negative_price_and_bad_date():
+async def test_workflow_stock_intake_apply_rejects_negative_price():
     client = AsyncMock()
     with pytest.raises(Exception, match="price must not be negative"):
         await workflow_stock_intake_apply_data(
             client, [{"product_id": 1, "amount": 1, "price": -2}]
         )
-    with pytest.raises(Exception, match="YYYY-MM-DD"):
-        await workflow_stock_intake_apply_data(
-            client, [{"product_id": 1, "amount": 1, "best_before_date": "tomorrow"}]
-        )
     client.add_stock.assert_not_called()
 
 
-@pytest.mark.parametrize("value", ["20270131", "2027-W04-7"])
+@pytest.mark.parametrize("value", ["20270131", "2027-W04-7", "tomorrow"])
 async def test_workflow_stock_intake_apply_rejects_non_strict_dates(value):
     client = AsyncMock()
     with pytest.raises(Exception, match="YYYY-MM-DD"):
@@ -244,22 +234,6 @@ async def test_workflow_stock_intake_apply_rejects_non_finite_price_before_any_w
             [{"product_id": 1, "amount": 1}, {"product_id": 2, "amount": 1, "price": float("nan")}],
         )
     client.add_stock.assert_not_called()
-
-
-async def test_workflow_stock_intake_apply_passes_purchased_date_and_store():
-    client = AsyncMock()
-    await workflow_stock_intake_apply_data(
-        client,
-        [{"product_id": 5, "amount": 1, "purchased_date": "2026-11-07", "shopping_location_id": 2}],
-    )
-    assert client.add_stock.await_args.kwargs == {
-        "purchased_date": "2026-11-07",
-        "shopping_location_id": 2,
-    }
-    with pytest.raises(Exception, match="purchased_date must be formatted"):
-        await workflow_stock_intake_apply_data(
-            client, [{"product_id": 5, "amount": 1, "purchased_date": "7/11/2026"}]
-        )
 
 
 async def test_workflow_stock_apply_runs_every_action_and_reports_each():

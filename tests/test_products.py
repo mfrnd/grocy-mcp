@@ -227,23 +227,6 @@ async def test_product_create_flags_near_duplicates_and_force_overrides(
     assert forced["created"] is True
 
 
-async def test_product_create_does_not_flag_different_products(create_client):
-    from grocy_mcp.core.products import product_create_data
-
-    result = await product_create_data(create_client, "Milk chocolate", "Pack", "Fridge")
-    assert result["created"] is True
-
-
-async def test_product_create_userfield_failure_keeps_the_product_and_warns(create_client):
-    from grocy_mcp.core.products import product_create_data
-
-    create_client.update_userfields.side_effect = GrocyValidationError("no such field")
-    result = await product_create_data(
-        create_client, "Butter", "Pack", "Fridge", userfields={"nope": "x"}
-    )
-    assert result["created"] is True and "userfields_set_tool" in result["warning"]
-
-
 @pytest.mark.parametrize(
     "kwargs",
     [
@@ -263,7 +246,7 @@ async def test_product_create_validates_inputs_before_any_request(create_client,
     create_client.create_object.assert_not_called()
 
 
-def test_userfield_contains_lowercases_after_url_decoding():
+async def test_userfield_contains_lowercases_after_url_decoding(userfield_client):
     from grocy_mcp.core.products import userfield_contains
 
     assert userfield_contains("https://x/?query=OKSEK%C3%98D", "oksekød")
@@ -271,8 +254,6 @@ def test_userfield_contains_lowercases_after_url_decoding():
     assert userfield_contains("OKSEK%c3%98d", "oksekød")
     assert not userfield_contains("https://x/?query=mælk", "oksekød")
 
-
-async def test_encoded_uppercase_is_found_by_both_search_paths(userfield_client):
     userfield_client.get_objects.return_value = [
         {"id": 9, "name": "Beef", "userfields": {"bilkatogo": "https://x/?query=OKSEK%C3%98D"}}
     ]
@@ -291,14 +272,26 @@ async def test_product_create_flags_a_typo_wherever_it_sorts(name):
     assert [f["product_id"] for f in found] == [1]
 
 
-@pytest.mark.parametrize("name", ["Minced chicken", "Beef", "Milk", "Minced beef stew"])
-async def test_product_create_does_not_flag_clearly_different_names(name):
+@pytest.mark.parametrize(
+    "name, existing",
+    [
+        ("Minced chicken", "Minced beef"),
+        ("Beef", "Minced beef"),
+        ("Milk", "Minced beef"),
+        ("Minced beef stew", "Minced beef"),
+        ("Milk chocolate", "Whole milk"),
+    ],
+)
+async def test_product_create_does_not_flag_clearly_different_names(name, existing):
     from grocy_mcp.core.products import find_near_duplicates
 
-    assert find_near_duplicates(name, [{"id": 1, "name": "Minced beef"}]) == []
+    assert find_near_duplicates(name, [{"id": 1, "name": existing}]) == []
 
 
-@pytest.mark.parametrize("failure", ["GrocyNotFoundError", "GrocyServerError", "GrocyAuthError"])
+@pytest.mark.parametrize(
+    "failure",
+    ["GrocyNotFoundError", "GrocyServerError", "GrocyAuthError", "GrocyValidationError"],
+)
 async def test_product_create_keeps_the_new_id_when_the_userfield_request_fails(
     create_client, failure
 ):
@@ -341,17 +334,6 @@ async def test_duplicate_matching_does_not_depend_on_word_order(name):
     assert [f["product_id"] for f in found] == [1]
 
 
-async def test_duplicate_matching_long_names_still_work():
-    from grocy_mcp.core.products import find_near_duplicates
-
-    existing = "alpha bravo charlie delta echo foxtrot golf hotel india"
-    typo = "alpha bravo charlie delta echo foxtrot golf hotel indla"
-    assert find_near_duplicates(typo, [{"id": 1, "name": existing}])
-    assert not find_near_duplicates(
-        "one two three four five six seven eight nine", [{"id": 1, "name": existing}]
-    )
-
-
 async def test_an_id_wins_over_a_name_that_looks_like_it(create_client):
     from grocy_mcp.core.products import product_create_data
 
@@ -386,7 +368,7 @@ def test_word_matching_is_one_to_one():
 
 
 def test_long_scrambled_names_with_typos_still_match():
-    from grocy_mcp.core.products import _words_similar
+    from grocy_mcp.core.products import _words_similar, find_near_duplicates
 
     original = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel"]
     scrambled = [
@@ -401,6 +383,10 @@ def test_long_scrambled_names_with_typos_still_match():
     ]  # one typo
     assert _words_similar(scrambled, original)
     assert _words_similar(original[::-1], original)
+
+    existing = [{"id": 1, "name": "alpha bravo charlie delta echo foxtrot golf hotel india"}]
+    assert find_near_duplicates("alpha bravo charlie delta echo foxtrot golf hotel indla", existing)
+    assert not find_near_duplicates("one two three four five six seven eight nine", existing)
 
 
 def test_unrelated_names_are_cheap_even_with_many_words():
@@ -453,13 +439,6 @@ def test_duplicate_detection_is_symmetric_for_transposed_letters(new_name, exist
     from grocy_mcp.core.products import find_near_duplicates
 
     assert find_near_duplicates(new_name, [{"id": 1, "name": existing}])
-
-
-def test_word_similarity_is_the_same_in_both_directions():
-    from grocy_mcp.core.products import _word_ratio
-
-    assert _word_ratio("ppeper", "pepper") == _word_ratio("pepper", "ppeper")
-    assert _word_ratio("ppeper", "pepper") >= 0.83
 
 
 @pytest.mark.parametrize("name", ["🥛", "  🥛 ", "!!!", "  ??  "])

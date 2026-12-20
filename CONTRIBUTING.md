@@ -128,7 +128,11 @@ Good areas for contributions:
 - Include tests for new functionality. Test behaviour, or two places that an ordinary change can
   make disagree (a Python bump made in one file only, a `COPY` of an ignored file). A test that
   only repeats a settled setting of a workflow, the `Dockerfile` or `pyproject.toml`, or the
-  wording of a document, cannot fail for a real reason; leave it out.
+  wording of a document, cannot fail for a real reason; leave it out. The same goes for a test
+  that only checks that an argument reaches a mock unchanged, that a mock's answer comes back,
+  the wording of a message, or a table in the code: it catches a slip while writing, which
+  review and mypy catch too, and then never fails again. Two adjacent arguments of one type are
+  the exception, as mypy does not see them swapped.
 - Add an entry to `CHANGELOG.md` under `Unreleased` for anything a user or a contributor would
   notice. `Unreleased` says what changed since the last release: a change to something that is
   itself new since then updates that entry instead of adding one, and a fix of released behaviour

@@ -69,25 +69,6 @@ async def test_stock_journal_filtered_by_product():
     assert "Bread" not in result
 
 
-async def test_stock_journal_filtered_no_results():
-    client = AsyncMock()
-    client.get_objects.side_effect = [
-        [
-            {
-                "id": 1,
-                "product_id": 2,
-                "amount": 1,
-                "transaction_type": "consume",
-                "row_created_timestamp": "2026-03-31 12:00:00",
-            },
-        ],
-        [{"id": 1, "name": "Milk"}, {"id": 2, "name": "Bread"}],
-    ]
-    with patch("grocy_mcp.core.stock_journal.resolve_product", return_value=1):
-        result = await stock_journal(client, product="Milk")
-    assert "No stock journal entries found for 'Milk'." in result
-
-
 def _entry(entry_id, amount, txn="consume"):
     return {
         "id": entry_id,

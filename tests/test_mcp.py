@@ -8,11 +8,6 @@ import pytest
 from grocy_mcp.mcp.server import create_mcp_server, main
 
 
-def test_create_mcp_server_returns_server_with_correct_name():
-    server = create_mcp_server()
-    assert server.name == "grocy-mcp"
-
-
 def test_main_stdio_default(monkeypatch):
     """Default transport is stdio."""
     server = MagicMock()
@@ -207,41 +202,6 @@ async def test_calendar_summary_tool_returns_structured_data(monkeypatch):
     assert summary["tasks"][0]["id"] == 1
 
 
-async def test_file_download_tool_returns_base64(monkeypatch):
-    mcp = create_mcp_server()
-
-    @asynccontextmanager
-    async def fake_client():
-        class Client:
-            async def download_file(
-                self,
-                group: str,
-                file_name_b64: str,
-                force_serve_as=None,
-                best_fit_width=None,
-                best_fit_height=None,
-            ):
-                return b"hello", "text/plain"
-
-        yield Client()
-
-    monkeypatch.setattr("grocy_mcp.mcp.server._get_client", fake_client)
-
-    result = await mcp.call_tool(
-        "file_download_tool",
-        {"group": "productpictures", "file_name": "milk.jpg"},
-    )
-
-    payload = result.structured_content.get("result", result.structured_content)
-    assert payload["group"] == "productpictures"
-    assert payload["content_type"] == "text/plain"
-
-
-async def test_new_tools_are_registered():
-    tools = {t.name for t in await create_mcp_server().list_tools()}
-    assert {"products_list_tool", "stock_levels_tool"} <= tools
-
-
 def _product_client(calls):
     class Client:
         instance = "http://grocy-test/api"
@@ -314,22 +274,6 @@ async def test_product_create_tool_with_only_null_userfields_makes_no_userfield_
     payload = result.structured_content
     assert payload["created"] is True and "userfields_set" not in payload
     assert not [c for c in calls if c[0] == "userfields"]
-
-
-async def test_entry_tool_descriptions_warn_that_entry_ids_change():
-    tools = {t.name: (t.description or "") for t in await create_mcp_server().list_tools()}
-    assert "not stable" in tools["stock_entries_tool"]
-    assert "list the entries again" in tools["stock_entries_tool"]
-    assert "not stable" in tools["stock_entry_edit_tool"]
-    assert "fresh stock_entries_tool call" in tools["stock_entry_edit_tool"]
-    assert "new stock entry with a new entry ID" in tools["stock_undo_tool"]
-
-
-async def test_inventory_tool_description_explains_how_grocy_picks_units():
-    tools = {t.name: (t.description or "") for t in await create_mcp_server().list_tools()}
-    text = " ".join(tools["stock_inventory_tool"].split())
-    assert "opened ones first" in text and "earliest best-before date" in text
-    assert "a location cannot be given" in text and "stock_consume_tool" in text
 
 
 async def test_equipment_tools_read_and_write_markdown_by_default(monkeypatch):
