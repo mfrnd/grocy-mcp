@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from grocy_mcp.client import GrocyClient
-from grocy_mcp.core.utils import require_dates
+from grocy_mcp.core.utils import grocy_time_input, require_dates
 
 
 async def tasks_list(client: GrocyClient, show_done: bool = False) -> str:
@@ -52,10 +52,13 @@ async def task_create(
     return f"Task '{name}' created (ID {task_id})."
 
 
-async def task_complete(client: GrocyClient, task_id: int) -> str:
-    """Mark a task as done."""
-    await client.complete_task(task_id)
-    return f"Task {task_id} marked as done."
+async def task_complete(client: GrocyClient, task_id: int, done_time: str | None = None) -> str:
+    """Mark a task as done, at `done_time` (see `grocy_time_input`) or now."""
+    if done_time is not None:
+        done_time = await grocy_time_input(client, done_time, "done_time")
+    await client.complete_task(task_id, done_time)
+    at = f" at {done_time}" if done_time is not None else ""
+    return f"Task {task_id} marked as done{at}."
 
 
 async def task_undo(client: GrocyClient, task_id: int) -> str:

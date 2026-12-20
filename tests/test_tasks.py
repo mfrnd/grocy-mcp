@@ -1,6 +1,7 @@
 """Tests for the tasks core module."""
 
 from unittest.mock import AsyncMock
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -86,9 +87,29 @@ async def test_task_create_with_all_options():
 async def test_task_complete():
     client = AsyncMock()
     result = await task_complete(client, 5)
-    client.complete_task.assert_called_once_with(5)
+    client.complete_task.assert_called_once_with(5, None)
     assert "5" in result
     assert "done" in result
+
+
+async def test_task_complete_sends_the_time_in_grocys_form():
+    client = AsyncMock()
+    client.get_time_zone.return_value = ZoneInfo("Europe/Berlin")
+
+    result = await task_complete(client, 5, "2026-12-19T17:00:00Z")
+
+    client.complete_task.assert_awaited_once_with(5, "2026-12-19 18:00:00")
+    assert result == "Task 5 marked as done at 2026-12-19 18:00:00."
+
+
+@pytest.mark.parametrize("given", ["2026-12-19", "yesterday"])  # Grocy takes no date alone
+async def test_task_complete_refuses_a_time_grocy_would_replace_with_now(given):
+    client = AsyncMock()
+
+    with pytest.raises(GrocyValidationError, match="done_time"):
+        await task_complete(client, 5, given)
+
+    client.complete_task.assert_not_awaited()
 
 
 async def test_task_undo():

@@ -113,10 +113,27 @@ def test_chore_execute_with_done_by():
         with patch("grocy_mcp.cli.app._client") as mock_client_factory:
             mock_client = MagicMock()
             mock_client_factory.return_value.__aenter__.return_value = mock_client
-            result = runner.invoke(app, ["chores", "execute", "Vacuum", "--done-by", "7"])
+            result = runner.invoke(
+                app,
+                ["chores", "execute", "Vacuum", "--done-by", "7", "--tracked-time", "2026-12-19"],
+            )
 
     assert result.exit_code == 0
-    mock_execute.assert_awaited_once_with(mock_client, "Vacuum", 7)
+    mock_execute.assert_awaited_once_with(mock_client, "Vacuum", 7, "2026-12-19")
+
+
+def test_task_complete_passes_the_done_time():
+    with patch("grocy_mcp.cli.app.task_complete", new_callable=AsyncMock) as mock_complete:
+        mock_complete.return_value = "ok"
+        with patch("grocy_mcp.cli.app._client") as mock_client_factory:
+            mock_client = MagicMock()
+            mock_client_factory.return_value.__aenter__.return_value = mock_client
+            result = runner.invoke(
+                app, ["tasks", "complete", "5", "--done-time", "2026-12-19 18:00"]
+            )
+
+    assert result.exit_code == 0
+    mock_complete.assert_awaited_once_with(mock_client, 5, "2026-12-19 18:00")
 
 
 def test_recipe_create_with_description_and_ingredients():

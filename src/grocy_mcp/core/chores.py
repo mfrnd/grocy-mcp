@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.resolve import resolve_chore
-from grocy_mcp.core.utils import NEVER_DATE, is_iso_date, parse_datetime
+from grocy_mcp.core.utils import NEVER_DATE, grocy_time_input, is_iso_date, parse_datetime
 from grocy_mcp.exceptions import GrocyValidationError
 
 
@@ -52,11 +52,29 @@ async def chores_overdue(client: GrocyClient) -> str:
     return "\n".join(lines)
 
 
-async def chore_execute(client: GrocyClient, chore: str, done_by: int | None = None) -> str:
-    """Execute (mark as done) a chore."""
+async def chore_execute(
+    client: GrocyClient, chore: str, done_by: int | None = None, tracked_time: str | None = None
+) -> str:
+    """Execute (mark as done) a chore, at `tracked_time` or now.
+
+    `tracked_time` is a date (`YYYY-MM-DD`), which Grocy takes for a chore, or a date and time
+    as `grocy_time_input` takes it. A chore that Grocy tracks by date only keeps the day.
+    """
+    if tracked_time is not None:
+        text = tracked_time.strip()
+        if is_iso_date(text):
+            tracked_time = text
+        else:
+            try:
+                tracked_time = await grocy_time_input(client, text, "tracked_time")
+            except GrocyValidationError as error:
+                raise GrocyValidationError(
+                    f"{error} A date such as '2026-12-19' is taken too."
+                ) from None
     chore_id = await resolve_chore(client, chore)
-    await client.execute_chore(chore_id, done_by)
-    return f"Chore '{chore}' executed."
+    await client.execute_chore(chore_id, done_by, tracked_time)
+    at = f" at {tracked_time}" if tracked_time is not None else ""
+    return f"Chore '{chore}' executed{at}."
 
 
 async def chore_undo(client: GrocyClient, chore: str) -> str:

@@ -40,7 +40,8 @@ from a loose name first looks it up with `discover_candidates_tool` or `stock_se
 1. `stock_expiring_tool` — find expiring or below-minimum products
 2. `chores_overdue_tool` — find overdue household chores
 3. `shopping_list_add_missing_tool` — auto-add understocked products to shopping list
-4. For each overdue chore: `chore_execute_tool("Vacuum living room")` — mark as done
+4. For each overdue chore: `chore_execute_tool("Vacuum living room")` — mark as done; one done
+   earlier gets `tracked_time`, e.g. `"2026-12-19"`, so its next date counts from then
 
 ### "Correct a wrong entry or booking"
 
@@ -173,6 +174,7 @@ grocy recipes details "Spaghetti Bolognese"
 grocy recipes add-to-shopping "Spaghetti Bolognese"
 grocy chores overdue
 grocy chores execute "Vacuum living room"
+grocy chores execute "Water plants" --tracked-time 2026-12-19
 
 # Workflow preview/apply
 grocy --json workflow match-products-preview '[{"label":"whole milk","quantity":2}]'

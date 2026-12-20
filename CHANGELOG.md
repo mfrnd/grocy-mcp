@@ -145,6 +145,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the shopping lists and writes nothing; `workflow_meal_plan_shopping_apply_tool` (`grocy workflow
   meal-plan-shopping-apply`) writes the confirmed actions exactly and refuses one whose line
   changed since the preview. The contract is in `docs/workflows.md`
+- **When a chore or task was done**: `chore_execute_tool` takes `tracked_time` (`grocy chores
+  execute --tracked-time`) and `task_complete_tool` takes `done_time` (`grocy tasks complete
+  --done-time`), so a chore done yesterday advances its schedule from yesterday. They take a time
+  as the battery tool does, and a chore also a date alone; any other form, which Grocy would
+  replace with the current time without an error, is refused
 
 ### Changed
 
