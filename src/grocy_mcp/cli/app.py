@@ -102,7 +102,7 @@ from grocy_mcp.core.reference_data import (
     search_entity_candidates,
     search_entity_candidates_data,
 )
-from grocy_mcp.core.resolve import resolve_product, resolve_recipe
+from grocy_mcp.core.resolve import best_match, resolve_product, resolve_recipe
 from grocy_mcp.core.shopping import (
     shopping_list_add,
     shopping_list_add_missing,
@@ -186,6 +186,7 @@ app.add_typer(workflow_app, name="workflow")
 _cli_url: str | None = None
 _cli_api_key: str | None = None
 _output_json: bool = False
+_best_match: bool = False
 
 _CATALOG_ENTITY_ALIASES = {
     "shopping-lists": "shopping_lists",
@@ -209,8 +210,15 @@ _CATALOG_ENTITY_ALIASES = {
 
 
 def _run(coro):
-    """Run an async coroutine synchronously."""
-    return asyncio.run(coro)
+    """Run an async coroutine synchronously.
+
+    With `--best-match`, a name with no exact match resolves to its single best candidate, said
+    on stderr as it is taken, before the command acts on it.
+    """
+    if not _best_match:
+        return asyncio.run(coro)
+    with best_match(lambda pick: typer.echo(pick, err=True)):
+        return asyncio.run(coro)
 
 
 def _exec(coro) -> None:
@@ -348,12 +356,19 @@ def main_callback(
     output_json: bool = typer.Option(
         False, "--json", help="Output raw JSON instead of formatted text."
     ),
+    use_best_match: bool = typer.Option(
+        False,
+        "--best-match",
+        help="Take the single best candidate for a name that matches nothing exactly, and say "
+        "which on stderr. Without it, such a name is refused with the closest candidates.",
+    ),
 ) -> None:
     """Grocy CLI — control your Grocy instance from the command line."""
-    global _cli_url, _cli_api_key, _output_json
+    global _cli_url, _cli_api_key, _output_json, _best_match
     _cli_url = url
     _cli_api_key = api_key
     _output_json = output_json
+    _best_match = use_best_match
 
 
 # -------------------------------------------------------------------- Stock

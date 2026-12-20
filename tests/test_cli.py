@@ -785,3 +785,20 @@ def test_description_length_is_a_number_or_full():
 
     assert result.exit_code == 2
     assert "or full" in result.output
+
+
+def test_best_match_takes_the_best_candidate_and_says_so_on_stderr():
+    with patch("grocy_mcp.cli.app._client") as mock_client_factory:
+        mock_client = MagicMock()
+        mock_client.get_objects = AsyncMock(return_value=[{"id": 40, "name": "Kitchen scale"}])
+        mock_client.get_object = AsyncMock(return_value={"id": 40, "name": "Kitchen scale"})
+        mock_client_factory.return_value.__aenter__.return_value = mock_client
+        refused = runner.invoke(app, ["equipment", "details", "scale"])
+        picked = runner.invoke(app, ["--best-match", "--json", "equipment", "details", "scale"])
+
+    assert refused.exit_code == 1
+    assert "Closest: Kitchen scale (40)" in refused.stderr
+    assert picked.exit_code == 0
+    assert picked.stderr == 'Using "Kitchen scale" (40) for "scale".\n'
+    assert json.loads(picked.stdout)["id"] == 40
+    mock_client.get_object.assert_awaited_once_with("equipment", 40)

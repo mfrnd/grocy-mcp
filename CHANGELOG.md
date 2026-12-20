@@ -125,6 +125,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each description shown, as one line of plain text, 100 by default; 0 leaves them out. For
   recipes and equipment, `full` shows each whole description in the chosen format, in the CLI's
   text output as an indented block under its item
+- **`--best-match`** for the CLI: a name that matches nothing exactly resolves to the one
+  candidate that holds it as whole words ("milk" in "Whole milk") or is it with a typo, word for
+  word and with the same numbers ("tomatos" for "Tomatoes"), said on stderr as it is taken, before the command acts on it
+  (`Using "Tomatoes" (40) for "tomatos".`), and only when no other candidate comes close.
+  A name inside a longer word ("tea" in "Steak", "milk" in "Milkshake" or "Milk-chocolate"),
+  short words spelt alike ("peas" and "Pears"), another number or code ("Ibuprofen 400mg" and
+  "Ibuprofen 200mg", "Battery AAA" and "Battery AA"), a typo of one word of a longer name
+  ("chiken" and "Chicken soup"), or a second close candidate ("tomato" against "Tomatoes" and
+  "Tomato sauce") are refused as without the option
+- **Ranked search**: `discover_candidates_tool` (and `grocy discover search`) ranks candidates
+  by name: exact, then names that start with the query, names with a word that starts with it,
+  names that hold it, and names spelt nearly like it; then items that hold it in another field.
+  Each candidate's `match` says which. The MCP server's instructions state the name rule
 
 ### Changed
 
@@ -209,6 +222,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `equipment_list_tool`, so that a whole description with line breaks stays one value.
   `equipment_list_tool` shows the start of each description by default instead of all of it;
   `description_length="full"` shows all of it
+- **Breaking: names must be exact.** Every tool that takes a product, recipe, chore, location,
+  battery or equipment name, read or write, takes only an exact name, ignoring case, spacing
+  and Unicode form, or a numeric ID. A partial name such as "cream" used to act on the single
+  item containing it (the ice cream); it is now refused with the five closest candidates and
+  their IDs, and nothing is done. Names that differ only in case or spacing are refused as
+  ambiguous unless one is given exactly as stored. `recipe_create_by_name_tool` resolves every
+  ingredient first and creates no recipe when one is not found. The idea of refusing partial
+  names for changes is adopted from Eugene Archibald's fork
 
 ### Removed
 
@@ -306,6 +327,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   battery that Grocy never has, and `grocy equipment list` and `details` showed descriptions as
   Grocy's raw HTML. The list asks for equipment only; the CLI's text output shows descriptions as
   plain text, the list cut to 100 characters
+- **Recipe names** were also matched against the hidden recipes Grocy keeps for each meal-plan
+  day and week; names now resolve against real recipes only, as `recipes_list_tool` lists them,
+  and `discover_candidates_tool` leaves the hidden ones out too
 
 ## [0.2.0] - 2026-04-01
 

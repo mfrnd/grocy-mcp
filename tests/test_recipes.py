@@ -232,19 +232,19 @@ async def test_recipe_create_by_name(mock_client):
     )
 
 
-async def test_recipe_create_by_name_reports_grocy_errors_and_continues(mock_client):
-    mock_client.create_object.return_value = 10
+async def test_recipe_create_by_name_creates_nothing_when_an_ingredient_is_not_found(
+    mock_client,
+):
     ingredients = [{"product": "Nope", "amount": 1}, {"product": "Egg", "amount": 3}]
-    with patch(
-        "grocy_mcp.core.recipes.resolve_product",
-        side_effect=[GrocyResolveError("no match"), 2],
+    with (
+        patch(
+            "grocy_mcp.core.recipes.resolve_product",
+            side_effect=[GrocyResolveError("no match"), 2],
+        ),
+        pytest.raises(GrocyResolveError, match=r"No recipe was created: .*Nope \(no match\)"),
     ):
-        result = await recipe_create_by_name(mock_client, "Cake", ingredients=ingredients)
-    assert "1 ingredient(s)" in result
-    assert "Failed ingredients: Nope (no match)" in result
-    mock_client.create_object.assert_any_call(
-        "recipes_pos", {"recipe_id": 10, "product_id": 2, "amount": 3}
-    )
+        await recipe_create_by_name(mock_client, "Cake", ingredients=ingredients)
+    mock_client.create_object.assert_not_called()
 
 
 async def test_recipe_create_by_name_reports_api_errors_on_ingredient(mock_client):

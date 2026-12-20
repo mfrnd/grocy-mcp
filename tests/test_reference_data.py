@@ -45,7 +45,28 @@ async def test_search_entity_candidates_data_for_products():
 
     result = await search_entity_candidates_data(client, "products", "milk")
 
-    assert result == [{"id": 1, "label": "Whole Milk", "summary": ["description=Organic"]}]
+    assert result == [
+        {"id": 1, "label": "Whole Milk", "match": "word", "summary": ["description=Organic"]}
+    ]
+
+
+async def test_search_ranks_by_name_before_other_fields():
+    client = AsyncMock()
+    client.get_objects.return_value = [
+        {"id": 1, "name": "Oat drink", "description": "Like milk"},
+        {"id": 2, "name": "Almond milk"},
+        {"id": 3, "name": "Milk"},
+        {"id": 4, "name": "Milkshake"},
+    ]
+
+    result = await search_entity_candidates_data(client, "products", "milk")
+
+    assert [(c["id"], c["match"]) for c in result] == [
+        (3, "exact"),
+        (4, "prefix"),
+        (2, "word"),
+        (1, "other field"),
+    ]
 
 
 async def test_describe_entity_data_marks_read_only_views():

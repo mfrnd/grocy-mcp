@@ -7,6 +7,10 @@ interfaces call the same code, so every flow here works either way.
 
 These are practical multi-step flows an AI agent can perform by chaining grocy-mcp tools together.
 
+Names are exact, ignoring case and spacing, or numeric IDs. A name that matches nothing exactly
+is refused with the closest candidates and their IDs, and nothing is done; a flow that starts
+from a loose name first looks it up with `discover_candidates_tool` or `stock_search_tool`.
+
 ### "What can I cook tonight?"
 
 1. `recipes_list_tool` — see all available recipes
@@ -130,7 +134,14 @@ grocy entity ...
 
 `grocy --help` and `grocy <group> --help` list every command. `--json`, given before the group,
 switches the list, view and report commands to machine-readable output. `--url` and `--api-key`
-override the configured Grocy for one call.
+override the configured Grocy for one call. `--best-match` takes, for a name that matches nothing
+exactly, the one candidate that holds it as whole words or is it with a typo, instead of
+refusing it, and says which on stderr:
+
+```bash
+grocy --best-match stock consume tomatos 2
+# Using "Tomatoes" (40) for "tomatos".
+```
 
 ```bash
 # Stock and shopping
