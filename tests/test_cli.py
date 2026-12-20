@@ -289,7 +289,7 @@ def test_cli_error_json_mode():
 
 def test_cli_tasks_list_command():
     """Tasks list should work through the CLI."""
-    with patch("grocy_mcp.cli.app.tasks_list", new_callable=AsyncMock) as mock_fn:
+    with patch("grocy_mcp.cli.app.task_list", new_callable=AsyncMock) as mock_fn:
         mock_fn.return_value = "Tasks:\n  [1] Buy milk"
         with patch("grocy_mcp.cli.app._client") as mock_cf:
             mock_cf.return_value.__aenter__.return_value = MagicMock()
@@ -301,7 +301,7 @@ def test_cli_tasks_list_command():
 
 def test_cli_locations_list_command():
     """Locations list should work through the CLI."""
-    with patch("grocy_mcp.cli.app.locations_list", new_callable=AsyncMock) as mock_fn:
+    with patch("grocy_mcp.cli.app.location_list", new_callable=AsyncMock) as mock_fn:
         mock_fn.return_value = "Locations:\n  [1] Fridge"
         with patch("grocy_mcp.cli.app._client") as mock_cf:
             mock_cf.return_value.__aenter__.return_value = MagicMock()
@@ -401,7 +401,7 @@ def test_workflow_match_products_preview_invalid_json():
 
 def test_catalog_list_json_output():
     """Catalog list should return raw structured rows in --json mode."""
-    with patch("grocy_mcp.cli.app.list_entity_records", new_callable=AsyncMock) as mock_fn:
+    with patch("grocy_mcp.cli.app.catalog_list_data", new_callable=AsyncMock) as mock_fn:
         mock_fn.return_value = [{"id": 1, "name": "Pantry"}]
         with patch("grocy_mcp.cli.app._client") as mock_cf:
             mock_client = MagicMock()
@@ -512,7 +512,9 @@ def test_best_match_takes_the_best_candidate_and_says_so_on_stderr():
 
 
 def test_meal_plan_shopping_passes_the_window_and_the_list():
-    with patch("grocy_mcp.cli.app.meal_plan_shopping", new_callable=AsyncMock) as mock_shopping:
+    with patch(
+        "grocy_mcp.cli.app.meal_plan_add_to_shopping_list", new_callable=AsyncMock
+    ) as mock_shopping:
         mock_shopping.return_value = "ok"
         with patch("grocy_mcp.cli.app._client") as mock_client_factory:
             mock_client = MagicMock()
@@ -535,8 +537,12 @@ def test_the_meal_plan_shopping_preview_prints_its_json_and_the_apply_takes_it()
         "actions": [{"action": "add", "product_id": 1, "list_id": 1, "amount": 2}],
     }
     with (
-        patch("grocy_mcp.cli.app.meal_plan_shopping_preview_data", new_callable=AsyncMock) as prev,
-        patch("grocy_mcp.cli.app.meal_plan_shopping_apply_data", new_callable=AsyncMock) as apply,
+        patch(
+            "grocy_mcp.cli.app.workflow_meal_plan_shopping_preview_data", new_callable=AsyncMock
+        ) as prev,
+        patch(
+            "grocy_mcp.cli.app.workflow_meal_plan_shopping_apply_data", new_callable=AsyncMock
+        ) as apply,
         patch("grocy_mcp.cli.app._client") as mock_client_factory,
     ):
         prev.return_value = preview

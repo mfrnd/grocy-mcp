@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from grocy_mcp.core.system import entity_list, entity_manage, system_info, userfields_set
+from grocy_mcp.core.system import entity_list, entity_manage, entity_set_userfields, system_info
 from grocy_mcp.exceptions import GrocyValidationError
 
 
@@ -91,8 +91,10 @@ async def test_entity_manage_create_empty_data(mock_client):
     assert "42" in result
 
 
-async def test_userfields_set(mock_client):
-    result = await userfields_set(mock_client, "products", 87, {"ai_notes": "Prefer paprika"})
+async def test_entity_set_userfields(mock_client):
+    result = await entity_set_userfields(
+        mock_client, "products", 87, {"ai_notes": "Prefer paprika"}
+    )
     mock_client.update_userfields.assert_called_once_with(
         "products", 87, {"ai_notes": "Prefer paprika"}
     )
@@ -101,13 +103,13 @@ async def test_userfields_set(mock_client):
 
 async def test_userfields_set_empty_data(mock_client):
     with pytest.raises(GrocyValidationError, match="non-empty object"):
-        await userfields_set(mock_client, "products", 87, {})
+        await entity_set_userfields(mock_client, "products", 87, {})
     mock_client.update_userfields.assert_not_called()
 
 
 async def test_userfields_set_non_dict_data(mock_client):
     with pytest.raises(GrocyValidationError, match="non-empty object"):
-        await userfields_set(mock_client, "products", 87, ["not", "a", "dict"])
+        await entity_set_userfields(mock_client, "products", 87, ["not", "a", "dict"])
     mock_client.update_userfields.assert_not_called()
 
 

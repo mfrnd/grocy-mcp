@@ -133,7 +133,7 @@ def _split_amounts(info: dict) -> tuple[float, float, float]:
     return total, opened, max(total - opened, 0.0)
 
 
-async def stock_product_info(client: GrocyClient, product: str) -> str:
+async def stock_info(client: GrocyClient, product: str) -> str:
     """Return detailed stock information for a specific product."""
     product_id = await resolve_product(client, product)
     info = await client.get_stock_product(product_id)
@@ -715,7 +715,7 @@ async def stock_search(client: GrocyClient, query: str, include_userfields: bool
     return "\n".join(lines)
 
 
-async def stock_barcode_lookup(client: GrocyClient, barcode: str) -> str:
+async def stock_barcode(client: GrocyClient, barcode: str) -> str:
     """Look up stock information by barcode."""
     info = await client.get_stock_by_barcode(barcode)
     product = info.get("product") or {}
@@ -751,7 +751,7 @@ async def stock_entries_data(
     return result
 
 
-async def stock_entry_edit(
+async def stock_edit_entry(
     client: GrocyClient,
     entry_id: int,
     amount: float | None = None,

@@ -6,7 +6,7 @@ from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.utils import grocy_time_input, require_dates
 
 
-async def tasks_list(client: GrocyClient, show_done: bool = False) -> str:
+async def task_list(client: GrocyClient, show_done: bool = False) -> str:
     """Return a formatted list of tasks."""
     tasks = await client.get_objects("tasks") if show_done else await client.get_tasks()
     if show_done:

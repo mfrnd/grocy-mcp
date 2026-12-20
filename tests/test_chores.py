@@ -9,9 +9,9 @@ import pytest
 from grocy_mcp.core.chores import (
     chore_create,
     chore_execute,
+    chore_list,
+    chore_overdue,
     chore_undo,
-    chores_list,
-    chores_overdue,
 )
 from grocy_mcp.exceptions import GrocyValidationError
 
@@ -52,7 +52,7 @@ async def test_chores_list(mock_client):
             "next_estimated_execution_time": "2999-12-31 23:59:59",
         }
     )
-    result = await chores_list(mock_client)
+    result = await chore_list(mock_client)
     assert result.splitlines() == [
         "Chores:",
         "  [1] Vacuum — next: 2026-01-01 10:00:00",
@@ -76,7 +76,7 @@ async def test_chores_overdue_goes_by_grocys_local_time(mock_client):
     ]
     # 18:30 where Grocy runs, whatever this machine's clock or time zone says
     mock_client.get_local_time.return_value = datetime(2026, 12, 19, 18, 30)
-    result = await chores_overdue(mock_client)
+    result = await chore_overdue(mock_client)
     assert result.splitlines() == ["Overdue chores:", "  Bins — was due: 2026-12-19 18:00:00"]
 
 
@@ -190,5 +190,5 @@ async def test_chore_undo_no_executions(mock_client):
 
 async def test_chores_list_empty(mock_client):
     mock_client.get_chores.return_value = []
-    result = await chores_list(mock_client)
+    result = await chore_list(mock_client)
     assert result == "No chores found."

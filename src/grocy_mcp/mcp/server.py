@@ -21,23 +21,23 @@ from starlette.responses import PlainTextResponse
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.config import Config, configured_key_sources, load_config, load_url
 from grocy_mcp.core.batteries import (
-    batteries_due_data,
-    batteries_list_data,
-    batteries_overdue_data,
     battery_charge,
     battery_create,
-    battery_cycle_history_data,
     battery_details_data,
+    battery_due_data,
+    battery_history_data,
+    battery_list_data,
+    battery_overdue_data,
     battery_undo_cycle,
     battery_update,
 )
-from grocy_mcp.core.calendar import calendar_ical_export, calendar_summary_data
+from grocy_mcp.core.calendar import calendar_ical, calendar_summary_data
 from grocy_mcp.core.chores import (
     chore_create,
     chore_execute,
+    chore_list,
+    chore_overdue,
     chore_undo,
-    chores_list,
-    chores_overdue,
 )
 from grocy_mcp.core.descriptions import (
     LIST_DESCRIPTION_LENGTH,
@@ -61,41 +61,41 @@ from grocy_mcp.core.files import (
     print_shopping_list_thermal,
     print_stock_entry_label,
 )
-from grocy_mcp.core.locations import location_create, locations_list
+from grocy_mcp.core.locations import location_create, location_list
 from grocy_mcp.core.meal_plan import (
     meal_plan_add,
+    meal_plan_add_to_shopping_list,
     meal_plan_list,
     meal_plan_remove,
-    meal_plan_shopping,
-    meal_plan_shopping_apply_data,
-    meal_plan_shopping_preview_data,
     meal_plan_summary_data,
+    workflow_meal_plan_shopping_apply_data,
+    workflow_meal_plan_shopping_preview_data,
 )
-from grocy_mcp.core.products import product_copy_data, product_create_data, products_list_data
+from grocy_mcp.core.products import product_copy_data, product_create_data, product_list_data
 from grocy_mcp.core.recipes import (
     recipe_add_ingredient,
-    recipe_add_to_shopping,
+    recipe_add_to_shopping_list,
     recipe_consume,
     recipe_consume_preview,
     recipe_create,
     recipe_create_by_name,
     recipe_details,
     recipe_fulfillment,
+    recipe_list_data,
     recipe_remove_ingredient,
     recipe_update,
-    recipes_list_data,
 )
 from grocy_mcp.core.reference_data import (
-    describe_entity_data,
-    discover_entity_fields_data,
-    entity_create_view,
-    entity_update_view,
-    list_entity_records,
-    search_entity_candidates_data,
+    catalog_create,
+    catalog_list_data,
+    catalog_update,
+    discover_candidates_data,
+    discover_describe_data,
+    discover_fields_data,
 )
 from grocy_mcp.core.shopping import (
     shopping_list_add,
-    shopping_list_add_missing,
+    shopping_list_add_below_min_stock,
     shopping_list_clear,
     shopping_list_remove,
     shopping_list_set_amount,
@@ -105,25 +105,25 @@ from grocy_mcp.core.shopping import (
 )
 from grocy_mcp.core.stock import (
     stock_add,
-    stock_barcode_lookup,
+    stock_barcode,
     stock_by_location_data,
     stock_consume,
+    stock_edit_entry,
     stock_entries_data,
-    stock_entry_edit,
     stock_expiring,
+    stock_info,
     stock_inventory,
     stock_levels_data,
     stock_open,
     stock_overview,
-    stock_product_info,
     stock_search,
     stock_transfer,
     stock_undo,
 )
 from grocy_mcp.core.stock_journal import stock_journal
 from grocy_mcp.core.stock_usage import stock_usage_stats_data
-from grocy_mcp.core.system import entity_list, entity_manage, system_info, userfields_set
-from grocy_mcp.core.tasks import task_complete, task_create, task_delete, task_undo, tasks_list
+from grocy_mcp.core.system import entity_list, entity_manage, entity_set_userfields, system_info
+from grocy_mcp.core.tasks import task_complete, task_create, task_delete, task_list, task_undo
 from grocy_mcp.core.workflows import (
     workflow_match_products_preview_data,
     workflow_shopping_reconcile_apply_data,
@@ -407,7 +407,7 @@ def create_mcp_server(
                                  (URL-encoded values are decoded), e.g. {"ai_notes": "hakket"}.
         """
         async with _get_client() as client:
-            return await products_list_data(
+            return await product_list_data(
                 client, fields, userfields_set, userfields_match, userfields_contains
             )
 
@@ -521,7 +521,7 @@ def create_mcp_server(
             open: Mark the entry as opened (true) or unopened (false).
         """
         async with _get_client() as client:
-            return await stock_entry_edit(
+            return await stock_edit_entry(
                 client, entry_id, amount, best_before_date, price, purchased_date, location, open
             )
 
@@ -566,7 +566,7 @@ def create_mcp_server(
             product: Product name (e.g. "Milk") or numeric product ID.
         """
         async with _get_client() as client:
-            return await stock_product_info(client, product)
+            return await stock_info(client, product)
 
     @mcp.tool(tags={"stock"})
     async def stock_add_tool(
@@ -736,7 +736,7 @@ def create_mcp_server(
             barcode: The exact barcode string (e.g. "5000112637922").
         """
         async with _get_client() as client:
-            return await stock_barcode_lookup(client, barcode)
+            return await stock_barcode(client, barcode)
 
     # --------------------------------------------------------------- Shopping
 
@@ -829,7 +829,7 @@ def create_mcp_server(
             list_id: Shopping list ID to add missing products to (default 1).
         """
         async with _get_client() as client:
-            return await shopping_list_add_missing(client, list_id)
+            return await shopping_list_add_below_min_stock(client, list_id)
 
     @mcp.tool(tags={"shopping"})
     async def shopping_list_set_amount_tool(item_id: int, amount: float) -> str:
@@ -879,7 +879,7 @@ def create_mcp_server(
                 "plain" or "html", Grocy's own value.
         """
         async with _get_client() as client:
-            return await recipes_list_data(client, description_length, description_format)
+            return await recipe_list_data(client, description_length, description_format)
 
     @mcp.tool(tags={"recipes"})
     async def recipe_details_tool(
@@ -944,7 +944,7 @@ def create_mcp_server(
             recipe: Recipe name (e.g. "Spaghetti Bolognese") or numeric recipe ID.
         """
         async with _get_client() as client:
-            return await recipe_add_to_shopping(client, recipe)
+            return await recipe_add_to_shopping_list(client, recipe)
 
     @mcp.tool(tags={"recipes"})
     async def recipe_create_tool(
@@ -1066,7 +1066,7 @@ def create_mcp_server(
         Use this to see what chores exist and when they are due next.
         """
         async with _get_client() as client:
-            return await chores_list(client)
+            return await chore_list(client)
 
     @mcp.tool(tags={"chores"})
     async def chores_overdue_tool() -> str:
@@ -1075,7 +1075,7 @@ def create_mcp_server(
         Returns only chores where the next execution time is in the past.
         """
         async with _get_client() as client:
-            return await chores_overdue(client)
+            return await chore_overdue(client)
 
     @mcp.tool(tags={"chores"})
     async def chore_execute_tool(
@@ -1154,7 +1154,7 @@ def create_mcp_server(
         Shows location names, IDs, and whether each is a freezer.
         """
         async with _get_client() as client:
-            return await locations_list(client)
+            return await location_list(client)
 
     @mcp.tool(tags={"stock"})
     async def location_create_tool(
@@ -1218,7 +1218,7 @@ def create_mcp_server(
             show_done: If true, also include completed tasks.
         """
         async with _get_client() as client:
-            return await tasks_list(client, show_done)
+            return await task_list(client, show_done)
 
     @mcp.tool(tags={"tasks"})
     async def task_create_tool(
@@ -1339,7 +1339,7 @@ def create_mcp_server(
             list_id: Shopping list to put the amounts on (default 1).
         """
         async with _get_client() as client:
-            return await meal_plan_shopping(client, start_date, end_date, list_id)
+            return await meal_plan_add_to_shopping_list(client, start_date, end_date, list_id)
 
     @mcp.tool(tags={"meal-plan"})
     async def meal_plan_summary_tool(
@@ -1369,7 +1369,7 @@ def create_mcp_server(
         and products_average_price.
         """
         async with _get_client() as client:
-            return await list_entity_records(client, entity, query)
+            return await catalog_list_data(client, entity, query)
 
     @mcp.tool(tags={"catalog"})
     async def catalog_details_tool(entity: str, obj_id: int) -> dict:
@@ -1382,14 +1382,14 @@ def create_mcp_server(
         """Create a record in a writable first-class catalog entity."""
         parsed_data = _parse_json_arg(data, "data")
         async with _get_client() as client:
-            return await entity_create_view(client, entity, parsed_data)
+            return await catalog_create(client, entity, parsed_data)
 
     @mcp.tool(tags={"catalog"})
     async def catalog_update_tool(entity: str, obj_id: int, data: str) -> str:
         """Update a record in a writable first-class catalog entity."""
         parsed_data = _parse_json_arg(data, "data")
         async with _get_client() as client:
-            return await entity_update_view(client, entity, obj_id, parsed_data)
+            return await catalog_update(client, entity, obj_id, parsed_data)
 
     # -------------------------------------------------------------- Batteries
 
@@ -1397,7 +1397,7 @@ def create_mcp_server(
     async def batteries_list_tool() -> list[dict]:
         """List batteries with next estimated charge times."""
         async with _get_client() as client:
-            return await batteries_list_data(client)
+            return await battery_list_data(client)
 
     @mcp.tool(tags={"batteries"})
     async def battery_details_tool(battery: str) -> dict:
@@ -1409,13 +1409,13 @@ def create_mcp_server(
     async def batteries_due_tool(days: int = 7) -> list[dict]:
         """Return batteries due within the next given number of days."""
         async with _get_client() as client:
-            return await batteries_due_data(client, days)
+            return await battery_due_data(client, days)
 
     @mcp.tool(tags={"batteries"})
     async def batteries_overdue_tool() -> list[dict]:
         """Return batteries that are already overdue for charging."""
         async with _get_client() as client:
-            return await batteries_overdue_data(client)
+            return await battery_overdue_data(client)
 
     @mcp.tool(tags={"batteries"})
     async def battery_charge_tool(battery: str, tracked_time: str | None = None) -> str:
@@ -1434,7 +1434,7 @@ def create_mcp_server(
     async def battery_history_tool(battery: str) -> list[dict]:
         """Return charge-cycle history for a battery."""
         async with _get_client() as client:
-            return await battery_cycle_history_data(client, battery)
+            return await battery_history_data(client, battery)
 
     @mcp.tool(tags={"batteries"})
     async def battery_undo_cycle_tool(cycle_id: int) -> str:
@@ -1560,7 +1560,7 @@ def create_mcp_server(
     async def calendar_ical_tool() -> dict:
         """Return the raw Grocy iCal export."""
         async with _get_client() as client:
-            return {"content": await calendar_ical_export(client)}
+            return {"content": await calendar_ical(client)}
 
     @mcp.tool(tags={"calendar"})
     async def calendar_sharing_link_tool() -> dict:
@@ -1658,21 +1658,19 @@ def create_mcp_server(
                 of plain text (default 100); 0 leaves them out.
         """
         async with _get_client() as client:
-            return await search_entity_candidates_data(
-                client, entity, query, limit, description_length
-            )
+            return await discover_candidates_data(client, entity, query, limit, description_length)
 
     @mcp.tool(tags={"core"})
     async def describe_entity_tool(entity: str) -> dict:
         """Describe a Grocy entity and its discovered fields."""
         async with _get_client() as client:
-            return await describe_entity_data(client, entity)
+            return await discover_describe_data(client, entity)
 
     @mcp.tool(tags={"core"})
     async def discover_fields_tool(entity: str) -> dict:
         """Return discovered sample fields for a Grocy entity."""
         async with _get_client() as client:
-            return await discover_entity_fields_data(client, entity)
+            return await discover_fields_data(client, entity)
 
     # --------------------------------------------------------------- Workflow
 
@@ -1808,7 +1806,9 @@ def create_mcp_server(
             `warnings`, such as meals planned at 1 serving.
         """
         async with _get_client() as client:
-            return await meal_plan_shopping_preview_data(client, start_date, end_date, list_id)
+            return await workflow_meal_plan_shopping_preview_data(
+                client, start_date, end_date, list_id
+            )
 
     @mcp.tool(tags={"workflow"})
     async def workflow_meal_plan_shopping_apply_tool(actions: str) -> dict:
@@ -1826,7 +1826,7 @@ def create_mcp_server(
         """
         parsed_actions = _parse_json_arg(actions, "actions")
         async with _get_client() as client:
-            return await meal_plan_shopping_apply_data(client, parsed_actions)
+            return await workflow_meal_plan_shopping_apply_data(client, parsed_actions)
 
     # ----------------------------------------------------------------- System
 
@@ -1928,7 +1928,7 @@ def create_mcp_server(
                 "userfields_set_tool requires a non-empty object of field values."
             )
         async with _get_client() as client:
-            return await userfields_set(client, entity, obj_id, parsed_data)
+            return await entity_set_userfields(client, entity, obj_id, parsed_data)
 
     if toolsets is not None:
         mcp.enable(tags={"core", *toolsets}, only=True)

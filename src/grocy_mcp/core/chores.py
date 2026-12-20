@@ -13,7 +13,7 @@ def _chore_name(entry: dict) -> str:
     return entry.get("chore_name") or f"Chore {entry.get('chore_id')}"
 
 
-async def chores_list(client: GrocyClient) -> str:
+async def chore_list(client: GrocyClient) -> str:
     """Return a formatted list of all chores."""
     chores = await client.get_chores()
     if not chores:
@@ -30,7 +30,7 @@ async def chores_list(client: GrocyClient) -> str:
     return "\n".join(lines)
 
 
-async def chores_overdue(client: GrocyClient) -> str:
+async def chore_overdue(client: GrocyClient) -> str:
     """Return chores that are overdue (next execution time is in the past)."""
     chores = await client.get_chores()
     now = await client.get_local_time()

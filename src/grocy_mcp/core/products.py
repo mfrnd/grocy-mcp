@@ -63,7 +63,7 @@ def _select_fields(product: dict, fields: list[str]) -> dict:
     return selected
 
 
-async def products_list_data(
+async def product_list_data(
     client: GrocyClient,
     fields: list[str] | None = None,
     userfields_set: list[str] | None = None,

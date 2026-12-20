@@ -231,7 +231,7 @@ def _day_before(day: str) -> str:
     return (date.fromisoformat(day) - timedelta(days=1)).isoformat()
 
 
-async def meal_plan_shopping_preview_data(
+async def workflow_meal_plan_shopping_preview_data(
     client: GrocyClient,
     start_date: str | None = None,
     end_date: str | None = None,
@@ -255,8 +255,8 @@ async def meal_plan_shopping_preview_data(
     shopping list" setting does not apply: the lists are always netted once.
 
     Returns:
-        `actions` to pass to `meal_plan_shopping_apply_data` as they are, `products` with how
-        each product's amount came about, and `warnings`.
+        `actions` to pass to `workflow_meal_plan_shopping_apply_data` as they are, `products`
+        with how each product's amount came about, and `warnings`.
     """
     require_dates(start_date=start_date or None, end_date=end_date or None)
     today = (await client.get_local_time()).date().isoformat()
@@ -397,7 +397,9 @@ async def meal_plan_shopping_preview_data(
     return result
 
 
-async def meal_plan_shopping_apply_data(client: GrocyClient, actions: list[dict] | object) -> dict:
+async def workflow_meal_plan_shopping_apply_data(
+    client: GrocyClient, actions: list[dict] | object
+) -> dict:
     """Write the actions of a meal-plan shopping preview, exactly as they stand.
 
     Nothing is worked out again. An action whose line changed since the preview is refused:
@@ -461,7 +463,7 @@ def _window(preview: dict) -> str:
     )
 
 
-def meal_plan_shopping_preview_text(preview: dict) -> str:
+def workflow_meal_plan_shopping_preview(preview: dict) -> str:
     """The preview for people to read."""
     actions = preview["actions"]
     if not actions:
@@ -482,7 +484,7 @@ def meal_plan_shopping_preview_text(preview: dict) -> str:
     return "\n".join([*lines, *preview["warnings"]])
 
 
-async def meal_plan_shopping(
+async def meal_plan_add_to_shopping_list(
     client: GrocyClient,
     start_date: str | None = None,
     end_date: str | None = None,
@@ -490,14 +492,14 @@ async def meal_plan_shopping(
 ) -> str:
     """Work out what the planned meals need and put it on a shopping list in one step.
 
-    The same as `meal_plan_shopping_preview_data` followed by `meal_plan_shopping_apply_data`
+    The same as `workflow_meal_plan_shopping_preview_data` followed by `workflow_meal_plan_shopping_apply_data`
     with all of its actions; see there.
     """
-    preview = await meal_plan_shopping_preview_data(client, start_date, end_date, list_id)
+    preview = await workflow_meal_plan_shopping_preview_data(client, start_date, end_date, list_id)
     if not preview["actions"]:
-        return meal_plan_shopping_preview_text(preview)
-    await meal_plan_shopping_apply_data(client, preview["actions"])
-    text = meal_plan_shopping_preview_text(preview)
+        return workflow_meal_plan_shopping_preview(preview)
+    await workflow_meal_plan_shopping_apply_data(client, preview["actions"])
+    text = workflow_meal_plan_shopping_preview(preview)
     return text.replace("Would put on shopping list", "Put on shopping list", 1)
 
 

@@ -6,16 +6,16 @@ import pytest
 
 from grocy_mcp.core.recipes import (
     recipe_add_ingredient,
-    recipe_add_to_shopping,
+    recipe_add_to_shopping_list,
     recipe_consume,
     recipe_consume_preview,
     recipe_create,
     recipe_create_by_name,
     recipe_details,
     recipe_fulfillment,
+    recipe_list,
     recipe_remove_ingredient,
     recipe_update,
-    recipes_list,
 )
 from grocy_mcp.exceptions import GrocyResolveError, GrocyServerError, GrocyValidationError
 
@@ -78,7 +78,7 @@ def mock_client():
 
 
 async def test_recipes_list(mock_client):
-    result = await recipes_list(mock_client)
+    result = await recipe_list(mock_client)
     assert "Pancakes" in result
     assert "Omelette" in result
 
@@ -224,7 +224,7 @@ async def test_recipe_consume_says_grocy_booked_the_product_it_produces(mock_cli
 
 async def test_recipe_add_to_shopping(mock_client):
     with patch("grocy_mcp.core.recipes.resolve_recipe", return_value=1):
-        result = await recipe_add_to_shopping(mock_client, "Pancakes")
+        result = await recipe_add_to_shopping_list(mock_client, "Pancakes")
         mock_client.add_recipe_to_shopping_list.assert_called_once_with(1)
         assert result
 
@@ -268,7 +268,7 @@ async def test_recipe_create_multiple_ingredients(mock_client):
 
 async def test_recipes_list_empty(mock_client):
     mock_client.get_recipes.return_value = []
-    result = await recipes_list(mock_client)
+    result = await recipe_list(mock_client)
     assert result == "No recipes found."
 
 
@@ -294,7 +294,7 @@ async def test_recipes_list_shows_a_short_plain_description(mock_client):
     mock_client.get_recipes.return_value = [
         {"id": 1, "name": "Pizza", "description": "<h1>Dough</h1><p>" + "word " * 100 + "</p>"}
     ]
-    line = (await recipes_list(mock_client)).splitlines()[1]
+    line = (await recipe_list(mock_client)).splitlines()[1]
     assert line.startswith("  [1] Pizza — Dough word") and line.endswith("...")
     assert len(line) < 130
 

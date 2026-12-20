@@ -2,7 +2,7 @@
 
 from unittest.mock import AsyncMock
 
-from grocy_mcp.core.locations import location_create, locations_list
+from grocy_mcp.core.locations import location_create, location_list
 
 
 async def test_locations_list():
@@ -11,7 +11,7 @@ async def test_locations_list():
         {"id": 1, "name": "Fridge", "is_freezer": 0, "description": ""},
         {"id": 2, "name": "Freezer", "is_freezer": 1, "description": "Garage freezer"},
     ]
-    result = await locations_list(client)
+    result = await location_list(client)
     assert "Fridge" in result
     assert "Freezer" in result
     assert "(freezer)" in result
@@ -23,7 +23,7 @@ async def test_locations_list():
 async def test_locations_list_empty():
     client = AsyncMock()
     client.get_objects.return_value = []
-    result = await locations_list(client)
+    result = await location_list(client)
     assert result == "No locations found."
 
 

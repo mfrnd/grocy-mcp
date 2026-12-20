@@ -13,23 +13,23 @@ import typer
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.config import load_config
 from grocy_mcp.core.batteries import (
-    batteries_due,
-    batteries_due_data,
-    batteries_list,
-    batteries_list_data,
-    batteries_overdue,
-    batteries_overdue_data,
     battery_charge,
     battery_create,
-    battery_cycle_history,
-    battery_cycle_history_data,
     battery_details,
     battery_details_data,
+    battery_due,
+    battery_due_data,
+    battery_history,
+    battery_history_data,
+    battery_list,
+    battery_list_data,
+    battery_overdue,
+    battery_overdue_data,
     battery_undo_cycle,
     battery_update,
 )
 from grocy_mcp.core.calendar import (
-    calendar_ical_export,
+    calendar_ical,
     calendar_sharing_link,
     calendar_summary,
     calendar_summary_data,
@@ -37,9 +37,9 @@ from grocy_mcp.core.calendar import (
 from grocy_mcp.core.chores import (
     chore_create,
     chore_execute,
+    chore_list,
+    chore_overdue,
     chore_undo,
-    chores_list,
-    chores_overdue,
 )
 from grocy_mcp.core.descriptions import (
     LIST_DESCRIPTION_LENGTH,
@@ -67,49 +67,49 @@ from grocy_mcp.core.files import (
     print_shopping_list_thermal,
     print_stock_entry_label,
 )
-from grocy_mcp.core.locations import location_create, locations_list
+from grocy_mcp.core.locations import location_create, location_list
 from grocy_mcp.core.meal_plan import (
     meal_plan_add,
+    meal_plan_add_to_shopping_list,
     meal_plan_list,
     meal_plan_remove,
-    meal_plan_shopping,
-    meal_plan_shopping_apply_data,
-    meal_plan_shopping_preview_data,
-    meal_plan_shopping_preview_text,
     meal_plan_summary,
     meal_plan_summary_data,
+    workflow_meal_plan_shopping_apply_data,
+    workflow_meal_plan_shopping_preview,
+    workflow_meal_plan_shopping_preview_data,
 )
-from grocy_mcp.core.products import product_copy_data, product_create_data, products_list_data
+from grocy_mcp.core.products import product_copy_data, product_create_data, product_list_data
 from grocy_mcp.core.recipes import (
     recipe_add_ingredient,
-    recipe_add_to_shopping,
+    recipe_add_to_shopping_list,
     recipe_consume,
     recipe_consume_preview,
     recipe_create,
     recipe_details,
     recipe_fulfillment,
+    recipe_list,
+    recipe_list_data,
     recipe_remove_ingredient,
     recipe_update,
-    recipes_list,
-    recipes_list_data,
 )
 from grocy_mcp.core.reference_data import (
-    describe_entity,
-    describe_entity_data,
-    discover_entity_fields,
-    discover_entity_fields_data,
-    entity_create_view,
-    entity_details_view,
-    entity_update_view,
-    list_entity_records,
-    list_entity_view,
-    search_entity_candidates,
-    search_entity_candidates_data,
+    catalog_create,
+    catalog_details,
+    catalog_list,
+    catalog_list_data,
+    catalog_update,
+    discover_candidates,
+    discover_candidates_data,
+    discover_describe,
+    discover_describe_data,
+    discover_fields,
+    discover_fields_data,
 )
 from grocy_mcp.core.resolve import best_match, resolve_product, resolve_recipe
 from grocy_mcp.core.shopping import (
     shopping_list_add,
-    shopping_list_add_missing,
+    shopping_list_add_below_min_stock,
     shopping_list_clear,
     shopping_list_remove,
     shopping_list_set_amount,
@@ -119,20 +119,20 @@ from grocy_mcp.core.shopping import (
 )
 from grocy_mcp.core.stock import (
     stock_add,
-    stock_barcode_lookup,
+    stock_barcode,
     stock_consume,
     stock_entries_data,
     stock_expiring,
+    stock_info,
     stock_inventory,
     stock_open,
     stock_overview,
-    stock_product_info,
     stock_search,
     stock_transfer,
 )
 from grocy_mcp.core.stock_journal import stock_journal
 from grocy_mcp.core.system import entity_list, entity_manage, system_info
-from grocy_mcp.core.tasks import task_complete, task_create, task_delete, task_undo, tasks_list
+from grocy_mcp.core.tasks import task_complete, task_create, task_delete, task_list, task_undo
 from grocy_mcp.core.utils import format_amount, parse_datetime
 from grocy_mcp.core.workflows import (
     workflow_match_products_preview,
@@ -439,7 +439,7 @@ def cmd_stock_product_info(product: str = typer.Argument(..., help="Product name
 
     async def _inner():
         async with _client() as client:
-            return await stock_product_info(client, product)
+            return await stock_info(client, product)
 
     _exec(_inner())
 
@@ -636,7 +636,7 @@ def cmd_stock_barcode_lookup(
 
     async def _inner():
         async with _client() as client:
-            return await stock_barcode_lookup(client, barcode)
+            return await stock_barcode(client, barcode)
 
     _exec(_inner())
 
@@ -735,7 +735,7 @@ def cmd_shopping_add_missing(
 
     async def _inner():
         async with _client() as client:
-            return await shopping_list_add_missing(client, list_id)
+            return await shopping_list_add_below_min_stock(client, list_id)
 
     _exec(_inner())
 
@@ -798,14 +798,14 @@ def cmd_recipes_list(
 
         async def _inner_json():
             async with _client() as client:
-                return await recipes_list_data(client, length, description_format)
+                return await recipe_list_data(client, length, description_format)
 
         _exec_json(_inner_json())
         return
 
     async def _inner():
         async with _client() as client:
-            return await recipes_list(
+            return await recipe_list(
                 client,
                 LIST_DESCRIPTION_LENGTH if length is None else length,
                 description_format or "plain",
@@ -892,7 +892,7 @@ def cmd_recipe_add_to_shopping(
 
     async def _inner():
         async with _client() as client:
-            return await recipe_add_to_shopping(client, recipe)
+            return await recipe_add_to_shopping_list(client, recipe)
 
     _exec(_inner())
 
@@ -1007,7 +1007,7 @@ def cmd_chores_list() -> None:
 
         async def _inner():
             async with _client() as client:
-                return await chores_list(client)
+                return await chore_list(client)
 
         _exec(_inner())
 
@@ -1026,7 +1026,7 @@ def cmd_chores_overdue() -> None:
 
     async def _inner():
         async with _client() as client:
-            return await chores_overdue(client)
+            return await chore_overdue(client)
 
     _exec(_inner())
 
@@ -1113,7 +1113,7 @@ def cmd_locations_list() -> None:
 
         async def _inner():
             async with _client() as client:
-                return await locations_list(client)
+                return await location_list(client)
 
         _exec(_inner())
 
@@ -1176,7 +1176,7 @@ def cmd_tasks_list(
 
         async def _inner():
             async with _client() as client:
-                return await tasks_list(client, show_done)
+                return await task_list(client, show_done)
 
         _exec(_inner())
 
@@ -1312,7 +1312,7 @@ def cmd_meal_plan_shopping(
 
     async def _inner():
         async with _client() as client:
-            return await meal_plan_shopping(client, start_date, end_date, list_id)
+            return await meal_plan_add_to_shopping_list(client, start_date, end_date, list_id)
 
     _exec(_inner())
 
@@ -1364,14 +1364,14 @@ def cmd_catalog_list(
 
         async def _inner_json():
             async with _client() as client:
-                return await list_entity_records(client, entity, query)
+                return await catalog_list_data(client, entity, query)
 
         _exec_json(_inner_json())
         return
 
     async def _inner():
         async with _client() as client:
-            return await list_entity_view(client, entity, query, description_length)
+            return await catalog_list(client, entity, query, description_length)
 
     _exec(_inner())
 
@@ -1394,7 +1394,7 @@ def cmd_catalog_details(
 
     async def _inner():
         async with _client() as client:
-            return await entity_details_view(client, entity, obj_id)
+            return await catalog_details(client, entity, obj_id)
 
     _exec(_inner())
 
@@ -1410,7 +1410,7 @@ def cmd_catalog_create(
 
     async def _inner():
         async with _client() as client:
-            return await entity_create_view(client, entity, parsed)
+            return await catalog_create(client, entity, parsed)
 
     _exec(_inner())
 
@@ -1427,7 +1427,7 @@ def cmd_catalog_update(
 
     async def _inner():
         async with _client() as client:
-            return await entity_update_view(client, entity, obj_id, parsed)
+            return await catalog_update(client, entity, obj_id, parsed)
 
     _exec(_inner())
 
@@ -1499,7 +1499,7 @@ def cmd_products_list(
 
     async def _records(keys: list[str] | None) -> list[dict]:
         async with _client() as client:
-            return await products_list_data(client, keys, userfields_set, match, contains)
+            return await product_list_data(client, keys, userfields_set, match, contains)
 
     if _output_json:
         _exec_json(_records(fields))
@@ -1625,14 +1625,14 @@ def cmd_batteries_list() -> None:
 
         async def _inner_json():
             async with _client() as client:
-                return await batteries_list_data(client)
+                return await battery_list_data(client)
 
         _exec_json(_inner_json())
         return
 
     async def _inner():
         async with _client() as client:
-            return await batteries_list(client)
+            return await battery_list(client)
 
     _exec(_inner())
 
@@ -1665,14 +1665,14 @@ def cmd_batteries_due(
 
         async def _inner_json():
             async with _client() as client:
-                return await batteries_due_data(client, days)
+                return await battery_due_data(client, days)
 
         _exec_json(_inner_json())
         return
 
     async def _inner():
         async with _client() as client:
-            return await batteries_due(client, days)
+            return await battery_due(client, days)
 
     _exec(_inner())
 
@@ -1684,14 +1684,14 @@ def cmd_batteries_overdue() -> None:
 
         async def _inner_json():
             async with _client() as client:
-                return await batteries_overdue_data(client)
+                return await battery_overdue_data(client)
 
         _exec_json(_inner_json())
         return
 
     async def _inner():
         async with _client() as client:
-            return await batteries_overdue(client)
+            return await battery_overdue(client)
 
     _exec(_inner())
 
@@ -1721,14 +1721,14 @@ def cmd_battery_history(battery: str = typer.Argument(..., help="Battery name or
 
         async def _inner_json():
             async with _client() as client:
-                return await battery_cycle_history_data(client, battery)
+                return await battery_history_data(client, battery)
 
         _exec_json(_inner_json())
         return
 
     async def _inner():
         async with _client() as client:
-            return await battery_cycle_history(client, battery)
+            return await battery_history(client, battery)
 
     _exec(_inner())
 
@@ -1937,14 +1937,14 @@ def cmd_calendar_ical() -> None:
 
         async def _inner_json():
             async with _client() as client:
-                return {"content": await calendar_ical_export(client)}
+                return {"content": await calendar_ical(client)}
 
         _exec_json(_inner_json())
         return
 
     async def _inner():
         async with _client() as client:
-            return await calendar_ical_export(client)
+            return await calendar_ical(client)
 
     _exec(_inner())
 
@@ -2147,7 +2147,7 @@ def cmd_discover_search(
 
         async def _inner_json():
             async with _client() as client:
-                return await search_entity_candidates_data(
+                return await discover_candidates_data(
                     client, entity, query, limit, description_length
                 )
 
@@ -2156,7 +2156,7 @@ def cmd_discover_search(
 
     async def _inner():
         async with _client() as client:
-            return await search_entity_candidates(client, entity, query, limit, description_length)
+            return await discover_candidates(client, entity, query, limit, description_length)
 
     _exec(_inner())
 
@@ -2170,14 +2170,14 @@ def cmd_discover_describe_entity(
 
         async def _inner_json():
             async with _client() as client:
-                return await describe_entity_data(client, entity)
+                return await discover_describe_data(client, entity)
 
         _exec_json(_inner_json())
         return
 
     async def _inner():
         async with _client() as client:
-            return await describe_entity(client, entity)
+            return await discover_describe(client, entity)
 
     _exec(_inner())
 
@@ -2191,14 +2191,14 @@ def cmd_discover_fields(
 
         async def _inner_json():
             async with _client() as client:
-                return await discover_entity_fields_data(client, entity)
+                return await discover_fields_data(client, entity)
 
         _exec_json(_inner_json())
         return
 
     async def _inner():
         async with _client() as client:
-            return await discover_entity_fields(client, entity)
+            return await discover_fields(client, entity)
 
     _exec(_inner())
 
@@ -2375,14 +2375,16 @@ def cmd_workflow_meal_plan_shopping_preview(
 
     async def _preview():
         async with _client() as client:
-            return await meal_plan_shopping_preview_data(client, start_date, end_date, list_id)
+            return await workflow_meal_plan_shopping_preview_data(
+                client, start_date, end_date, list_id
+            )
 
     if _output_json:
         _exec_json(_preview())
         return
 
     async def _inner():
-        return meal_plan_shopping_preview_text(await _preview())
+        return workflow_meal_plan_shopping_preview(await _preview())
 
     _exec(_inner())
 
@@ -2398,7 +2400,7 @@ def cmd_workflow_meal_plan_shopping_apply(
 
     async def _apply():
         async with _client() as client:
-            return await meal_plan_shopping_apply_data(client, parsed_actions)
+            return await workflow_meal_plan_shopping_apply_data(client, parsed_actions)
 
     if _output_json:
         _exec_json(_apply())

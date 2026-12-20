@@ -275,7 +275,7 @@ def _format_details(item: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-async def list_entity_records(
+async def catalog_list_data(
     client: GrocyClient,
     entity: str,
     query: str | None = None,
@@ -287,14 +287,14 @@ async def list_entity_records(
     return items
 
 
-async def list_entity_view(
+async def catalog_list(
     client: GrocyClient,
     entity: str,
     query: str | None = None,
     description_length: int = LIST_DESCRIPTION_LENGTH,
 ) -> str:
     spec = _require_entity(entity)
-    items = await list_entity_records(client, entity, query)
+    items = await catalog_list_data(client, entity, query)
     if not items:
         suffix = f" matching '{query}'" if query else ""
         return f"No {spec.title.lower()}{suffix} found."
@@ -308,13 +308,13 @@ async def list_entity_view(
     return "\n".join(lines)
 
 
-async def entity_details_view(client: GrocyClient, entity: str, obj_id: int) -> str:
+async def catalog_details(client: GrocyClient, entity: str, obj_id: int) -> str:
     spec = _require_entity(entity)
     item = await client.get_object(entity, obj_id)
     return f"{spec.singular.title()} details:\n{_format_details(item)}"
 
 
-async def entity_create_view(client: GrocyClient, entity: str, data: dict) -> str:
+async def catalog_create(client: GrocyClient, entity: str, data: dict) -> str:
     spec = _require_entity(entity)
     if spec.read_only or entity in READ_ONLY_ENTITIES:
         raise GrocyValidationError(f"{spec.title} are read-only and cannot be created.")
@@ -322,7 +322,7 @@ async def entity_create_view(client: GrocyClient, entity: str, data: dict) -> st
     return f"Created {spec.singular} with ID {created_id}."
 
 
-async def entity_update_view(client: GrocyClient, entity: str, obj_id: int, data: dict) -> str:
+async def catalog_update(client: GrocyClient, entity: str, obj_id: int, data: dict) -> str:
     spec = _require_entity(entity)
     if spec.read_only or entity in READ_ONLY_ENTITIES:
         raise GrocyValidationError(f"{spec.title} are read-only and cannot be updated.")
@@ -330,7 +330,7 @@ async def entity_update_view(client: GrocyClient, entity: str, obj_id: int, data
     return f"Updated {spec.singular} {obj_id}."
 
 
-async def search_entity_candidates_data(
+async def discover_candidates_data(
     client: GrocyClient,
     entity: str,
     query: str,
@@ -364,7 +364,7 @@ async def search_entity_candidates_data(
     ]
 
 
-async def search_entity_candidates(
+async def discover_candidates(
     client: GrocyClient,
     entity: str,
     query: str,
@@ -372,9 +372,7 @@ async def search_entity_candidates(
     description_length: int = LIST_DESCRIPTION_LENGTH,
 ) -> str:
     spec = _require_entity(entity)
-    candidates = await search_entity_candidates_data(
-        client, entity, query, limit, description_length
-    )
+    candidates = await discover_candidates_data(client, entity, query, limit, description_length)
     if not candidates:
         return f"No {spec.title.lower()} found matching '{query}'."
     lines = [f"{spec.title} matching '{query}':"]
@@ -384,7 +382,7 @@ async def search_entity_candidates(
     return "\n".join(lines)
 
 
-async def describe_entity_data(client: GrocyClient, entity: str) -> dict:
+async def discover_describe_data(client: GrocyClient, entity: str) -> dict:
     if entity not in EXPOSED_ENTITIES:
         raise GrocyValidationError(f"Unknown Grocy entity '{entity}'.")
 
@@ -408,8 +406,8 @@ async def describe_entity_data(client: GrocyClient, entity: str) -> dict:
     }
 
 
-async def describe_entity(client: GrocyClient, entity: str) -> str:
-    data = await describe_entity_data(client, entity)
+async def discover_describe(client: GrocyClient, entity: str) -> str:
+    data = await discover_describe_data(client, entity)
     lines = [f"Entity: {data['entity']}"]
     lines.append(f"  Title: {data['title']}")
     lines.append(f"  Description: {data['description']}")
@@ -422,8 +420,8 @@ async def describe_entity(client: GrocyClient, entity: str) -> str:
     return "\n".join(lines)
 
 
-async def discover_entity_fields_data(client: GrocyClient, entity: str) -> dict:
-    data = await describe_entity_data(client, entity)
+async def discover_fields_data(client: GrocyClient, entity: str) -> dict:
+    data = await discover_describe_data(client, entity)
     return {
         "entity": entity,
         "fields": data["sample_fields"],
@@ -431,8 +429,8 @@ async def discover_entity_fields_data(client: GrocyClient, entity: str) -> dict:
     }
 
 
-async def discover_entity_fields(client: GrocyClient, entity: str) -> str:
-    data = await discover_entity_fields_data(client, entity)
+async def discover_fields(client: GrocyClient, entity: str) -> str:
+    data = await discover_fields_data(client, entity)
     field_list = ", ".join(data["fields"]) if data["fields"] else "none discovered"
     preferred = ", ".join(data["preferred_name_fields"])
     return f"Fields for {entity}: {field_list}\nPreferred label fields: {preferred}"

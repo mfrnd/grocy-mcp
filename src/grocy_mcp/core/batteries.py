@@ -9,9 +9,9 @@ from grocy_mcp.core.resolve import resolve_entity
 from grocy_mcp.core.utils import grocy_time_input, parse_datetime
 
 
-async def batteries_list(client: GrocyClient) -> str:
+async def battery_list(client: GrocyClient) -> str:
     """Return a formatted list of batteries with next estimated charge times."""
-    data = await batteries_list_data(client)
+    data = await battery_list_data(client)
     if not data:
         return "No batteries found."
 
@@ -25,7 +25,7 @@ async def batteries_list(client: GrocyClient) -> str:
     return "\n".join(lines)
 
 
-async def batteries_list_data(client: GrocyClient) -> list[dict]:
+async def battery_list_data(client: GrocyClient) -> list[dict]:
     """Return battery rows enriched with names and usage info."""
     batteries = await client.get_objects("batteries")
     battery_map = {battery["id"]: battery for battery in batteries}
@@ -77,9 +77,9 @@ async def battery_details_data(client: GrocyClient, battery: str) -> dict:
     }
 
 
-async def batteries_due(client: GrocyClient, days: int = 7) -> str:
+async def battery_due(client: GrocyClient, days: int = 7) -> str:
     """Return batteries that are due within the given number of days."""
-    due_items = await batteries_due_data(client, days)
+    due_items = await battery_due_data(client, days)
 
     if not due_items:
         return f"No batteries due within {days} day(s)."
@@ -90,9 +90,9 @@ async def batteries_due(client: GrocyClient, days: int = 7) -> str:
     return "\n".join(lines)
 
 
-async def batteries_due_data(client: GrocyClient, days: int = 7) -> list[dict]:
+async def battery_due_data(client: GrocyClient, days: int = 7) -> list[dict]:
     """Return batteries due within the given number of days as structured data."""
-    current = await batteries_list_data(client)
+    current = await battery_list_data(client)
     now = await client.get_local_time()
     cutoff = now + timedelta(days=days)
 
@@ -104,9 +104,9 @@ async def batteries_due_data(client: GrocyClient, days: int = 7) -> list[dict]:
     return sorted(due_items, key=lambda item: item["next_estimated_charge_time"])
 
 
-async def batteries_overdue(client: GrocyClient) -> str:
+async def battery_overdue(client: GrocyClient) -> str:
     """Return batteries that are already overdue for charging."""
-    overdue_items = await batteries_overdue_data(client)
+    overdue_items = await battery_overdue_data(client)
 
     if not overdue_items:
         return "No overdue batteries."
@@ -117,9 +117,9 @@ async def batteries_overdue(client: GrocyClient) -> str:
     return "\n".join(lines)
 
 
-async def batteries_overdue_data(client: GrocyClient) -> list[dict]:
+async def battery_overdue_data(client: GrocyClient) -> list[dict]:
     """Return overdue batteries as structured data."""
-    current = await batteries_list_data(client)
+    current = await battery_list_data(client)
     now = await client.get_local_time()
 
     overdue_items = []
@@ -139,9 +139,9 @@ async def battery_charge(client: GrocyClient, battery: str, tracked_time: str | 
     return f"Battery '{battery}' charged."
 
 
-async def battery_cycle_history(client: GrocyClient, battery: str) -> str:
+async def battery_history(client: GrocyClient, battery: str) -> str:
     """Return the charge-cycle history for a battery."""
-    cycles = await battery_cycle_history_data(client, battery)
+    cycles = await battery_history_data(client, battery)
     if not cycles:
         return f"No charge cycles found for battery '{battery}'."
 
@@ -154,7 +154,7 @@ async def battery_cycle_history(client: GrocyClient, battery: str) -> str:
     return "\n".join(lines)
 
 
-async def battery_cycle_history_data(client: GrocyClient, battery: str) -> list[dict]:
+async def battery_history_data(client: GrocyClient, battery: str) -> list[dict]:
     """Return the charge-cycle history for a battery as structured data."""
     battery_id = await resolve_entity(client, "batteries", battery)
     cycles = await client.get_objects("battery_charge_cycles")
