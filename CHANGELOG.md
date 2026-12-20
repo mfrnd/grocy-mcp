@@ -249,6 +249,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `recipe_consume_preview_tool` names the shortfall and says consuming would be refused, and
   both it and `recipe_fulfillment_tool` list an ingredient that only needs one unit in stock as
   "not in stock" instead of "short 0". Adopted from Eugene Archibald's fork
+- **Breaking: the HTTP transport listens on `127.0.0.1` by default**, this machine only, instead
+  of `0.0.0.0`, all interfaces, so a server started without `--host` cannot be reached from the
+  network by accident. A client on another machine needs `--host 0.0.0.0` or the address of an
+  interface. The container image passes `--host 0.0.0.0` itself and is unchanged
 - **`meal_plan_shopping_tool` puts what the planned meals need on a list, added up per
   product.** It called Grocy's "put missing products on shopping list" once per planned recipe,
   which checks each ingredient against the whole stock and the list on its own: a recipe planned

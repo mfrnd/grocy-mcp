@@ -118,7 +118,7 @@ For a client that connects over the network, run the server with the HTTP transp
 
 ```bash
 GROCY_URL="https://grocy.example.com" grocy-mcp --transport streamable-http --auth passthrough \
-  --host 127.0.0.1 --port 8000 --path /mcp
+  --port 8000 --path /mcp
 ```
 
 | `--auth` | Who reaches Grocy | Key held by the server |
@@ -136,8 +136,8 @@ each agent its own Grocy user with only the rights it needs, and a key with an e
 > [!WARNING]
 > `--auth shared` does not authenticate its callers: anyone who can reach the port can call every
 > tool, including those that change or delete data, with the server's Grocy API key. `--host`
-> defaults to `0.0.0.0` (all interfaces), so give `127.0.0.1` unless something that authenticates
-> its callers, such as a reverse proxy, sits in front.
+> defaults to `127.0.0.1`, this machine only; give another address only when something that
+> authenticates its callers, such as a reverse proxy, sits in front.
 
 [Usage examples](./docs/usage.md) shows how an agent chains the tools for everyday tasks.
 

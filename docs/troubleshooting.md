@@ -40,6 +40,12 @@ that the message names.
 The request had no `Authorization: Bearer <key>` header, or Grocy refused that key. Each request
 is checked with Grocy, so a revoked key is refused from its next request on.
 
+**A client on another machine cannot connect to the HTTP transport**
+The server listens on `127.0.0.1`, this machine only, unless `--host` names another address. Give
+`--host 0.0.0.0` (all interfaces) or the address of one interface, and with `--auth shared` only
+behind something that authenticates its callers. The container image already listens on all
+interfaces.
+
 **"Grocy denied this request to the key's user (403)"**
 Grocy accepted the key, but its user lacks the permission for this action. Grant it in Grocy
 under the user's permissions, or use the key of a user that has it.

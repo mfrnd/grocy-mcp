@@ -34,7 +34,7 @@ def test_main_http_with_defaults(monkeypatch):
     main()
     server.run.assert_called_once_with(
         transport="streamable-http",
-        host="0.0.0.0",
+        host="127.0.0.1",
         port=8000,
         path="/mcp",
         stateless_http=True,
