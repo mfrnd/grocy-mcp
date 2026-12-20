@@ -459,6 +459,7 @@ def cmd_stock_add(
     shopping_location_id: int | None = typer.Option(
         None, "--shopping-location-id", help="Store (shopping location) ID."
     ),
+    note: str | None = typer.Option(None, "--note", help="Note stored on the new stock entry."),
 ) -> None:
     """Add stock for a product."""
 
@@ -474,6 +475,7 @@ def cmd_stock_add(
                 location=location,
                 purchased_date=purchased_date,
                 shopping_location_id=shopping_location_id,
+                note=note,
             )
 
     _exec(_inner())
