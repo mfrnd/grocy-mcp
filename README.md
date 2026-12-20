@@ -226,7 +226,7 @@ comes from:
   retries of writes, recipe, stock, chore and task options, Grocy's local time, exact names,
   refusing a recipe with short ingredients, and the meal-plan shopping
 - Nikos Koukis, [bergercookie/grocy-mcp](https://github.com/bergercookie/grocy-mcp): the note on
-  stock that is added
+  stock that is added, and moving one stock entry
 
 ## License
 

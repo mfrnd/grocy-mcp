@@ -302,10 +302,14 @@ class GrocyClient:
         amount: float,
         to_location_id: int,
         from_location_id: int | None = None,
+        stock_id: str | None = None,
     ) -> Any:
+        """Transfer stock; `stock_id` is the string `stock_id` of one entry, not its `id`."""
         data: dict[str, Any] = {"amount": amount, "location_id_to": to_location_id}
         if from_location_id is not None:
             data["location_id_from"] = from_location_id
+        if stock_id is not None:
+            data["stock_entry_id"] = stock_id
         resp = await self._request("POST", f"/stock/products/{product_id}/transfer", json=data)
         return self._json(resp, required=False)
 

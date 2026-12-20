@@ -688,3 +688,40 @@ def test_products_copy_reports_a_kept_copy_whose_rename_failed():
     assert result.exit_code == 1
     assert "'Copy of Milk' (ID 12)" in result.stdout
     assert "Error: renaming it failed" in result.stderr
+
+
+def test_stock_entries_lists_each_entry_on_a_line():
+    entries = [
+        {
+            "entry_id": 24,
+            "amount": 2,
+            "opened": False,
+            "best_before_date": "2026-12-24",
+            "purchased_date": None,
+            "price": 1.5,
+            "location": "Fridge",
+            "note": None,
+        },
+        {
+            "entry_id": 25,
+            "amount": 0.5,
+            "opened": True,
+            "best_before_date": None,
+            "purchased_date": None,
+            "price": None,
+            "location": "Freezer",
+            "note": "from the market",
+        },
+    ]
+    with (
+        patch("grocy_mcp.cli.app.stock_entries_data", new_callable=AsyncMock) as data,
+        patch("grocy_mcp.cli.app._client") as mock_client_factory,
+    ):
+        mock_client_factory.return_value.__aenter__.return_value = MagicMock()
+        data.return_value = entries
+        result = runner.invoke(app, ["stock", "entries", "Beef"])
+
+    assert result.stdout.splitlines() == [
+        "Entry 24: 2 in Fridge, best before 2026-12-24, price 1.5",
+        "Entry 25: 0.5 in Freezer, opened, note: from the market",
+    ]

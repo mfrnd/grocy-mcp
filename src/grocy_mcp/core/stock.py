@@ -273,16 +273,65 @@ async def stock_transfer(
     amount: float,
     to_location: str,
     from_location: str | None = None,
+    entry_id: int | None = None,
 ) -> str:
     """Transfer stock to a different location.
 
     Grocy needs the source location. When ``from_location`` is omitted it is taken from the
     single location that holds stock of the product; if stock is spread over several locations
     (or there is none) an error asks for ``from_location``.
+
+    With ``entry_id``, an ID from `stock_entries_data`, the stock is taken from that entry only,
+    and its location is the source. Grocy names the entry by its string ``stock_id``, which is
+    looked up from the entries read under the product's lock; when another entry in the same
+    location shares that ``stock_id``, Grocy would take from both, so that is refused.
     """
     product_id = await resolve_product(client, product)
     async with _product_lock(product_id):
         to_location_id = await resolve_location(client, to_location)
+        if entry_id is not None:
+            entries = await client.get_stock_entries(product_id)
+            entry = next((e for e in entries if int(e.get("id") or 0) == entry_id), None)
+            if entry is None:
+                raise GrocyValidationError(
+                    f"Stock entry {entry_id} is not stock of '{product}' any more: entry IDs "
+                    "change with every booking. List them again with stock_entries_tool."
+                )
+            from_location_id = int(entry["location_id"])
+            if from_location is not None and (
+                await resolve_location(client, from_location) != from_location_id
+            ):
+                raise GrocyValidationError(
+                    f"Stock entry {entry_id} is not in location '{from_location}'; leave "
+                    "from_location out to take the entry's own."
+                )
+            # Grocy names an entry by its stock_id in a transfer, and a moved part or an undo keeps
+            # the stock_id: entries that share it in one location are taken from together
+            together = sorted(
+                int(e["id"])
+                for e in entries
+                if e.get("stock_id") == entry.get("stock_id")
+                and int(e.get("location_id") or 0) == from_location_id
+            )
+            if len(together) > 1:
+                raise GrocyValidationError(
+                    f"Grocy cannot move stock entry {entry_id} alone: entries "
+                    f"{', '.join(map(str, together))} share its stock_id and are taken from "
+                    "together. Move them by from_location instead."
+                )
+            held = float(entry.get("amount") or 0)
+            if amount > held:
+                raise GrocyValidationError(
+                    f"Stock entry {entry_id} holds {format_amount(held)}, less than "
+                    f"{format_amount(amount)}."
+                )
+            await client.transfer_stock(
+                product_id, amount, to_location_id, from_location_id, str(entry["stock_id"])
+            )
+            return (
+                f"Transferred {amount} of '{product}' (stock entry {entry_id}) to location "
+                f"'{to_location}'."
+            )
         if from_location is not None:
             from_location_id = await resolve_location(client, from_location)
         else:

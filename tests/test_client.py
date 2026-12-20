@@ -311,15 +311,22 @@ async def test_clients_share_one_tls_context(base_url, api_key, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("from_location_id", "sent_from"), [(3, {"location_id_from": 3}), (None, {})]
+    ("from_location_id", "stock_id", "sent_from"),
+    [
+        (3, None, {"location_id_from": 3}),
+        (None, None, {}),
+        (3, "65b2e", {"location_id_from": 3, "stock_entry_id": "65b2e"}),
+    ],
 )
 async def test_transfer_stock_sends_from_and_to_location(
-    client, mock_api, from_location_id, sent_from
+    client, mock_api, from_location_id, stock_id, sent_from
 ):
     route = mock_api.post("/stock/products/6/transfer").mock(
         return_value=httpx.Response(200, json=[{"id": 28}])
     )
-    await client.transfer_stock(6, 2.0, to_location_id=2, from_location_id=from_location_id)
+    await client.transfer_stock(
+        6, 2.0, to_location_id=2, from_location_id=from_location_id, stock_id=stock_id
+    )
     assert json.loads(route.calls.last.request.content) == {
         "amount": 2.0,
         "location_id_to": 2,
