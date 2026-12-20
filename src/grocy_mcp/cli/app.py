@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 
@@ -293,7 +292,7 @@ async def _recipe_details_json(client: GrocyClient, recipe: str) -> dict:
 async def _chores_overdue_json(client: GrocyClient) -> list[dict]:
     """Return only overdue chores for JSON output."""
     chores = await client.get_chores()
-    now = datetime.now(tz=UTC)
+    now = await client.get_local_time()
     return [
         entry
         for entry in chores
@@ -1321,7 +1320,11 @@ def cmd_batteries_overdue() -> None:
 @batteries_app.command("charge")
 def cmd_battery_charge(
     battery: str = typer.Argument(..., help="Battery name or ID."),
-    tracked_time: str | None = typer.Option(None, "--tracked-time", help="Optional tracked time."),
+    tracked_time: str | None = typer.Option(
+        None,
+        "--tracked-time",
+        help="When it was charged, in Grocy's local time or with Z or an offset; now if unset.",
+    ),
 ) -> None:
     """Track a battery charge cycle."""
 
@@ -1937,7 +1940,12 @@ def cmd_system_info() -> None:
 
         async def _inner():
             async with _client() as client:
-                return await client.get_system_info()
+                now = await client.get_system_time()
+                return {
+                    **await client.get_system_info(),
+                    "timezone": now.get("timezone"),
+                    "time_local": now.get("time_local"),
+                }
 
         _exec_json(_inner())
     else:

@@ -64,8 +64,9 @@ def _friendly_constraint_error(entity: str, action: str, error: GrocyValidationE
 
 
 async def system_info(client: GrocyClient) -> str:
-    """Return Grocy system information."""
+    """Return Grocy system information, with the time zone and time that all times are in."""
     info = await client.get_system_info()
+    now = await client.get_system_time()
     version = grocy_version_text(info)
     php_version = info.get("php_version", "unknown")
     sqlite_version = info.get("sqlite_version", "unknown")
@@ -74,7 +75,9 @@ async def system_info(client: GrocyClient) -> str:
         f"Grocy System Info:\n"
         f"  Grocy version: {version}\n"
         f"  PHP version: {php_version}\n"
-        f"  SQLite version: {sqlite_version}"
+        f"  SQLite version: {sqlite_version}\n"
+        f"  Time zone: {now.get('timezone', 'unknown')}\n"
+        f"  Local time: {now.get('time_local', 'unknown')}"
     )
 
 

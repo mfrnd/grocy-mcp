@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.resolve import resolve_recipe
+from grocy_mcp.core.utils import require_dates
 
 
 def _meal_plan_section_id(entry: dict) -> int | None:
@@ -61,6 +62,7 @@ async def meal_plan_add(
     meal_type: str = "",
 ) -> str:
     """Add an entry to the meal plan."""
+    require_dates(day=day)
     data: dict = {"day": day}
 
     if recipe is not None:
@@ -90,6 +92,7 @@ async def meal_plan_shopping(
     end_date: str | None = None,
 ) -> str:
     """Add missing ingredients for all planned recipes to the shopping list."""
+    require_dates(start_date=start_date or None, end_date=end_date or None)
     entries = await client.get_objects("meal_plan")
     if not entries:
         return "No meal plan entries found."
@@ -125,6 +128,7 @@ async def meal_plan_summary_data(
     section_id: int | None = None,
 ) -> dict:
     """Return a structured meal-plan summary with recipe and section names."""
+    require_dates(start_date=start_date or None, end_date=end_date or None)
     entries = await client.get_objects("meal_plan")
     recipes = await client.get_objects("recipes")
     sections = await client.get_objects("meal_plan_sections")

@@ -6,7 +6,9 @@ import asyncio
 import functools
 import re
 import ssl
+from datetime import datetime, timezone, tzinfo
 from typing import Any, Self
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -17,6 +19,8 @@ from grocy_mcp.exceptions import (
     GrocyValidationError,
     GrocyVersionError,
 )
+
+GROCY_TIME_FORMAT = "%Y-%m-%d %H:%M:%S"  # the only form Grocy writes and takes a time in
 
 _TRANSIENT_CODES = {502, 503, 504}
 _MAX_RETRIES = 2
@@ -513,6 +517,34 @@ class GrocyClient:
         return self._json(resp)
 
     # --- System ---
+
+    async def get_local_time(self) -> datetime:
+        """The current time on the Grocy server, in its own time zone and without one.
+
+        Grocy's timestamps are wall-clock times where Grocy runs, so they are compared with this,
+        not with this machine's clock: the two can be in different time zones, and Grocy's zone
+        can change while this server runs, so it is asked every time and never cached.
+        """
+        return datetime.strptime((await self.get_system_time())["time_local"], GROCY_TIME_FORMAT)
+
+    async def get_time_zone(self) -> tzinfo:
+        """Grocy's time zone, to convert a time given with an offset into Grocy's local time.
+
+        Grocy names the zone; its rules come from this machine or the `tzdata` package, so a time
+        gets the offset in force at that time, also on the other side of a change to or from
+        summer time. A name neither knows falls back to Grocy's current offset from UTC. Asked
+        every time, like `get_local_time`.
+        """
+        now = await self.get_system_time()
+        try:
+            return ZoneInfo(now["timezone"])
+        except (KeyError, TypeError, ValueError):  # `ZoneInfoNotFoundError` is a `KeyError`
+            local = datetime.strptime(now["time_local"], GROCY_TIME_FORMAT)
+            return timezone(local - datetime.strptime(now["time_utc"], GROCY_TIME_FORMAT))
+
+    async def get_system_time(self) -> dict:
+        resp = await self._request("GET", "/system/time")
+        return self._json(resp)
 
     async def get_system_info(self) -> dict:
         resp = await self._request("GET", "/system/info")

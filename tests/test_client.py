@@ -2,6 +2,7 @@
 
 import json
 import ssl
+from datetime import UTC, datetime
 
 import httpx
 import pytest
@@ -273,6 +274,24 @@ async def test_url_trailing_slash_normalization(base_url, api_key):
     client = GrocyClient(base_url + "/", api_key)
     assert client._base == base_url + "/api"
     await client._client.aclose()
+
+
+async def test_local_time_is_grocys_own(client, mock_api):
+    route = mock_api.get("/system/time").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "timezone": "Europe/Berlin",
+                "time_local": "2026-12-19 18:30:00",
+                "time_utc": "2026-12-19 17:30:00",
+                "timestamp": 1797701400,
+                "offset": 0,
+            },
+        )
+    )
+    assert await client.get_local_time() == datetime(2026, 12, 19, 18, 30)
+    await client.get_local_time()
+    assert route.call_count == 2  # asked every time: Grocy's time zone can change
 
 
 async def test_completing_a_task_accepts_grocys_empty_answer(client, mock_api):
@@ -578,3 +597,23 @@ def test_parse_grocy_version():
     assert parse_grocy_version("4.7") == parse_grocy_version("4.7.0")
     assert parse_grocy_version("v4.8.0-beta2") == (4, 8, 0)
     assert parse_grocy_version("unknown") is None
+
+
+@pytest.mark.parametrize(
+    ("zone", "expected"),
+    [
+        ("Europe/Berlin", "2026-07-01 14:00:00+02:00"),  # by the zone's rules: summer time
+        ("Not/AZone", "2026-07-01 13:00:00+01:00"),  # no rules known: Grocy's current offset
+    ],
+)
+async def test_time_zone_is_grocys_own(client, mock_api, zone, expected):
+    mock_api.get("/system/time").respond(
+        200,
+        json={
+            "timezone": zone,
+            "time_local": "2026-01-10 18:30:00",
+            "time_utc": "2026-01-10 17:30:00",
+        },
+    )
+    noon_utc = datetime(2026, 7, 1, 12, tzinfo=UTC)
+    assert str(noon_utc.astimezone(await client.get_time_zone())) == expected

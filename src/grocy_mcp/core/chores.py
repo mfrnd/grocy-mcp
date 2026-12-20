@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
-
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.resolve import resolve_chore
 from grocy_mcp.core.utils import NEVER_DATE, is_iso_date, parse_datetime
@@ -35,7 +33,7 @@ async def chores_list(client: GrocyClient) -> str:
 async def chores_overdue(client: GrocyClient) -> str:
     """Return chores that are overdue (next execution time is in the past)."""
     chores = await client.get_chores()
-    now = datetime.now(tz=UTC)
+    now = await client.get_local_time()
 
     overdue = []
     for entry in chores:

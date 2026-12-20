@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 
 from grocy_mcp.client import GrocyClient
-from grocy_mcp.core.utils import parse_datetime
+from grocy_mcp.core.utils import parse_datetime, require_dates
 
 
 def _parse_date(value: str | None) -> date | None:
@@ -33,6 +33,7 @@ async def calendar_summary_data(
     end_date: str | None = None,
 ) -> dict:
     """Return a combined planning summary across chores, batteries, tasks, and meal plan."""
+    require_dates(start_date=start_date or None, end_date=end_date or None)
     now = datetime.now(tz=UTC)
     open_tasks = await client.get_tasks()
     chores = await client.get_chores()

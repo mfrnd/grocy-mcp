@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from grocy_mcp.client import GrocyClient
+from grocy_mcp.core.utils import require_dates
 
 
 async def tasks_list(client: GrocyClient, show_done: bool = False) -> str:
@@ -38,6 +39,7 @@ async def task_create(
     description: str = "",
 ) -> str:
     """Create a new task."""
+    require_dates(due_date=due_date or None)
     data: dict = {"name": name}
     if due_date:
         data["due_date"] = due_date
