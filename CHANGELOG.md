@@ -150,6 +150,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   --done-time`), so a chore done yesterday advances its schedule from yesterday. They take a time
   as the battery tool does, and a chore also a date alone; any other form, which Grocy would
   replace with the current time without an error, is refused
+- **Toolsets**: `--toolsets` (or `GROCY_MCP_TOOLSETS`) limits the MCP server to the named sets
+  of tools, such as `stock,shopping,recipes`, for clients that cope badly with about 100 tools;
+  system information and the discover tools are always on, and all tools are offered when it is
+  unset. An unknown name stops the server at start. The sets are listed in the README
 
 ### Changed
 

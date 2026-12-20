@@ -133,7 +133,7 @@ async def test_healthz_answers_without_a_key_or_grocy(mock_api):
 def test_passthrough_starts_with_only_the_url(start, mock_api, monkeypatch, capsys):
     monkeypatch.setattr("sys.argv", ["grocy-mcp", "--transport", "streamable-http"])
     mcp = start(GROCY_MCP_AUTH="passthrough")
-    mcp.create.assert_called_once_with(passthrough_url="http://grocy.test")
+    mcp.create.assert_called_once_with(passthrough_url="http://grocy.test", toolsets=None)
     assert not mock_api.calls
     assert "Pass-through to Grocy at http://grocy.test" in capsys.readouterr().err
 

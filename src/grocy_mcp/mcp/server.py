@@ -274,12 +274,52 @@ as discover_candidates_tool and stock_search_tool. No tool acts on a guessed nam
 """
 
 
-def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
-    """Create and return a FastMCP server with all Grocy tools registered.
+TOOLSETS = (
+    "stock",
+    "shopping",
+    "recipes",
+    "meal-plan",
+    "chores",
+    "tasks",
+    "batteries",
+    "equipment",
+    "calendar",
+    "files",
+    "catalog",
+    "workflow",
+    "entity",
+)
+"""The sets of tools a server can be limited to; the `core` tools are always on."""
+
+
+def parse_toolsets(value: str | None) -> frozenset[str] | None:
+    """The toolsets named in `--toolsets` or `GROCY_MCP_TOOLSETS`; None, all, when unset.
+
+    Names are comma-separated, ignoring case and spaces. An unknown name is refused rather than
+    leaving its tools out without a word.
+    """
+    if value is None or not value.strip():
+        return None
+    names = {name.strip().casefold() for name in value.split(",") if name.strip()}
+    unknown = sorted(names - set(TOOLSETS))
+    if unknown:
+        raise ValueError(
+            f"Unknown toolset {', '.join(repr(n) for n in unknown)}. Toolsets: "
+            f"{', '.join(TOOLSETS)}."
+        )
+    return frozenset(names)
+
+
+def create_mcp_server(
+    passthrough_url: str | None = None, toolsets: frozenset[str] | None = None
+) -> FastMCP:
+    """Create and return a FastMCP server with the Grocy tools registered.
 
     Args:
         passthrough_url: For `--auth passthrough`, the Grocy URL against which each HTTP
             caller's Bearer token is checked as its Grocy API key.
+        toolsets: The toolsets to offer, from `TOOLSETS`, besides the `core` tools (system
+            information and discovery). All when None.
     """
     auth = GrocyKeyVerifier(passthrough_url) if passthrough_url else None
     mcp = FastMCP("grocy-mcp", instructions=_INSTRUCTIONS, auth=auth)
@@ -291,7 +331,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
 
     # ------------------------------------------------------------------ Stock
 
-    @mcp.tool()
+    @mcp.tool(tags={"stock"})
     async def stock_overview_tool() -> str:
         """List all products currently in stock with their quantities.
 
@@ -301,7 +341,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await stock_overview(client)
 
-    @mcp.tool()
+    @mcp.tool(tags={"stock"})
     async def stock_levels_tool(
         product_group: str | None = None,
         high_churn: bool | None = None,
@@ -324,7 +364,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await stock_levels_data(client, product_group, high_churn, location)
 
-    @mcp.tool()
+    @mcp.tool(tags={"stock"})
     async def stock_by_location_tool(
         location: str | None = None, freezer_only: bool = False
     ) -> list[dict]:
@@ -342,7 +382,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await stock_by_location_data(client, location, freezer_only)
 
-    @mcp.tool()
+    @mcp.tool(tags={"stock"})
     async def products_list_tool(
         fields: list[str] | None = None,
         userfields_set: list[str] | None = None,
@@ -371,7 +411,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
                 client, fields, userfields_set, userfields_match, userfields_contains
             )
 
-    @mcp.tool()
+    @mcp.tool(tags={"stock"})
     async def product_create_tool(
         name: str,
         stock_unit: str,
@@ -415,7 +455,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
                 force,
             )
 
-    @mcp.tool()
+    @mcp.tool(tags={"stock"})
     async def product_copy_tool(product: str, name: str | None = None) -> dict:
         """Copy a product's definition into a new product. Requires Grocy 4.7.1 or newer.
 
@@ -432,7 +472,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await product_copy_data(client, product, name)
 
-    @mcp.tool()
+    @mcp.tool(tags={"stock"})
     async def stock_entries_tool(product: str, location: str | None = None) -> list[dict]:
         """List a product's individual stock entries with their entry IDs.
 
@@ -450,7 +490,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await stock_entries_data(client, product, location)
 
-    @mcp.tool()
+    @mcp.tool(tags={"stock"})
     async def stock_entry_edit_tool(
         entry_id: int,
         amount: float | None = None,
@@ -485,7 +525,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
                 client, entry_id, amount, best_before_date, price, purchased_date, location, open
             )
 
-    @mcp.tool()
+    @mcp.tool(tags={"stock"})
     async def stock_undo_tool(booking_id: int) -> str:
         """Reverse a stock booking, e.g. an add or consume made by mistake.
 
@@ -500,7 +540,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await stock_undo(client, booking_id)
 
-    @mcp.tool()
+    @mcp.tool(tags={"stock"})
     async def stock_expiring_tool(days: int | None = None) -> str:
         """List products that are due soon, overdue, expired, or below minimum stock.
 
@@ -514,7 +554,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await stock_expiring(client, days)
 
-    @mcp.tool()
+    @mcp.tool(tags={"stock"})
     async def stock_product_info_tool(product: str) -> str:
         """Get detailed stock information for a single product.
 
@@ -528,7 +568,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await stock_product_info(client, product)
 
-    @mcp.tool()
+    @mcp.tool(tags={"stock"})
     async def stock_add_tool(
         product: str,
         amount: float,
@@ -567,7 +607,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
                 shopping_location_id=shopping_location_id,
             )
 
-    @mcp.tool()
+    @mcp.tool(tags={"stock"})
     async def stock_consume_tool(
         product: str,
         amount: float,
@@ -591,7 +631,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await stock_consume(client, product, amount, from_location, spoiled)
 
-    @mcp.tool()
+    @mcp.tool(tags={"stock"})
     async def stock_transfer_tool(
         product: str, amount: float, to_location: str, from_location: str | None = None
     ) -> str:
@@ -610,7 +650,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await stock_transfer(client, product, amount, to_location, from_location)
 
-    @mcp.tool()
+    @mcp.tool(tags={"stock"})
     async def stock_inventory_tool(
         product: str, new_amount: float, opened_amount: float | None = None
     ) -> str:
@@ -636,7 +676,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await stock_inventory(client, product, new_amount, opened_amount)
 
-    @mcp.tool()
+    @mcp.tool(tags={"stock"})
     async def stock_open_tool(product: str, amount: float = 1.0) -> str:
         """Mark stock units as opened (e.g. an opened bottle of milk).
 
@@ -650,7 +690,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await stock_open(client, product, amount)
 
-    @mcp.tool()
+    @mcp.tool(tags={"stock"})
     async def stock_search_tool(query: str, include_userfields: bool = False) -> str:
         """Search for products by name substring or barcode.
 
@@ -670,7 +710,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await stock_search(client, query, include_userfields)
 
-    @mcp.tool()
+    @mcp.tool(tags={"stock"})
     async def stock_barcode_lookup_tool(barcode: str) -> str:
         """Look up a product and its current stock level by exact barcode.
 
@@ -685,7 +725,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
 
     # --------------------------------------------------------------- Shopping
 
-    @mcp.tool()
+    @mcp.tool(tags={"shopping"})
     async def shopping_list_view_tool(list_id: int = 1) -> str:
         """View all items on a shopping list.
 
@@ -698,7 +738,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await shopping_list_view(client, list_id)
 
-    @mcp.tool()
+    @mcp.tool(tags={"shopping"})
     async def shopping_list_add_tool(
         product: str | None = None,
         amount: float = 1.0,
@@ -726,7 +766,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await shopping_list_add(client, product, amount, list_id, note, skip_if_present)
 
-    @mcp.tool()
+    @mcp.tool(tags={"shopping"})
     async def shopping_list_update_tool(item_id: int, data: str) -> str:
         """Update fields on an existing shopping list item.
 
@@ -741,7 +781,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await shopping_list_update(client, item_id, _parse_json_arg(data, "data"))
 
-    @mcp.tool()
+    @mcp.tool(tags={"shopping"})
     async def shopping_list_remove_tool(item_id: int) -> str:
         """Remove a single item from the shopping list.
 
@@ -753,7 +793,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await shopping_list_remove(client, item_id)
 
-    @mcp.tool()
+    @mcp.tool(tags={"shopping"})
     async def shopping_list_clear_tool(list_id: int = 1) -> str:
         """Remove ALL items from a shopping list. This cannot be undone.
 
@@ -763,7 +803,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await shopping_list_clear(client, list_id)
 
-    @mcp.tool()
+    @mcp.tool(tags={"shopping"})
     async def shopping_list_add_missing_tool(list_id: int = 1) -> str:
         """Add all products that are below their minimum stock level to the shopping list.
 
@@ -776,7 +816,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await shopping_list_add_missing(client, list_id)
 
-    @mcp.tool()
+    @mcp.tool(tags={"shopping"})
     async def shopping_list_set_amount_tool(item_id: int, amount: float) -> str:
         """Change the quantity for a shopping list item.
 
@@ -790,7 +830,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await shopping_list_set_amount(client, item_id, amount)
 
-    @mcp.tool()
+    @mcp.tool(tags={"shopping"})
     async def shopping_list_set_note_tool(item_id: int, note: str) -> str:
         """Set or update the note on a shopping list item.
 
@@ -806,7 +846,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
 
     # ---------------------------------------------------------------- Recipes
 
-    @mcp.tool()
+    @mcp.tool(tags={"recipes"})
     async def recipes_list_tool(
         description_length: DescriptionLength = LIST_DESCRIPTION_LENGTH,
         description_format: DescriptionFormat = "markdown",
@@ -826,7 +866,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await recipes_list_data(client, description_length, description_format)
 
-    @mcp.tool()
+    @mcp.tool(tags={"recipes"})
     async def recipe_details_tool(
         recipe: str, description_format: DescriptionFormat = "markdown"
     ) -> str:
@@ -846,7 +886,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await recipe_details(client, recipe, description_format)
 
-    @mcp.tool()
+    @mcp.tool(tags={"recipes"})
     async def recipe_fulfillment_tool(recipe: str) -> str:
         """Check whether a recipe can be made with current stock.
 
@@ -859,7 +899,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await recipe_fulfillment(client, recipe)
 
-    @mcp.tool()
+    @mcp.tool(tags={"recipes"})
     async def recipe_consume_tool(recipe: str, allow_partial: bool = False) -> str:
         """Consume stock for all ingredients of a recipe, as when it was cooked.
 
@@ -879,7 +919,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await recipe_consume(client, recipe, allow_partial)
 
-    @mcp.tool()
+    @mcp.tool(tags={"recipes"})
     async def recipe_add_to_shopping_tool(recipe: str) -> str:
         """Add only the missing ingredients for a recipe to the shopping list.
 
@@ -891,7 +931,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await recipe_add_to_shopping(client, recipe)
 
-    @mcp.tool()
+    @mcp.tool(tags={"recipes"})
     async def recipe_create_tool(
         name: str,
         description: str = "",
@@ -916,7 +956,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
                 client, name, description, parsed_ingredients or None, description_format
             )
 
-    @mcp.tool()
+    @mcp.tool(tags={"recipes"})
     async def recipe_create_by_name_tool(
         name: str,
         description: str = "",
@@ -944,7 +984,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
                 client, name, description, parsed_ingredients or None, description_format
             )
 
-    @mcp.tool()
+    @mcp.tool(tags={"recipes"})
     async def recipe_update_tool(
         recipe: str,
         name: str | None = None,
@@ -965,7 +1005,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await recipe_update(client, recipe, name, description, description_format)
 
-    @mcp.tool()
+    @mcp.tool(tags={"recipes"})
     async def recipe_add_ingredient_tool(recipe: str, product: str, amount: float = 1.0) -> str:
         """Add an ingredient to an existing recipe using the product name.
 
@@ -977,7 +1017,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await recipe_add_ingredient(client, recipe, product, amount)
 
-    @mcp.tool()
+    @mcp.tool(tags={"recipes"})
     async def recipe_remove_ingredient_tool(position_id: int) -> str:
         """Remove an ingredient from a recipe.
 
@@ -989,7 +1029,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await recipe_remove_ingredient(client, position_id)
 
-    @mcp.tool()
+    @mcp.tool(tags={"recipes"})
     async def recipe_consume_preview_tool(recipe: str) -> str:
         """Preview what stock would be consumed without actually consuming.
 
@@ -1004,7 +1044,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
 
     # ----------------------------------------------------------------- Chores
 
-    @mcp.tool()
+    @mcp.tool(tags={"chores"})
     async def chores_list_tool() -> str:
         """List all chores with their IDs and next scheduled execution time.
 
@@ -1013,7 +1053,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await chores_list(client)
 
-    @mcp.tool()
+    @mcp.tool(tags={"chores"})
     async def chores_overdue_tool() -> str:
         """List chores that are past their scheduled execution time.
 
@@ -1022,7 +1062,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await chores_overdue(client)
 
-    @mcp.tool()
+    @mcp.tool(tags={"chores"})
     async def chore_execute_tool(
         chore: str, done_by: int | None = None, tracked_time: str | None = None
     ) -> str:
@@ -1041,7 +1081,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await chore_execute(client, chore, done_by, tracked_time)
 
-    @mcp.tool()
+    @mcp.tool(tags={"chores"})
     async def chore_undo_tool(chore: str) -> str:
         """Undo the most recent execution of a chore.
 
@@ -1053,7 +1093,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await chore_undo(client, chore)
 
-    @mcp.tool()
+    @mcp.tool(tags={"chores"})
     async def chore_create_tool(
         name: str,
         period_type: str = "manually",
@@ -1092,7 +1132,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
 
     # -------------------------------------------------------------- Locations
 
-    @mcp.tool()
+    @mcp.tool(tags={"stock"})
     async def locations_list_tool() -> str:
         """List all storage locations in Grocy.
 
@@ -1101,7 +1141,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await locations_list(client)
 
-    @mcp.tool()
+    @mcp.tool(tags={"stock"})
     async def location_create_tool(
         name: str, is_freezer: bool = False, description: str = ""
     ) -> str:
@@ -1117,7 +1157,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
 
     # ---------------------------------------------------------- Stock Journal
 
-    @mcp.tool()
+    @mcp.tool(tags={"stock"})
     async def stock_journal_tool(product: str | None = None) -> str:
         """View recent stock transaction history.
 
@@ -1135,7 +1175,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
 
     # ------------------------------------------------------------------ Tasks
 
-    @mcp.tool()
+    @mcp.tool(tags={"stock"})
     async def stock_usage_stats_tool(product: str, days: int = 90) -> dict:
         """Summarise a product's usage over a window, so you need not read raw journal lines.
 
@@ -1153,7 +1193,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await stock_usage_stats_data(client, product, days)
 
-    @mcp.tool()
+    @mcp.tool(tags={"tasks"})
     async def tasks_list_tool(show_done: bool = False) -> str:
         """List tasks (to-do items separate from chores).
 
@@ -1165,7 +1205,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await tasks_list(client, show_done)
 
-    @mcp.tool()
+    @mcp.tool(tags={"tasks"})
     async def task_create_tool(
         name: str,
         due_date: str | None = None,
@@ -1183,7 +1223,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await task_create(client, name, due_date, assigned_to_user_id, description)
 
-    @mcp.tool()
+    @mcp.tool(tags={"tasks"})
     async def task_complete_tool(task_id: int, done_time: str | None = None) -> str:
         """Mark a task as done.
 
@@ -1196,7 +1236,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await task_complete(client, task_id, done_time)
 
-    @mcp.tool()
+    @mcp.tool(tags={"tasks"})
     async def task_undo_tool(task_id: int) -> str:
         """Mark a task as not completed.
 
@@ -1206,7 +1246,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await task_undo(client, task_id)
 
-    @mcp.tool()
+    @mcp.tool(tags={"tasks"})
     async def task_delete_tool(task_id: int) -> str:
         """Delete a task. This cannot be undone.
 
@@ -1218,7 +1258,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
 
     # --------------------------------------------------------------- Meal Plan
 
-    @mcp.tool()
+    @mcp.tool(tags={"meal-plan"})
     async def meal_plan_list_tool() -> str:
         """List all meal plan entries sorted by date.
 
@@ -1227,7 +1267,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await meal_plan_list(client)
 
-    @mcp.tool()
+    @mcp.tool(tags={"meal-plan"})
     async def meal_plan_add_tool(
         day: str,
         recipe: str | None = None,
@@ -1251,7 +1291,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await meal_plan_add(client, day, recipe, note, meal_type, servings)
 
-    @mcp.tool()
+    @mcp.tool(tags={"meal-plan"})
     async def meal_plan_remove_tool(entry_id: int) -> str:
         """Remove an entry from the meal plan.
 
@@ -1261,7 +1301,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await meal_plan_remove(client, entry_id)
 
-    @mcp.tool()
+    @mcp.tool(tags={"meal-plan"})
     async def meal_plan_shopping_tool(
         start_date: str | None = None,
         end_date: str | None = None,
@@ -1286,7 +1326,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await meal_plan_shopping(client, start_date, end_date, list_id)
 
-    @mcp.tool()
+    @mcp.tool(tags={"meal-plan"})
     async def meal_plan_summary_tool(
         start_date: str | None = None,
         end_date: str | None = None,
@@ -1304,7 +1344,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
 
     # ---------------------------------------------------------------- Catalog
 
-    @mcp.tool()
+    @mcp.tool(tags={"catalog"})
     async def catalog_list_tool(entity: str, query: str | None = None) -> list[dict]:
         """List first-class catalog and metadata entities.
 
@@ -1316,20 +1356,20 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await list_entity_records(client, entity, query)
 
-    @mcp.tool()
+    @mcp.tool(tags={"catalog"})
     async def catalog_details_tool(entity: str, obj_id: int) -> dict:
         """Return details for a first-class catalog entity record."""
         async with _get_client() as client:
             return await client.get_object(entity, obj_id)
 
-    @mcp.tool()
+    @mcp.tool(tags={"catalog"})
     async def catalog_create_tool(entity: str, data: str) -> str:
         """Create a record in a writable first-class catalog entity."""
         parsed_data = _parse_json_arg(data, "data")
         async with _get_client() as client:
             return await entity_create_view(client, entity, parsed_data)
 
-    @mcp.tool()
+    @mcp.tool(tags={"catalog"})
     async def catalog_update_tool(entity: str, obj_id: int, data: str) -> str:
         """Update a record in a writable first-class catalog entity."""
         parsed_data = _parse_json_arg(data, "data")
@@ -1338,31 +1378,31 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
 
     # -------------------------------------------------------------- Batteries
 
-    @mcp.tool()
+    @mcp.tool(tags={"batteries"})
     async def batteries_list_tool() -> list[dict]:
         """List batteries with next estimated charge times."""
         async with _get_client() as client:
             return await batteries_list_data(client)
 
-    @mcp.tool()
+    @mcp.tool(tags={"batteries"})
     async def battery_details_tool(battery: str) -> dict:
         """Return detailed information for a battery by name or ID."""
         async with _get_client() as client:
             return await battery_details_data(client, battery)
 
-    @mcp.tool()
+    @mcp.tool(tags={"batteries"})
     async def batteries_due_tool(days: int = 7) -> list[dict]:
         """Return batteries due within the next given number of days."""
         async with _get_client() as client:
             return await batteries_due_data(client, days)
 
-    @mcp.tool()
+    @mcp.tool(tags={"batteries"})
     async def batteries_overdue_tool() -> list[dict]:
         """Return batteries that are already overdue for charging."""
         async with _get_client() as client:
             return await batteries_overdue_data(client)
 
-    @mcp.tool()
+    @mcp.tool(tags={"batteries"})
     async def battery_charge_tool(battery: str, tracked_time: str | None = None) -> str:
         """Track a battery charge cycle.
 
@@ -1375,19 +1415,19 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await battery_charge(client, battery, tracked_time)
 
-    @mcp.tool()
+    @mcp.tool(tags={"batteries"})
     async def battery_history_tool(battery: str) -> list[dict]:
         """Return charge-cycle history for a battery."""
         async with _get_client() as client:
             return await battery_cycle_history_data(client, battery)
 
-    @mcp.tool()
+    @mcp.tool(tags={"batteries"})
     async def battery_undo_cycle_tool(cycle_id: int) -> str:
         """Undo a tracked battery charge cycle."""
         async with _get_client() as client:
             return await battery_undo_cycle(client, cycle_id)
 
-    @mcp.tool()
+    @mcp.tool(tags={"batteries"})
     async def battery_create_tool(
         name: str,
         used_in: str = "",
@@ -1398,7 +1438,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await battery_create(client, name, used_in, charge_interval_days, description)
 
-    @mcp.tool()
+    @mcp.tool(tags={"batteries"})
     async def battery_update_tool(
         battery: str,
         name: str | None = None,
@@ -1414,7 +1454,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
 
     # -------------------------------------------------------------- Equipment
 
-    @mcp.tool()
+    @mcp.tool(tags={"equipment"})
     async def equipment_list_tool(
         description_length: DescriptionLength = LIST_DESCRIPTION_LENGTH,
         description_format: DescriptionFormat = "markdown",
@@ -1431,7 +1471,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await equipment_list_data(client, description_length, description_format)
 
-    @mcp.tool()
+    @mcp.tool(tags={"equipment"})
     async def equipment_details_tool(
         equipment: str, description_format: DescriptionFormat = "markdown"
     ) -> dict:
@@ -1447,7 +1487,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await equipment_details_data(client, equipment, description_format)
 
-    @mcp.tool()
+    @mcp.tool(tags={"equipment"})
     async def equipment_create_tool(
         name: str,
         description: str = "",
@@ -1464,7 +1504,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await equipment_create(client, name, description, description_format)
 
-    @mcp.tool()
+    @mcp.tool(tags={"equipment"})
     async def equipment_update_tool(
         equipment: str,
         name: str | None = None,
@@ -1487,7 +1527,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
 
     # --------------------------------------------------------------- Calendar
 
-    @mcp.tool()
+    @mcp.tool(tags={"calendar"})
     async def calendar_summary_tool(
         start_date: str | None = None,
         end_date: str | None = None,
@@ -1501,13 +1541,13 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await calendar_summary_data(client, start_date, end_date)
 
-    @mcp.tool()
+    @mcp.tool(tags={"calendar"})
     async def calendar_ical_tool() -> dict:
         """Return the raw Grocy iCal export."""
         async with _get_client() as client:
             return {"content": await calendar_ical_export(client)}
 
-    @mcp.tool()
+    @mcp.tool(tags={"calendar"})
     async def calendar_sharing_link_tool() -> dict:
         """Return the public Grocy iCal sharing link."""
         async with _get_client() as client:
@@ -1515,7 +1555,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
 
     # ------------------------------------------------------------------ Files
 
-    @mcp.tool()
+    @mcp.tool(tags={"files"})
     async def file_download_tool(
         group: str,
         file_name: str,
@@ -1529,13 +1569,13 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
                 client, group, file_name, force_picture, best_fit_width, best_fit_height
             )
 
-    @mcp.tool()
+    @mcp.tool(tags={"files"})
     async def file_upload_tool(group: str, file_name: str, content_base64: str) -> dict:
         """Upload a Grocy-managed file from base64 content."""
         async with _get_client() as client:
             return await file_upload_data(client, group, file_name, content_base64)
 
-    @mcp.tool()
+    @mcp.tool(tags={"files"})
     async def file_delete_tool(group: str, file_name: str) -> str:
         """Delete a Grocy-managed file."""
         async with _get_client() as client:
@@ -1543,37 +1583,37 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
 
     # ------------------------------------------------------------------ Print
 
-    @mcp.tool()
+    @mcp.tool(tags={"files"})
     async def print_stock_entry_label_tool(entry_id: int) -> str:
         """Trigger printing of a stock-entry label."""
         async with _get_client() as client:
             return await print_stock_entry_label(client, entry_id)
 
-    @mcp.tool()
+    @mcp.tool(tags={"files"})
     async def print_product_label_tool(product: str) -> str:
         """Trigger printing of a product label."""
         async with _get_client() as client:
             return await print_product_label(client, product)
 
-    @mcp.tool()
+    @mcp.tool(tags={"files"})
     async def print_recipe_label_tool(recipe: str) -> str:
         """Trigger printing of a recipe label."""
         async with _get_client() as client:
             return await print_recipe_label(client, recipe)
 
-    @mcp.tool()
+    @mcp.tool(tags={"files"})
     async def print_chore_label_tool(chore: str) -> str:
         """Trigger printing of a chore label."""
         async with _get_client() as client:
             return await print_chore_label(client, chore)
 
-    @mcp.tool()
+    @mcp.tool(tags={"files"})
     async def print_battery_label_tool(battery: str) -> str:
         """Trigger printing of a battery label."""
         async with _get_client() as client:
             return await print_battery_label(client, battery)
 
-    @mcp.tool()
+    @mcp.tool(tags={"files"})
     async def print_shopping_list_thermal_tool() -> str:
         """Trigger thermal printing of the shopping list."""
         async with _get_client() as client:
@@ -1581,7 +1621,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
 
     # --------------------------------------------------------------- Discover
 
-    @mcp.tool()
+    @mcp.tool(tags={"core"})
     async def discover_candidates_tool(
         entity: str,
         query: str,
@@ -1607,13 +1647,13 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
                 client, entity, query, limit, description_length
             )
 
-    @mcp.tool()
+    @mcp.tool(tags={"core"})
     async def describe_entity_tool(entity: str) -> dict:
         """Describe a Grocy entity and its discovered fields."""
         async with _get_client() as client:
             return await describe_entity_data(client, entity)
 
-    @mcp.tool()
+    @mcp.tool(tags={"core"})
     async def discover_fields_tool(entity: str) -> dict:
         """Return discovered sample fields for a Grocy entity."""
         async with _get_client() as client:
@@ -1621,7 +1661,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
 
     # --------------------------------------------------------------- Workflow
 
-    @mcp.tool()
+    @mcp.tool(tags={"workflow"})
     async def workflow_match_products_preview_tool(items: str) -> list[dict]:
         """Preview product matches for normalized external items.
 
@@ -1636,7 +1676,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await workflow_match_products_preview_data(client, parsed_items)
 
-    @mcp.tool()
+    @mcp.tool(tags={"workflow"})
     async def workflow_stock_intake_preview_tool(items: str) -> list[dict]:
         """Preview Grocy stock additions for normalized external items.
 
@@ -1650,7 +1690,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await workflow_stock_intake_preview_data(client, parsed_items)
 
-    @mcp.tool()
+    @mcp.tool(tags={"workflow"})
     async def workflow_stock_intake_apply_tool(items: str) -> dict:
         """Apply confirmed stock additions using explicit Grocy product IDs.
 
@@ -1669,7 +1709,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await workflow_stock_intake_apply_data(client, parsed_items)
 
-    @mcp.tool()
+    @mcp.tool(tags={"workflow"})
     async def workflow_stock_apply_tool(actions: str) -> dict:
         """Apply several stock actions in one call: consume, open, inventory and transfer.
 
@@ -1693,7 +1733,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await workflow_stock_apply_data(client, parsed_actions)
 
-    @mcp.tool()
+    @mcp.tool(tags={"workflow"})
     async def workflow_shopping_reconcile_preview_tool(items: str, list_id: int = 1) -> list[dict]:
         """Preview shopping-list removals and amount updates after a purchase.
 
@@ -1708,7 +1748,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await workflow_shopping_reconcile_preview_data(client, parsed_items, list_id)
 
-    @mcp.tool()
+    @mcp.tool(tags={"workflow"})
     async def workflow_shopping_reconcile_apply_tool(actions: str) -> dict:
         """Apply explicit shopping-list reconciliation actions from a preview step.
 
@@ -1724,7 +1764,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await workflow_shopping_reconcile_apply_data(client, parsed_actions)
 
-    @mcp.tool()
+    @mcp.tool(tags={"workflow"})
     async def workflow_meal_plan_shopping_preview_tool(
         start_date: str | None = None,
         end_date: str | None = None,
@@ -1755,7 +1795,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await meal_plan_shopping_preview_data(client, start_date, end_date, list_id)
 
-    @mcp.tool()
+    @mcp.tool(tags={"workflow"})
     async def workflow_meal_plan_shopping_apply_tool(actions: str) -> dict:
         """Write the confirmed actions of workflow_meal_plan_shopping_preview_tool exactly.
 
@@ -1775,7 +1815,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
 
     # ----------------------------------------------------------------- System
 
-    @mcp.tool()
+    @mcp.tool(tags={"core"})
     async def system_info_tool() -> str:
         """Show Grocy server version, PHP version, SQLite version, time zone and local time.
 
@@ -1786,7 +1826,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await system_info(client)
 
-    @mcp.tool()
+    @mcp.tool(tags={"entity"})
     async def entity_list_tool(entity: str) -> str:
         """List all objects of a Grocy entity type.
 
@@ -1805,7 +1845,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await entity_list(client, entity)
 
-    @mcp.tool()
+    @mcp.tool(tags={"entity"})
     async def entity_create_tool(entity: str, data: str) -> str:
         """Create a new object of any Grocy entity type.
 
@@ -1822,7 +1862,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await entity_manage(client, entity, "create", data=parsed_data or None)
 
-    @mcp.tool()
+    @mcp.tool(tags={"entity"})
     async def entity_update_tool(entity: str, obj_id: int, data: str) -> str:
         """Update an existing Grocy entity object by its ID.
 
@@ -1841,7 +1881,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await entity_manage(client, entity, "update", obj_id=obj_id, data=parsed_data)
 
-    @mcp.tool()
+    @mcp.tool(tags={"entity"})
     async def entity_delete_tool(entity: str, obj_id: int) -> str:
         """Delete a Grocy entity object by its ID. This cannot be undone.
 
@@ -1852,7 +1892,7 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await entity_manage(client, entity, "delete", obj_id=obj_id)
 
-    @mcp.tool()
+    @mcp.tool(tags={"entity"})
     async def userfields_set_tool(entity: str, obj_id: int, data: str) -> str:
         """Set userfield values on an existing Grocy entity object.
 
@@ -1875,6 +1915,8 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         async with _get_client() as client:
             return await userfields_set(client, entity, obj_id, parsed_data)
 
+    if toolsets is not None:
+        mcp.enable(tags={"core", *toolsets}, only=True)
     return mcp
 
 
@@ -1915,8 +1957,19 @@ def main() -> None:
         "held by the server, from GROCY_API_KEY, GROCY_API_KEY_FILE or the config file; "
         "callers themselves are not authenticated.",
     )
+    parser.add_argument(
+        "--toolsets",
+        help="Comma-separated toolsets to offer (also GROCY_MCP_TOOLSETS); all when unset. "
+        f"Toolsets: {', '.join(TOOLSETS)}. System information and discovery are always on.",
+    )
     args = parser.parse_args()
     auth = args.auth or os.environ.get("GROCY_MCP_AUTH") or None
+    try:
+        toolsets = parse_toolsets(
+            args.toolsets if args.toolsets is not None else os.environ.get("GROCY_MCP_TOOLSETS")
+        )
+    except ValueError as error:
+        raise SystemExit(f"grocy-mcp: {error}") from None
 
     _setup_logging()
     if args.transport == "stdio":
@@ -1933,10 +1986,10 @@ def main() -> None:
             "(one Grocy API key held by the server)."
         )
     if auth == "passthrough":
-        server = create_mcp_server(passthrough_url=_check_passthrough_start())
+        server = create_mcp_server(passthrough_url=_check_passthrough_start(), toolsets=toolsets)
     else:
         _check_key_at_start()
-        server = create_mcp_server()
+        server = create_mcp_server(toolsets=toolsets)
 
     if args.transport == "stdio":
         server.run(transport="stdio")
