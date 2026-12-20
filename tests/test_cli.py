@@ -80,7 +80,7 @@ def test_recipe_create_with_description_and_ingredients():
     )
 
 
-def test_entity_manage_create():
+def test_entity_create():
     with patch("grocy_mcp.cli.app.entity_manage", new_callable=AsyncMock) as mock_manage:
         mock_manage.return_value = "ok"
         with patch("grocy_mcp.cli.app._client") as mock_client_factory:
@@ -88,16 +88,16 @@ def test_entity_manage_create():
             mock_client_factory.return_value.__aenter__.return_value = mock_client
             result = runner.invoke(
                 app,
-                ["entity", "manage", "products", "create", "--data", '{"name": "Oat Milk"}'],
+                ["entity", "create", "products", '{"name": "Oat Milk"}'],
             )
 
     assert result.exit_code == 0
     mock_manage.assert_awaited_once_with(
-        mock_client, "products", "create", None, {"name": "Oat Milk"}
+        mock_client, "products", "create", data={"name": "Oat Milk"}
     )
 
 
-def test_entity_manage_delete():
+def test_entity_delete():
     with patch("grocy_mcp.cli.app.entity_manage", new_callable=AsyncMock) as mock_manage:
         mock_manage.return_value = "ok"
         with patch("grocy_mcp.cli.app._client") as mock_client_factory:
@@ -105,11 +105,11 @@ def test_entity_manage_delete():
             mock_client_factory.return_value.__aenter__.return_value = mock_client
             result = runner.invoke(
                 app,
-                ["entity", "manage", "products", "delete", "--id", "5"],
+                ["entity", "delete", "products", "5"],
             )
 
     assert result.exit_code == 0
-    mock_manage.assert_awaited_once_with(mock_client, "products", "delete", 5, None)
+    mock_manage.assert_awaited_once_with(mock_client, "products", "delete", obj_id=5)
 
 
 def test_shopping_view_with_list_id():
@@ -227,9 +227,9 @@ def test_shopping_update_invalid_json():
     assert "invalid JSON" in result.output
 
 
-def test_entity_manage_invalid_json():
+def test_entity_create_invalid_json():
     """Malformed --data JSON should produce a clear error."""
-    result = runner.invoke(app, ["entity", "manage", "products", "create", "--data", "{bad"])
+    result = runner.invoke(app, ["entity", "create", "products", "{bad"])
     assert result.exit_code == 2
     assert "invalid JSON" in result.output
 

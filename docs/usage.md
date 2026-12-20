@@ -185,6 +185,7 @@ grocy product list --userfield-set shop_ids --field userfields.shop_ids
 grocy recipe list
 grocy recipe details "Spaghetti Bolognese"
 grocy recipe add-to-shopping-list "Spaghetti Bolognese"
+grocy recipe create-by-name "Banana Bread" --ingredients '[{"product":"Flour","amount":2}]'
 grocy chore overdue
 grocy chore execute "Vacuum living room"
 grocy chore execute "Water plants" --tracked-time 2026-12-19
@@ -201,4 +202,8 @@ grocy --json battery list
 grocy --json meal-plan summary --start-date 2026-04-01 --end-date 2026-04-07
 grocy --json calendar summary --start-date 2026-04-01 --end-date 2026-04-07
 grocy --json discover candidates products milk
+
+# Any entity
+grocy entity update locations 3 '{"description":"Top shelf"}'
+grocy entity set-userfields products 12 '{"ai_notes":"Prefer paprika"}'
 ```

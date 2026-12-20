@@ -31,9 +31,11 @@ rather than by Grocy's numeric IDs.
 - **Everything else in Grocy**: generic access to its entities, userfields, files, calendar and
   print actions
 
-Almost all of it is available twice, from one implementation: as about 100 MCP tools, and as the
-`grocy` command with a `--json` mode for scripts. Creating a recipe from ingredient names and
-setting userfields are MCP tools only so far.
+All of it is available twice, from one implementation: as about 100 MCP tools, and as the `grocy`
+command with a `--json` mode for scripts. Each tool has a command of the same name and parameters:
+`stock_add` is `grocy stock add`, `shopping_list_view` is `grocy shopping-list view`. A file is a
+path on the command line, and an option given several times is the singular of the tool's list
+(`--field` for `fields`).
 
 ## Requirements
 

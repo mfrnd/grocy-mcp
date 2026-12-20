@@ -86,6 +86,7 @@ from grocy_mcp.core.recipes import (
     recipe_consume,
     recipe_consume_preview,
     recipe_create,
+    recipe_create_by_name,
     recipe_details,
     recipe_fulfillment,
     recipe_list,
@@ -138,7 +139,7 @@ from grocy_mcp.core.stock import (
 )
 from grocy_mcp.core.stock_journal import stock_journal
 from grocy_mcp.core.stock_usage import stock_usage_stats_data
-from grocy_mcp.core.system import entity_list, entity_manage, system_info
+from grocy_mcp.core.system import entity_list, entity_manage, entity_set_userfields, system_info
 from grocy_mcp.core.tasks import task_complete, task_create, task_delete, task_list, task_undo
 from grocy_mcp.core.utils import format_amount, parse_datetime
 from grocy_mcp.core.workflows import (
@@ -1081,6 +1082,37 @@ def cmd_recipe_create(
     async def _inner():
         async with _client() as client:
             return await recipe_create(
+                client, name, description, parsed or None, description_format
+            )
+
+    _exec(_inner())
+
+
+@recipe_app.command("create-by-name")
+def cmd_recipe_create_by_name(
+    name: str = typer.Argument(..., help="Recipe name."),
+    description: str = typer.Option("", "--description", "-d", help="Recipe description."),
+    ingredients: str = typer.Option(
+        "[]",
+        "--ingredients",
+        "-i",
+        help='JSON list of ingredients by product name or ID, e.g. \'[{"product": "Flour", '
+        '"amount": 2}]\'.',
+    ),
+    description_format: Annotated[
+        DescriptionFormat,
+        typer.Option(
+            "--description-format",
+            help="The description is given as markdown, plain (line breaks kept) or html.",
+        ),
+    ] = "markdown",
+) -> None:
+    """Create a recipe with its ingredients given by product name; none if a name is not found."""
+    parsed = _parse_json(ingredients, "--ingredients")
+
+    async def _inner():
+        async with _client() as client:
+            return await recipe_create_by_name(
                 client, name, description, parsed or None, description_format
             )
 
@@ -2633,19 +2665,65 @@ def cmd_entity_list(
         _exec(_inner())
 
 
-@entity_app.command("manage")
-def cmd_entity_manage(
+@entity_app.command("create")
+def cmd_entity_create(
     entity: str = typer.Argument(..., help="Entity type (e.g. 'products')."),
-    action: str = typer.Argument(..., help="Action: create, update, or delete."),
-    obj_id: int | None = typer.Option(None, "--id", help="Object ID (required for update/delete)."),
-    data: str = typer.Option("{}", "--data", help='JSON fields, e.g. \'{"name": "Pantry"}\'.'),
+    data: str = typer.Argument(..., help='JSON fields, e.g. \'{"name": "Pantry"}\'.'),
 ) -> None:
-    """Create, update, or delete a Grocy entity object."""
-    parsed = _parse_json(data, "--data")
+    """Create an object of any Grocy entity type; prefer the commands of its own group."""
+    parsed = _parse_json(data, "data")
 
     async def _inner():
         async with _client() as client:
-            return await entity_manage(client, entity, action, obj_id, parsed or None)
+            return await entity_manage(client, entity, "create", data=parsed or None)
+
+    _exec(_inner())
+
+
+@entity_app.command("update")
+def cmd_entity_update(
+    entity: str = typer.Argument(..., help="Entity type (e.g. 'products')."),
+    obj_id: int = typer.Argument(..., help="Object ID."),
+    data: str = typer.Argument(..., help="JSON fields to change; the others stay as they are."),
+) -> None:
+    """Update an object of any Grocy entity type; userfields go through set-userfields."""
+    parsed = _parse_json(data, "data")
+
+    async def _inner():
+        async with _client() as client:
+            return await entity_manage(client, entity, "update", obj_id=obj_id, data=parsed)
+
+    _exec(_inner())
+
+
+@entity_app.command("delete")
+def cmd_entity_delete(
+    entity: str = typer.Argument(..., help="Entity type (e.g. 'products')."),
+    obj_id: int = typer.Argument(..., help="Object ID."),
+) -> None:
+    """Delete an object of any Grocy entity type. This cannot be undone."""
+
+    async def _inner():
+        async with _client() as client:
+            return await entity_manage(client, entity, "delete", obj_id=obj_id)
+
+    _exec(_inner())
+
+
+@entity_app.command("set-userfields")
+def cmd_entity_set_userfields(
+    entity: str = typer.Argument(..., help="Entity type (e.g. 'products')."),
+    obj_id: int = typer.Argument(..., help="Object ID."),
+    data: str = typer.Argument(
+        ..., help='Userfield values, e.g. \'{"ai_notes": "Prefer paprika"}\'.'
+    ),
+) -> None:
+    """Set custom userfield values on an object; only the userfields given change."""
+    parsed = _parse_json(data, "data")
+
+    async def _inner():
+        async with _client() as client:
+            return await entity_set_userfields(client, entity, obj_id, parsed)
 
     _exec(_inner())
 

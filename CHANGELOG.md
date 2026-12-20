@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Stock corrections on the command line**: `grocy stock edit-entry ENTRY_ID` changes the amount,
   dates, price, location or opened state of one entry (`--open/--no-open`), and
   `grocy stock undo BOOKING_ID` reverses a booking, as `stock_edit_entry` and `stock_undo` do
+- **The rest on the command line**: `grocy recipe create-by-name` takes the ingredients by product
+  name, and `grocy entity set-userfields ENTITY OBJ_ID DATA` sets userfield values, as the tools of
+  the same names do. Every tool now has a command of the same name
 
 ### Changed
 
@@ -67,18 +70,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   | `task list --done`, `task create --due --assign` | `--show-done`, `--due-date --assigned-to` |
   | `battery create/update --interval-days` | `--charge-interval-days` |
   | `file download --picture --width --height` | `--force-picture --best-fit-width --best-fit-height` |
+  | `entity manage ENTITY ACTION --id --data` | `entity create ENTITY DATA`, `entity update ENTITY OBJ_ID DATA`, `entity delete ENTITY OBJ_ID` |
 - **Breaking: the catalog takes Grocy's entity names, the same on both sides**:
   `grocy catalog list shopping_lists` instead of `shopping-lists`, which the CLI alone accepted
   (and `shopping_lists` it refused). The catalog tools take only the nine catalog entities, as the
   CLI did; products, recipes, chores, locations and tasks have tools of their own. An unknown
   entity is refused with the list of catalog entities, by `catalog_details` too, which passed any
   name to Grocy
-
-### Fixed
-
-- **README**: it names the tools without a CLI command: stock levels, stock by location, usage
-  statistics, editing a stock entry, undoing a stock booking and creating a recipe from ingredient
-  names. It said creating and copying a product, which `grocy products` has done since it was added
 
 ## [0.3.0] - 2026-12-20
 
