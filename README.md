@@ -189,7 +189,6 @@ shared` and how the image is built.
 | [Changelog](./CHANGELOG.md) | What changed since the last release |
 | [Support policy](./SUPPORT.md) | What is kept stable, versioning, how a release is made |
 | [Security policy](./SECURITY.md) | How to report a vulnerability |
-| [Roadmap](./ROADMAP.md) | What is planned |
 
 ## Status
 
