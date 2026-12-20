@@ -72,6 +72,14 @@ time only in that form. The tools follow it:
 - **Overdue and due** compare with Grocy's current time, asked from Grocy on every call, never
   with the clock of the machine this server runs on.
 
+## Descriptions
+
+Grocy keeps the descriptions of products, recipes and equipment as HTML from its editor. The
+structured output (the equipment tools, `--json`) keeps Grocy's own HTML: an update replaces the
+whole description, so a change to an equipment description starts from that HTML and keeps its
+formatting. The text views (the recipe tools, the CLI's text output) show descriptions as plain
+text, cut to 100 characters in lists.
+
 ## Command line
 
 The command groups:

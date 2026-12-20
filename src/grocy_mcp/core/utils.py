@@ -139,7 +139,7 @@ def plain_text(value: str | None, limit: int | None = None) -> str:
     if limit is None:
         return text
     text = " ".join(text.split())
-    return text if len(text) <= limit else text[: limit - 1].rstrip() + "..."
+    return text if len(text) <= limit else text[: limit - 3].rstrip() + "..."
 
 
 def zero_rows_note(hidden: int) -> str:

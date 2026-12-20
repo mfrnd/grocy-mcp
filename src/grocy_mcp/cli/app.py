@@ -1411,7 +1411,7 @@ def cmd_battery_update(
 
 @equipment_app.command("list")
 def cmd_equipment_list() -> None:
-    """List equipment with linked battery visibility where available."""
+    """List equipment, with the start of each description."""
     if _output_json:
 
         async def _inner_json():
@@ -1453,13 +1453,12 @@ def cmd_equipment_details(
 def cmd_equipment_create(
     name: str = typer.Argument(..., help="Equipment name."),
     description: str = typer.Option("", "--description", "-d", help="Optional description."),
-    battery_id: int | None = typer.Option(None, "--battery-id", help="Linked battery ID."),
 ) -> None:
     """Create a new equipment item."""
 
     async def _inner():
         async with _client() as client:
-            return await equipment_create(client, name, description, battery_id)
+            return await equipment_create(client, name, description)
 
     _exec(_inner())
 
@@ -1471,13 +1470,12 @@ def cmd_equipment_update(
     description: str | None = typer.Option(
         None, "--description", "-d", help="Updated description."
     ),
-    battery_id: int | None = typer.Option(None, "--battery-id", help="Updated linked battery ID."),
 ) -> None:
     """Update an equipment item."""
 
     async def _inner():
         async with _client() as client:
-            return await equipment_update(client, equipment, name, description, battery_id)
+            return await equipment_update(client, equipment, name, description)
 
     _exec(_inner())
 

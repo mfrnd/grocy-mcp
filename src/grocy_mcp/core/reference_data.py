@@ -174,7 +174,7 @@ ENTITY_SPECS: dict[str, EntitySpec] = {
         entity="equipment",
         title="Equipment",
         singular="equipment item",
-        summary_fields=("description", "location_id", "battery_id"),
+        summary_fields=("description",),
         description="Household equipment and appliances tracked in Grocy.",
     ),
     "products_last_purchased": EntitySpec(

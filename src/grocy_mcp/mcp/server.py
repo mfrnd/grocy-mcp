@@ -1337,13 +1337,17 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
 
     @mcp.tool()
     async def equipment_list_tool() -> list[dict]:
-        """List equipment with linked battery visibility where available."""
+        """List equipment. Each description is Grocy's own value, HTML from its editor."""
         async with _get_client() as client:
             return await equipment_list_data(client)
 
     @mcp.tool()
     async def equipment_details_tool(equipment: str) -> dict:
-        """Return details for an equipment item by name or ID."""
+        """Return details for an equipment item by name or ID.
+
+        The description is Grocy's own value, HTML from its editor; equipment_update_tool takes
+        it back with its formatting kept.
+        """
         async with _get_client() as client:
             return await equipment_details_data(client, equipment)
 
@@ -1351,22 +1355,33 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
     async def equipment_create_tool(
         name: str,
         description: str = "",
-        battery_id: int | None = None,
     ) -> str:
-        """Create an equipment item."""
+        """Create an equipment item.
+
+        Args:
+            name: Equipment name, unique in Grocy.
+            description: Optional description, plain text or HTML.
+        """
         async with _get_client() as client:
-            return await equipment_create(client, name, description, battery_id)
+            return await equipment_create(client, name, description)
 
     @mcp.tool()
     async def equipment_update_tool(
         equipment: str,
         name: str | None = None,
         description: str | None = None,
-        battery_id: int | None = None,
     ) -> str:
-        """Update an equipment item."""
+        """Update an equipment item.
+
+        Args:
+            equipment: Equipment name or numeric ID.
+            name: Optional new name.
+            description: Optional new description, plain text or HTML. It replaces the whole
+                description, so to change part of it start from the HTML equipment_details_tool
+                returns, which keeps its formatting.
+        """
         async with _get_client() as client:
-            return await equipment_update(client, equipment, name, description, battery_id)
+            return await equipment_update(client, equipment, name, description)
 
     # --------------------------------------------------------------- Calendar
 
