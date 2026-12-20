@@ -815,3 +815,43 @@ def test_recipe_consume_passes_allow_partial(args, allow_partial):
 
     assert result.exit_code == 0
     mock_consume.assert_awaited_once_with(mock_client, "Pancakes", allow_partial)
+
+
+def test_meal_plan_shopping_passes_the_window_and_the_list():
+    with patch("grocy_mcp.cli.app.meal_plan_shopping", new_callable=AsyncMock) as mock_shopping:
+        mock_shopping.return_value = "ok"
+        with patch("grocy_mcp.cli.app._client") as mock_client_factory:
+            mock_client = MagicMock()
+            mock_client_factory.return_value.__aenter__.return_value = mock_client
+            result = runner.invoke(
+                app, ["meal-plan", "shopping", "--to", "2026-12-27", "--list-id", "2"]
+            )
+
+    assert result.exit_code == 0
+    mock_shopping.assert_awaited_once_with(mock_client, None, "2026-12-27", 2)
+
+
+def test_the_meal_plan_shopping_preview_prints_its_json_and_the_apply_takes_it():
+    preview = {
+        "start_date": "2026-12-21",
+        "end_date": None,
+        "list_id": 1,
+        "products": [],
+        "warnings": [],
+        "actions": [{"action": "add", "product_id": 1, "list_id": 1, "amount": 2}],
+    }
+    with (
+        patch("grocy_mcp.cli.app.meal_plan_shopping_preview_data", new_callable=AsyncMock) as prev,
+        patch("grocy_mcp.cli.app.meal_plan_shopping_apply_data", new_callable=AsyncMock) as apply,
+        patch("grocy_mcp.cli.app._client") as mock_client_factory,
+    ):
+        prev.return_value = preview
+        apply.return_value = {"applied_count": 1, "applied_actions": preview["actions"]}
+        mock_client_factory.return_value.__aenter__.return_value = MagicMock()
+        shown = runner.invoke(app, ["--json", "workflow", "meal-plan-shopping-preview"])
+        actions = json.dumps(json.loads(shown.stdout)["actions"])
+        applied = runner.invoke(app, ["workflow", "meal-plan-shopping-apply", actions])
+
+    assert shown.exit_code == 0 and applied.exit_code == 0
+    assert apply.await_args.args[1] == preview["actions"]
+    assert applied.stdout.strip() == "Meal-plan shopping applied for 1 action(s)."

@@ -52,6 +52,9 @@ def load_scenario_bundle(
 
 
 def load_prompt_template(config: TestbedConfig, task_type: str) -> str:
+    """The extraction prompt of a task; empty for a task that starts from Grocy's own data."""
+    if task_type not in PROMPT_FILES:
+        return ""
     return read_text(config.prompts_dir / PROMPT_FILES[task_type])
 
 

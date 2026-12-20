@@ -1,0 +1,26 @@
+{
+  "stock": [],
+  "shopping_lists": [
+    {
+      "list_name": "Party",
+      "items": [
+        {"product": "Eggs", "amount": 3},
+        {"product": "Butter", "amount": 0.5}
+      ],
+      "absent": ["Whole Milk", "Flour", "Bananas", "Tomatoes", "Onions"]
+    },
+    {
+      "list_name": "Weekly",
+      "items": [
+        {"product": "Whole Milk", "amount": 2},
+        {"product": "Butter", "amount": 1},
+        {"product": "Bananas", "amount": 6}
+      ],
+      "absent": ["Eggs"]
+    }
+  ],
+  "mutations": {
+    "stock_changed": false,
+    "shopping_changed": true
+  }
+}

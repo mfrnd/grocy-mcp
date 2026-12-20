@@ -231,3 +231,48 @@ StockAction = Annotated[
     StockConsumeAction | StockOpenAction | StockInventoryAction | StockTransferAction,
     Field(discriminator="action"),
 ]
+
+
+class MealPlanShoppingAction(BaseModel):
+    """One write of a meal-plan shopping preview, applied as it stands.
+
+    `add` puts a new line of `amount` for the product on the list; `raise` adds `amount` to an
+    open line that held `previous_amount` when previewed. `new_amount` is what the raise comes
+    to, for people to read; changed `amount`, it must change with it. Amounts are in the
+    product's stock unit.
+    """
+
+    action: Literal["add", "raise"]
+    product_id: int
+    list_id: int
+    amount: float
+    shopping_item_id: int | None = None
+    previous_amount: float | None = None
+    new_amount: float | None = None
+    qu_id: int | None = None
+    # Emitted by the preview for people to read; accepted so its actions can be passed on.
+    product_name: str | None = Field(default=None, exclude=True)
+
+    model_config = {"extra": "forbid"}
+
+    @field_validator("amount")
+    @classmethod
+    def validate_amount(cls, value: float) -> float:
+        return _finite_positive(value)
+
+    @model_validator(mode="after")
+    def validate_action(self) -> MealPlanShoppingAction:
+        if self.action == "raise":
+            if self.shopping_item_id is None or self.previous_amount is None:
+                raise ValueError("raise needs shopping_item_id and previous_amount")
+            if not (math.isfinite(self.previous_amount) and self.previous_amount >= 0):
+                raise ValueError("previous_amount must be a finite number of 0 or more")
+            if self.new_amount is not None and not math.isclose(
+                self.new_amount, self.previous_amount + self.amount, abs_tol=1e-9
+            ):
+                raise ValueError("new_amount must be previous_amount + amount")
+        elif any(
+            v is not None for v in (self.shopping_item_id, self.previous_amount, self.new_amount)
+        ):
+            raise ValueError("add takes no shopping_item_id, previous_amount or new_amount")
+        return self

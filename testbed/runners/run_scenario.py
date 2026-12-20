@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import os
 import time
+from datetime import timedelta
 
 from fastmcp.client import Client
 from fastmcp.client.transports import StdioTransport
@@ -32,7 +33,7 @@ from testbed.runners.common import (
     run_cli_text,
     temporary_env,
 )
-from testbed.utils import ensure_dir, hash_text
+from testbed.utils import ensure_dir, hash_text, read_json
 
 
 def _structured_result(payload: object) -> object:
@@ -335,6 +336,118 @@ async def _recipe_url_shopping_flow_mcp(
     return preview, confirmation_actions, apply_items
 
 
+async def _meal_plan_setup(config: TestbedConfig, plan: dict) -> list[dict]:
+    """Prepare the recipes of a meal-plan scenario; return its meals with their real days.
+
+    The days count from today on the Grocy server, so the meals are always still to come.
+    """
+    async with GrocyClient(config.grocy_base_url, config.grocy_api_key) as client:
+        recipes = {item["name"]: int(item["id"]) for item in await client.get_recipes()}
+        products = await _product_map(client)
+        for item in plan.get("recipe_servings", []):
+            await client.update_object(
+                "recipes", recipes[item["recipe"]], {"base_servings": item["base_servings"]}
+            )
+        for item in plan.get("new_recipes", []):
+            recipe_id = await client.create_object(
+                "recipes", {"name": item["name"], "base_servings": item["base_servings"]}
+            )
+            for ingredient in item.get("ingredients", []):
+                await client.create_object(
+                    "recipes_pos",
+                    {
+                        "recipe_id": recipe_id,
+                        "product_id": products[" ".join(ingredient["product"].casefold().split())],
+                        "amount": ingredient["amount"],
+                    },
+                )
+            for nested in item.get("includes", []):
+                await client.create_object(
+                    "recipes_nestings",
+                    {
+                        "recipe_id": recipe_id,
+                        "includes_recipe_id": recipes[nested["recipe"]],
+                        "servings": nested["servings"],
+                    },
+                )
+        today = (await client.get_local_time()).date()
+    meals = [
+        {**meal, "day": (today + timedelta(days=meal["day_offset"])).isoformat()}
+        for meal in plan["meals"]
+    ]
+    meals.append({"last_day": (today + timedelta(days=plan["last_day_offset"])).isoformat()})
+    return meals
+
+
+async def _meal_plan_shopping_flow(
+    mode: str,
+    manifest: ScenarioManifest,
+    config: TestbedConfig,
+    shopping_list_id: int | None,
+    mcp_transport: str,
+) -> tuple[object, list[dict], list[dict]]:
+    """Plan the meals, preview, apply every action, and preview again: nothing more to add."""
+    if shopping_list_id is None:
+        raise RuntimeError("Meal-plan shopping scenarios require a configured shopping list.")
+    meals = await _meal_plan_setup(config, read_json(manifest.input_asset))
+    last_day = meals.pop()["last_day"]
+
+    if mode == "cli":
+        for meal in meals:
+            run_cli_text(
+                config,
+                [
+                    "meal-plan",
+                    "add",
+                    meal["day"],
+                    "--recipe",
+                    meal["recipe"],
+                    "--servings",
+                    str(meal["servings"]),
+                ],
+            )
+        window = ["--to", last_day, "--list-id", str(shopping_list_id)]
+        preview = run_cli_json(config, ["workflow", "meal-plan-shopping-preview", *window])
+        run_cli_json(
+            config, ["workflow", "meal-plan-shopping-apply", json_dumps(preview["actions"])]
+        )
+        again = run_cli_json(config, ["workflow", "meal-plan-shopping-preview", *window])
+    else:
+        runner: _InProcessMcpRunner | _StdioMcpRunner
+        if mcp_transport == "stdio":
+            async with _StdioMcpRunner(config) as runner:
+                return await _meal_plan_shopping_mcp(runner, meals, last_day, shopping_list_id)
+        runner = _InProcessMcpRunner(config)
+        return await _meal_plan_shopping_mcp(runner, meals, last_day, shopping_list_id)
+
+    _nothing_more(again)
+    return preview, [], preview["actions"]
+
+
+async def _meal_plan_shopping_mcp(
+    runner: _InProcessMcpRunner | _StdioMcpRunner,
+    meals: list[dict],
+    last_day: str,
+    shopping_list_id: int,
+) -> tuple[object, list[dict], list[dict]]:
+    for meal in meals:
+        await runner.call(
+            "meal_plan_add_tool", day=meal["day"], recipe=meal["recipe"], servings=meal["servings"]
+        )
+    window = {"end_date": last_day, "list_id": shopping_list_id}
+    preview = await runner.call("workflow_meal_plan_shopping_preview_tool", **window)
+    await runner.call(
+        "workflow_meal_plan_shopping_apply_tool", actions=json_dumps(preview["actions"])
+    )
+    _nothing_more(await runner.call("workflow_meal_plan_shopping_preview_tool", **window))
+    return preview, [], preview["actions"]
+
+
+def _nothing_more(preview: dict) -> None:
+    if preview["actions"]:
+        raise RuntimeError(f"A second preview still adds: {preview['actions']}")
+
+
 def json_dumps(value: object) -> str:
     """Serialize a value to a compact JSON string."""
     import json
@@ -376,6 +489,10 @@ async def run_scenario(
         elif manifest.task_type == "pantry_audit":
             preview_output, confirmation_actions, apply_actions = await _pantry_audit_flow(
                 mode, config, normalized_items, mcp_transport
+            )
+        elif manifest.task_type == "meal_plan_shopping":
+            preview_output, confirmation_actions, apply_actions = await _meal_plan_shopping_flow(
+                mode, manifest, config, shopping_list_id, mcp_transport
             )
         elif manifest.task_type == "recipe_url_shopping":
             preview_output, confirmation_actions, apply_actions = await _recipe_url_shopping_flow(

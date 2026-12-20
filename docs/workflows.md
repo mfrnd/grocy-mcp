@@ -1,8 +1,9 @@
 # Workflows: preview, confirm, apply
 
-The workflow tools are for flows that start outside Grocy, such as a receipt, a photo or a chat
-message, and end in a change to stock or to a shopping list. They are built so that nothing is
-written before a person or an agent has confirmed what will be written.
+The workflow tools are for flows that end in a change to stock or to a shopping list: most start
+outside Grocy, such as a receipt, a photo or a chat message, and one starts from Grocy's own meal
+plan. They are built so that nothing is written before a person or an agent has confirmed what
+will be written.
 
 The JSON contracts below are a stable surface: [SUPPORT.md](../SUPPORT.md) treats a change to them
 as compatibility-sensitive, and a change that adds a contract updates this page in the same pull
@@ -102,6 +103,51 @@ on unchanged.
 - `new_amount` is required for `set_amount`, and must be greater than `0`.
 - Apply actions come from a prior preview; nothing is matched again.
 
+### Meal-plan shopping actions
+
+`workflow_meal_plan_shopping_preview_tool` adds up per product what the meals in a date window
+need, at their servings, nets it once against stock and every shopping list, and returns:
+
+```json
+{
+  "start_date": "2026-12-21",
+  "end_date": "2026-12-27",
+  "list_id": 1,
+  "actions": [
+    {"action": "add", "product_id": 4, "product_name": "Eggs", "list_id": 1, "amount": 3, "qu_id": 2},
+    {"action": "raise", "product_id": 7, "product_name": "Butter", "list_id": 1, "amount": 0.5,
+     "shopping_item_id": 12, "previous_amount": 1, "new_amount": 1.5}
+  ],
+  "products": [
+    {"product_id": 4, "product_name": "Eggs", "needed": 9, "needs_some": 0, "in_stock": 6,
+     "held_back": 0, "on_lists": 0, "to_buy": 3, "unit": "pieces"}
+  ],
+  "warnings": []
+}
+```
+
+- `action` is `add`, a new line of `amount` for a product with no open line on the list, or
+  `raise`, `amount` added to an open line that held `previous_amount`. `new_amount` shows what
+  the line comes to; an agent that lowers `amount` drops `new_amount` or changes it to match, or
+  the apply refuses the action.
+- Amounts are in the product's stock unit; `qu_id` is the unit the new line shows, the product's
+  purchase unit, as Grocy writes it.
+- `products` says how each product's amount came about. `warnings` names meals planned at 1
+  serving of a recipe for more, ticked-off lines that keep a product from being ordered (they
+  count as bought, as in Grocy, and are counted twice if already booked into stock), and a
+  parent product needed together with its child.
+- `workflow_meal_plan_shopping_apply_tool` takes the actions, all or some, and writes exactly
+  those; nothing is worked out again. It refuses an action whose line changed since the preview:
+  a raised line must still be open and hold `previous_amount`, and an added product must still
+  have no open line on its list.
+
+What counts: the meals from the first day, never before today, to the last that are not marked
+done, nested recipes and planned products included. Stock and list lines that the meals planned
+before the window will use are held back. Ingredients set not to be checked for stock are left
+out; one that only needs some in stock is ordered, in its recipe amount, only when nothing is
+left. A parent product and its child are counted apart, and a recipe's "do not check against the
+shopping list" setting does not apply.
+
 ### Matching policy
 
 Preview tools try these stages in order:
@@ -120,8 +166,9 @@ with none moves on to the next stage. If every stage finds nothing, the result i
 actions in the order given; a failing action does not stop the others, and each gets its own
 result. Its parameters are in the tool's description.
 
-`workflow_stock_intake_apply_tool` and `workflow_shopping_reconcile_apply_tool` apply their items
-in the order given and stop at the first one that fails. If that is the first item, its error is
+`workflow_stock_intake_apply_tool`, `workflow_shopping_reconcile_apply_tool` and
+`workflow_meal_plan_shopping_apply_tool` apply their items in the order given and stop at the
+first one that fails. If that is the first item, its error is
 returned as it is and nothing was applied. Otherwise the error names the item it stopped at, by its
 position in the list counted from 0, the items already applied, which must not be sent again, and
 the items not attempted. An error that says the action may still have been carried out keeps
@@ -135,6 +182,8 @@ saying so; that item's state is checked in Grocy before it is sent again.
 | `workflow_stock_apply_tool` | `grocy workflow stock-apply` |
 | `workflow_shopping_reconcile_preview_tool` | `grocy workflow shopping-reconcile-preview` |
 | `workflow_shopping_reconcile_apply_tool` | `grocy workflow shopping-reconcile-apply` |
+| `workflow_meal_plan_shopping_preview_tool` | `grocy workflow meal-plan-shopping-preview` |
+| `workflow_meal_plan_shopping_apply_tool` | `grocy workflow meal-plan-shopping-apply` |
 
 ## Examples
 

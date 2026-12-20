@@ -67,6 +67,8 @@ from grocy_mcp.core.meal_plan import (
     meal_plan_list,
     meal_plan_remove,
     meal_plan_shopping,
+    meal_plan_shopping_apply_data,
+    meal_plan_shopping_preview_data,
     meal_plan_summary_data,
 )
 from grocy_mcp.core.products import product_copy_data, product_create_data, products_list_data
@@ -1252,20 +1254,28 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
 
     @mcp.tool()
     async def meal_plan_shopping_tool(
-        start_date: str | None = None, end_date: str | None = None
+        start_date: str | None = None,
+        end_date: str | None = None,
+        list_id: int = 1,
     ) -> str:
-        """Add missing ingredients for all planned recipes to the shopping list.
+        """Put what the planned meals need beyond stock on a shopping list, in one step.
 
-        Scans the meal plan (optionally filtered by date range), finds all
-        scheduled recipes, and adds their unfulfilled ingredients to the
-        shopping list. This is the "plan meals → shop" workflow in one step.
+        Writes at once; to show the amounts first and write exactly those, use
+        workflow_meal_plan_shopping_preview_tool and workflow_meal_plan_shopping_apply_tool.
+        Adds up what every meal in the window that is not done needs, at its servings,
+        planned products included, and nets it once against stock and all shopping lists, so
+        meals sharing a product are covered and a second run adds nothing. Grocy's own "put
+        missing products on shopping list" checks each ingredient alone and orders too little
+        when meals share a product. A parent product and its child are counted apart.
 
         Args:
-            start_date: Optional start date filter (YYYY-MM-DD, inclusive).
-            end_date: Optional end date filter (YYYY-MM-DD, inclusive).
+            start_date: First day (YYYY-MM-DD); today on the Grocy server when omitted. Days
+                before today are left out.
+            end_date: Last day (YYYY-MM-DD); the end of the plan when omitted.
+            list_id: Shopping list to put the amounts on (default 1).
         """
         async with _get_client() as client:
-            return await meal_plan_shopping(client, start_date, end_date)
+            return await meal_plan_shopping(client, start_date, end_date, list_id)
 
     @mcp.tool()
     async def meal_plan_summary_tool(
@@ -1704,6 +1714,55 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         parsed_actions = _parse_json_arg(actions, "actions")
         async with _get_client() as client:
             return await workflow_shopping_reconcile_apply_data(client, parsed_actions)
+
+    @mcp.tool()
+    async def workflow_meal_plan_shopping_preview_tool(
+        start_date: str | None = None,
+        end_date: str | None = None,
+        list_id: int = 1,
+    ) -> dict:
+        """Preview what the planned meals need beyond stock and the shopping lists; writes nothing.
+
+        Adds up per product what every meal in the window that is not marked done needs, at its
+        servings, nested recipes and planned products included, and nets it once against stock
+        and what all shopping lists hold (ticked lines too). Stock and list lines that meals
+        before the window will use are held back; days before today are left out. Ingredients
+        set not to be checked for stock are left out; one that only needs some in stock is
+        ordered, in its recipe amount, only when nothing is left. A parent product and its child
+        are counted apart, and a recipe's "do not check against the shopping list" setting does
+        not apply. Show the actions to the user, then pass the confirmed ones to
+        workflow_meal_plan_shopping_apply_tool.
+
+        Args:
+            start_date: First day (YYYY-MM-DD); today on the Grocy server when omitted.
+            end_date: Last day (YYYY-MM-DD); the end of the plan when omitted.
+            list_id: Shopping list the actions write to (default 1).
+
+        Returns:
+            `actions` (add a line, or raise an open line), `products` with each product's
+            needed, in_stock, held_back, on_lists and to_buy amounts in its stock unit, and
+            `warnings`, such as meals planned at 1 serving.
+        """
+        async with _get_client() as client:
+            return await meal_plan_shopping_preview_data(client, start_date, end_date, list_id)
+
+    @mcp.tool()
+    async def workflow_meal_plan_shopping_apply_tool(actions: str) -> dict:
+        """Write the confirmed actions of workflow_meal_plan_shopping_preview_tool exactly.
+
+        Nothing is worked out again; actions can be left out before they are passed. An action
+        whose line changed since the preview is refused, so preview again. Actions run in
+        order; at the first that fails the tool stops, and its error names the actions already
+        applied, which must not be sent again, and the actions not attempted (positions counted
+        from 0).
+
+        Args:
+            actions: JSON array of action objects from the preview's "actions". They can be
+                passed unchanged.
+        """
+        parsed_actions = _parse_json_arg(actions, "actions")
+        async with _get_client() as client:
+            return await meal_plan_shopping_apply_data(client, parsed_actions)
 
     # ----------------------------------------------------------------- System
 

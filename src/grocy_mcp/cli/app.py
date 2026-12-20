@@ -73,6 +73,9 @@ from grocy_mcp.core.meal_plan import (
     meal_plan_list,
     meal_plan_remove,
     meal_plan_shopping,
+    meal_plan_shopping_apply_data,
+    meal_plan_shopping_preview_data,
+    meal_plan_shopping_preview_text,
     meal_plan_summary,
     meal_plan_summary_data,
 )
@@ -1213,14 +1216,22 @@ def cmd_meal_plan_remove(
 
 @meal_plan_app.command("shopping")
 def cmd_meal_plan_shopping(
-    start_date: str | None = typer.Option(None, "--from", help="Start date (YYYY-MM-DD)."),
-    end_date: str | None = typer.Option(None, "--to", help="End date (YYYY-MM-DD)."),
+    start_date: str | None = typer.Option(
+        None, "--from", help="First day (YYYY-MM-DD); today on the Grocy server, and no earlier."
+    ),
+    end_date: str | None = typer.Option(
+        None, "--to", help="Last day (YYYY-MM-DD); the end of the plan by default."
+    ),
+    list_id: int = typer.Option(1, "--list-id", help="Shopping list to put the amounts on."),
 ) -> None:
-    """Add missing ingredients for all planned recipes to the shopping list."""
+    """Put what the planned meals need beyond stock on a list, in one step.
+
+    `grocy workflow meal-plan-shopping-preview` shows the amounts first.
+    """
 
     async def _inner():
         async with _client() as client:
-            return await meal_plan_shopping(client, start_date, end_date)
+            return await meal_plan_shopping(client, start_date, end_date, list_id)
 
     _exec(_inner())
 
@@ -2084,6 +2095,56 @@ def cmd_workflow_shopping_reconcile_apply(
                 return await workflow_shopping_reconcile_apply(client, parsed_actions)
 
         _exec(_inner())
+
+
+@workflow_app.command("meal-plan-shopping-preview")
+def cmd_workflow_meal_plan_shopping_preview(
+    start_date: str | None = typer.Option(
+        None, "--from", help="First day (YYYY-MM-DD); today on the Grocy server, and no earlier."
+    ),
+    end_date: str | None = typer.Option(
+        None, "--to", help="Last day (YYYY-MM-DD); the end of the plan by default."
+    ),
+    list_id: int = typer.Option(1, "--list-id", help="Shopping list the actions write to."),
+) -> None:
+    """Preview what the planned meals need beyond stock and the lists; writes nothing."""
+
+    async def _preview():
+        async with _client() as client:
+            return await meal_plan_shopping_preview_data(client, start_date, end_date, list_id)
+
+    if _output_json:
+        _exec_json(_preview())
+        return
+
+    async def _inner():
+        return meal_plan_shopping_preview_text(await _preview())
+
+    _exec(_inner())
+
+
+@workflow_app.command("meal-plan-shopping-apply")
+def cmd_workflow_meal_plan_shopping_apply(
+    actions: str = typer.Argument(
+        ..., help="JSON array of the actions from the preview output, as confirmed."
+    ),
+) -> None:
+    """Write the confirmed actions of a meal-plan shopping preview exactly."""
+    parsed_actions = _parse_json(actions, "actions")
+
+    async def _apply():
+        async with _client() as client:
+            return await meal_plan_shopping_apply_data(client, parsed_actions)
+
+    if _output_json:
+        _exec_json(_apply())
+        return
+
+    async def _inner():
+        result = await _apply()
+        return f"Meal-plan shopping applied for {result['applied_count']} action(s)."
+
+    _exec(_inner())
 
 
 # -------------------------------------------------------------------- System

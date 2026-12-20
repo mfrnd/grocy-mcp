@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from datetime import date, timedelta
+
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.resolve import resolve_recipe
-from grocy_mcp.core.utils import format_amount, require_dates
-from grocy_mcp.exceptions import GrocyValidationError
+from grocy_mcp.core.utils import format_amount, require_dates, tidy_amount
+from grocy_mcp.core.workflows import _parse_model_list, _stopped_at
+from grocy_mcp.exceptions import GrocyError, GrocyValidationError
+from grocy_mcp.workflow_models import MealPlanShoppingAction
 
 
 def _meal_plan_section_id(entry: dict) -> int | None:
@@ -103,39 +108,397 @@ async def meal_plan_remove(client: GrocyClient, entry_id: int) -> str:
     return f"Meal plan entry {entry_id} removed."
 
 
+@dataclass
+class _Need:
+    """What the planned meals need of one product, in its stock unit."""
+
+    name: str
+    amount: float = 0.0
+    # an ingredient that only needs some in stock: Grocy never deducts it, but orders this much
+    # when none is left
+    some: float = 0.0
+
+
+def _meals(entries: list[dict], first: str, last: str | None) -> list[dict]:
+    """The recipe and product entries planned from `first` to `last` that are not done yet.
+
+    Grocy marks a meal done when it is cooked or eaten; its stock is gone already.
+    """
+    return [
+        entry
+        for entry in entries
+        if entry.get("type") in ("recipe", "product")
+        and not int(entry.get("done") or 0)
+        and first <= str(entry.get("day") or "")[:10] <= (last or "9999-12-31")
+    ]
+
+
+class _Household:
+    """What Grocy holds that the needs are worked out from, each read once."""
+
+    def __init__(self, client: GrocyClient, recipes: dict[int, dict], products: dict[int, dict]):
+        self.client = client
+        self.recipes = recipes
+        self.products = products
+        self._rows: dict[int, list[dict]] = {}
+        self._unchecked: set[int] | None = None
+        self._factors: dict[int, dict[tuple[int, int], float]] = {}
+
+    async def rows(self, recipe_id: int) -> list[dict]:
+        """The recipe's resolved ingredients, nested recipes included, at its desired servings.
+
+        The real recipe is read, not the hidden one Grocy keeps per planned meal: Grocy scales
+        a recipe nested in a hidden one by the servings along the way without the middle
+        recipe's base servings, and orders far too much of it.
+        """
+        if recipe_id not in self._rows:
+            rows = await self.client.get_objects("recipes_pos_resolved", f"recipe_id={recipe_id}")
+            self._rows[recipe_id] = [row for row in rows if row.get("recipe_id") == recipe_id]
+        return self._rows[recipe_id]
+
+    async def unchecked(self) -> set[int]:
+        """The ingredients set in Grocy not to be checked for stock; the view does not say."""
+        if self._unchecked is None:
+            rows = await self.client.get_objects("recipes_pos", "not_check_stock_fulfillment=1")
+            self._unchecked = {int(row["id"]) for row in rows}
+        return self._unchecked
+
+    async def in_stock_unit(self, row: dict) -> float:
+        """A single-unit ingredient's amount, which Grocy keeps in its own unit, in stock units.
+
+        Grocy converts it the same way when it orders it, and takes it as it is without a
+        conversion.
+        """
+        product_id = int(row["product_id"])
+        stock_unit = int((self.products.get(product_id) or {}).get("qu_id_stock") or 0)
+        unit = int(row.get("qu_id") or stock_unit)
+        amount = tidy_amount(row.get("recipe_amount")) or 0.0
+        if unit == stock_unit:
+            return amount
+        if product_id not in self._factors:
+            conversions = await self.client.get_objects(
+                "quantity_unit_conversions_resolved", f"product_id={product_id}"
+            )
+            self._factors[product_id] = {
+                (int(c["from_qu_id"]), int(c["to_qu_id"])): float(c.get("factor") or 1)
+                for c in conversions
+                if c.get("product_id") in (None, product_id)
+            }
+        return amount * self._factors[product_id].get((unit, stock_unit), 1.0)
+
+    async def add_needs(self, needs: dict[int, _Need], meals: list[dict]) -> None:
+        """Add what `meals` need, at each meal's servings, to `needs`."""
+        for meal in meals:
+            if meal.get("type") == "product":
+                product_id = int(meal.get("product_id") or 0)
+                if product_id:
+                    need = needs.setdefault(product_id, _Need(self._product_name(product_id)))
+                    need.amount += tidy_amount(meal.get("product_amount")) or 0.0
+                continue
+            recipe_id = int(meal.get("recipe_id") or 0)
+            recipe = self.recipes.get(recipe_id)
+            if recipe is None:
+                continue
+            # the rows are worked out at the recipe's desired servings
+            servings = float(meal.get("recipe_servings") or 1)
+            factor = servings / float(recipe.get("desired_servings") or 1)
+            unchecked = await self.unchecked()
+            for row in await self.rows(recipe_id):
+                if int(row.get("recipe_pos_id") or 0) in unchecked:
+                    continue
+                product_id = int(row["product_id"])
+                need = needs.setdefault(
+                    product_id,
+                    _Need(str(row.get("product_name") or self._product_name(product_id))),
+                )
+                if row.get("only_check_single_unit_in_stock"):
+                    need.some = max(need.some, await self.in_stock_unit(row) * factor)
+                else:
+                    need.amount += (tidy_amount(row.get("recipe_amount")) or 0.0) * factor
+
+    def _product_name(self, product_id: int) -> str:
+        return str((self.products.get(product_id) or {}).get("name") or f"Product {product_id}")
+
+
+def _unit(units: dict[int, dict], product: dict, amount: float) -> str:
+    unit = units.get(int(product.get("qu_id_stock") or 0)) or {}
+    if amount != 1 and unit.get("name_plural"):
+        return str(unit["name_plural"])
+    return str(unit.get("name") or "")
+
+
+def _day_before(day: str) -> str:
+    return (date.fromisoformat(day) - timedelta(days=1)).isoformat()
+
+
+async def meal_plan_shopping_preview_data(
+    client: GrocyClient,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    list_id: int = 1,
+) -> dict:
+    """Work out what the planned meals need beyond stock and the lists; write nothing.
+
+    The needs of every meal from `start_date` to `end_date` that is not done yet are added up
+    per product, at each meal's servings, and netted once against stock and against what all
+    shopping lists hold, so meals that share a product do not each count on the same stock and
+    a second run adds nothing. Stock and list lines that the meals planned from today up to the
+    day before the window will use do not count. Days before today are left out: a past meal
+    not marked done was most likely eaten. Grocy's own "put missing products on shopping list"
+    checks each ingredient against the whole stock instead (its issue "Cumulative missing
+    amounts (from multiple recipes) on shopping list").
+
+    Ingredients set not to be checked for stock are left out. One that only needs some in
+    stock is never deducted by Grocy, so it is ordered, in its recipe amount as Grocy orders
+    it, only when nothing is left once the amounts are used. A parent product and its child
+    are counted apart, though their stock overlaps. A recipe's "do not check against the
+    shopping list" setting does not apply: the lists are always netted once.
+
+    Returns:
+        `actions` to pass to `meal_plan_shopping_apply_data` as they are, `products` with how
+        each product's amount came about, and `warnings`.
+    """
+    require_dates(start_date=start_date or None, end_date=end_date or None)
+    today = (await client.get_local_time()).date().isoformat()
+    if start_date and end_date and end_date < start_date:
+        raise GrocyValidationError(f"end_date {end_date} is before start_date {start_date}.")
+    lists = {int(row["id"]) for row in await client.get_objects("shopping_lists")}
+    if list_id not in lists:
+        raise GrocyValidationError(f"There is no shopping list with ID {list_id}.")
+    first = max(start_date or today, today)
+    result: dict = {
+        "start_date": first,
+        "end_date": end_date,
+        "list_id": list_id,
+        "actions": [],
+        "products": [],
+        "warnings": [],
+    }
+    if start_date and start_date < today:
+        result["warnings"].append(
+            f"Days before today ({today}) are left out: their meals are cooked or past."
+        )
+
+    entries = await client.get_objects("meal_plan")
+    meals = _meals(entries, first, end_date)
+    if not meals:
+        return result
+    earlier = _meals(entries, today, _day_before(first)) if today < first else []
+
+    recipes = {int(row["id"]): row for row in await client.get_objects("recipes")}
+    products = {int(row["id"]): row for row in await client.get_objects("products")}
+    household = _Household(client, recipes, products)
+    needs: dict[int, _Need] = {}
+    await household.add_needs(needs, meals)
+    earlier_needs: dict[int, _Need] = {}
+    await household.add_needs(earlier_needs, earlier)
+
+    for meal in meals:
+        recipe = recipes.get(int(meal.get("recipe_id") or 0))
+        base = float((recipe or {}).get("base_servings") or 1)
+        if recipe and float(meal.get("recipe_servings") or 1) == 1 and base > 1:
+            result["warnings"].append(
+                f"'{recipe.get('name')}' on {str(meal.get('day'))[:10]} (entry {meal.get('id')}) "
+                f"is planned at 1 serving, the recipe at {format_amount(base)}: check the servings."
+            )
+
+    stock = {
+        int(row["product_id"]): tidy_amount(row.get("amount_aggregated", row.get("amount"))) or 0.0
+        for row in await client.get_stock()
+    }
+    shopping = await client.get_objects("shopping_list")
+    on_lists: dict[int, float] = {}
+    ticked: dict[int, float] = {}
+    open_lines: dict[int, dict] = {}
+    for line in shopping:
+        if not line.get("product_id"):
+            continue
+        product_id = int(line["product_id"])
+        # a ticked line is bought but not yet booked into stock: it still covers the need, as
+        # Grocy counts it, but is not raised, so what is added stays to be bought
+        line_amount = tidy_amount(line.get("amount")) or 0.0
+        on_lists[product_id] = on_lists.get(product_id, 0.0) + line_amount
+        if int(line.get("done") or 0):
+            ticked[product_id] = ticked.get(product_id, 0.0) + line_amount
+        elif int(line.get("shopping_list_id") or 0) == list_id:
+            open_lines.setdefault(product_id, line)
+
+    for product_id, need in needs.items():
+        parent = int((products.get(product_id) or {}).get("parent_product_id") or 0)
+        if parent in needs:
+            result["warnings"].append(
+                f"'{need.name}' and its parent '{needs[parent].name}' are both "
+                "needed and counted apart, though the parent's stock holds the child's: check "
+                "them."
+            )
+
+    units = {int(row["id"]): row for row in await client.get_objects("quantity_units")}
+    for product_id, need in sorted(needs.items(), key=lambda item: item[1].name):
+        held = earlier_needs[product_id].amount if product_id in earlier_needs else 0.0
+        in_stock = stock.get(product_id, 0.0)
+        available = max(0.0, in_stock - held)
+        # what the earlier meals need beyond stock is what the lines on a list are for first
+        listed = max(0.0, on_lists.get(product_id, 0.0) - max(0.0, held - in_stock))
+        amount = need.amount - available - listed
+        if need.some and round(available + listed - need.amount, 6) <= 0:
+            amount = max(amount, 0.0) + need.some
+        amount = round(amount, 2)  # as Grocy rounds what it puts on a list
+        product = products.get(product_id) or {}
+        unit = _unit(units, product, max(amount, 0.0))
+        result["products"].append(
+            {
+                "product_id": product_id,
+                "product_name": need.name,
+                "needed": round(need.amount, 6),
+                "needs_some": round(need.some, 6),
+                "in_stock": in_stock,
+                "held_back": round(held, 6),
+                "on_lists": on_lists.get(product_id, 0.0),
+                "to_buy": max(amount, 0.0),
+                "unit": unit,
+            }
+        )
+        if product_id in ticked and amount < need.amount - available:
+            result["warnings"].append(
+                f"{format_amount(ticked[product_id])} "
+                f"{_unit(units, product, ticked[product_id])} of '{need.name}' on a list are ticked "
+                "off and count as bought; if they are booked into stock already, clear them from "
+                "the list and preview again."
+            )
+        if amount <= 0:
+            continue
+        open_line = open_lines.get(product_id)
+        if open_line is not None:
+            previous = tidy_amount(open_line.get("amount")) or 0.0
+            result["actions"].append(
+                {
+                    "action": "raise",
+                    "product_id": product_id,
+                    "product_name": need.name,
+                    "list_id": list_id,
+                    "amount": amount,
+                    "shopping_item_id": int(open_line["id"]),
+                    "previous_amount": previous,
+                    # not rounded: the line rises by the whole amount
+                    "new_amount": previous + amount,
+                }
+            )
+        else:
+            action = {
+                "action": "add",
+                "product_id": product_id,
+                "product_name": need.name,
+                "list_id": list_id,
+                "amount": amount,
+            }
+            if product.get("qu_id_purchase"):
+                action["qu_id"] = int(product["qu_id_purchase"])
+            result["actions"].append(action)
+    return result
+
+
+async def meal_plan_shopping_apply_data(client: GrocyClient, actions: list[dict] | object) -> dict:
+    """Write the actions of a meal-plan shopping preview, exactly as they stand.
+
+    Nothing is worked out again. An action whose line changed since the preview is refused:
+    a raised line must still be open and hold `previous_amount`, and an added product must
+    still have no open line on its list. The actions run in order and stop at the first that
+    fails; the error names those already applied, which must not be sent again.
+    """
+    parsed = _parse_model_list(actions, MealPlanShoppingAction, "actions")
+    applied: list[str] = []
+    for index, action in enumerate(parsed):
+        raised = (action.previous_amount or 0.0) + action.amount
+        described = (
+            f"raise shopping item {action.shopping_item_id} to {format_amount(raised)}"
+            if action.action == "raise"
+            else f"add {format_amount(action.amount)} of product {action.product_id} to list "
+            f"{action.list_id}"
+        )
+        try:
+            if action.action == "raise":
+                line = await client.get_object("shopping_list", int(action.shopping_item_id or 0))
+                current = tidy_amount(line.get("amount")) or 0.0
+                if (
+                    int(line.get("product_id") or 0) != action.product_id
+                    or int(line.get("shopping_list_id") or 0) != action.list_id
+                    or int(line.get("done") or 0)
+                    or current != tidy_amount(action.previous_amount)
+                ):
+                    raise GrocyValidationError(
+                        f"Shopping item {action.shopping_item_id} changed since the preview "
+                        f"(it holds {format_amount(current)}); preview again."
+                    )
+                await client.update_shopping_list_item(
+                    int(action.shopping_item_id or 0), {"amount": raised}
+                )
+            else:
+                lines = await client.get_shopping_list(action.list_id)
+                if any(
+                    int(line.get("product_id") or 0) == action.product_id
+                    and not int(line.get("done") or 0)
+                    for line in lines
+                ):
+                    raise GrocyValidationError(
+                        f"Product {action.product_id} has an open line on list {action.list_id} "
+                        "since the preview; preview again."
+                    )
+                await client.add_shopping_list_item(
+                    action.product_id, action.amount, action.list_id, qu_id=action.qu_id
+                )
+        except GrocyError as error:
+            raise _stopped_at(error, index, described, applied, len(parsed)) from error
+        applied.append(f"item {index} ({described})")
+    return {
+        "applied_count": len(parsed),
+        "applied_actions": [action.model_dump(exclude_none=True) for action in parsed],
+    }
+
+
+def _window(preview: dict) -> str:
+    return (
+        f"the meals from {preview['start_date']} to {preview['end_date'] or 'the end of the plan'}"
+    )
+
+
+def meal_plan_shopping_preview_text(preview: dict) -> str:
+    """The preview for people to read."""
+    actions = preview["actions"]
+    if not actions:
+        head = (
+            f"Nothing to put on a shopping list for {_window(preview)}: stock and the lists "
+            "cover it."
+            if preview["products"]
+            else f"No meals planned that are not done yet, for {_window(preview)}."
+        )
+        return "\n".join([head, *preview["warnings"]])
+    units = {item["product_id"]: item["unit"] for item in preview["products"]}
+    lines = [f"Would put on shopping list {preview['list_id']} for {_window(preview)}:"]
+    for action in actions:
+        unit = units.get(action["product_id"], "")
+        lines.append(
+            f"  {action['product_name']}: {format_amount(action['amount'])} {unit}".rstrip()
+        )
+    return "\n".join([*lines, *preview["warnings"]])
+
+
 async def meal_plan_shopping(
     client: GrocyClient,
     start_date: str | None = None,
     end_date: str | None = None,
+    list_id: int = 1,
 ) -> str:
-    """Add missing ingredients for all planned recipes to the shopping list."""
-    require_dates(start_date=start_date or None, end_date=end_date or None)
-    entries = await client.get_objects("meal_plan")
-    if not entries:
-        return "No meal plan entries found."
+    """Work out what the planned meals need and put it on a shopping list in one step.
 
-    if start_date:
-        entries = [entry for entry in entries if entry.get("day", "") >= start_date]
-    if end_date:
-        entries = [entry for entry in entries if entry.get("day", "") <= end_date]
-
-    recipe_ids = {entry["recipe_id"] for entry in entries if entry.get("recipe_id")}
-    if not recipe_ids:
-        return "No recipes found in the selected meal plan entries."
-
-    recipes = await client.get_objects("recipes")
-    recipe_map = {recipe["id"]: recipe.get("name", f"Recipe {recipe['id']}") for recipe in recipes}
-
-    added = []
-    for recipe_id in sorted(recipe_ids):
-        await client.add_recipe_to_shopping_list(recipe_id)
-        added.append(recipe_map.get(recipe_id, f"Recipe {recipe_id}"))
-
-    lines = [f"Added missing ingredients for {len(added)} recipe(s) to shopping list:"]
-    for name in added:
-        lines.append(f"  — {name}")
-
-    return "\n".join(lines)
+    The same as `meal_plan_shopping_preview_data` followed by `meal_plan_shopping_apply_data`
+    with all of its actions; see there.
+    """
+    preview = await meal_plan_shopping_preview_data(client, start_date, end_date, list_id)
+    if not preview["actions"]:
+        return meal_plan_shopping_preview_text(preview)
+    await meal_plan_shopping_apply_data(client, preview["actions"])
+    text = meal_plan_shopping_preview_text(preview)
+    return text.replace("Would put on shopping list", "Put on shopping list", 1)
 
 
 async def meal_plan_summary_data(

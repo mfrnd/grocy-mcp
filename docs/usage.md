@@ -20,6 +20,15 @@ from a loose name first looks it up with `discover_candidates_tool` or `stock_se
 4. If not: `recipe_add_to_shopping_tool("Spaghetti Bolognese")` — add missing items to shopping
    list
 
+### "Shop for next week's meals"
+
+1. `meal_plan_summary_tool(start_date, end_date)` — see the planned meals
+2. `workflow_meal_plan_shopping_preview_tool(start_date, end_date)` — what the meals need beyond
+   stock and the shopping lists, added up per product; nothing is written
+3. Show the actions; drop any the user does not want
+4. `workflow_meal_plan_shopping_apply_tool(actions)` — write exactly those; a second preview
+   finds nothing more to add
+
 ### "Restock after a grocery run"
 
 1. `shopping_list_view_tool` — see what was on the list

@@ -1,0 +1,17 @@
+{
+  "recipe_servings": [{"recipe": "Fluffy Pancakes", "base_servings": 2}],
+  "new_recipes": [
+    {
+      "name": "Pancake Brunch",
+      "base_servings": 4,
+      "ingredients": [{"product": "Bananas", "amount": 4}],
+      "includes": [{"recipe": "Fluffy Pancakes", "servings": 1}]
+    }
+  ],
+  "meals": [
+    {"day_offset": 1, "recipe": "Pancake Brunch", "servings": 4},
+    {"day_offset": 2, "recipe": "Fluffy Pancakes", "servings": 2},
+    {"day_offset": 3, "recipe": "Tomato Omelette", "servings": 2}
+  ],
+  "last_day_offset": 3
+}
