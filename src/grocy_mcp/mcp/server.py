@@ -477,7 +477,7 @@ def create_mcp_server(
         """List a product's individual stock entries with their entry IDs.
 
         Use the entry_id with stock_entry_edit_tool. Each entry has amount, opened, dates,
-        price and location.
+        price, location and note.
 
         Entry IDs are not stable: any booking (transfer, consume, open, inventory, undo or an
         edit) can replace or split entries, so list the entries again right before editing
@@ -578,6 +578,7 @@ def create_mcp_server(
         location: str | None = None,
         purchased_date: str | None = None,
         shopping_location_id: int | None = None,
+        note: str | None = None,
     ) -> str:
         """Add stock for a product (e.g. after a purchase).
 
@@ -593,6 +594,8 @@ def create_mcp_server(
                       (do not pass both).
             purchased_date: Optional purchase date, YYYY-MM-DD.
             shopping_location_id: Optional store (shopping location) ID.
+            note: Optional note stored on the new stock entry (e.g. "from the market"); it
+                  shows in Grocy's stock entries and in stock_entries_tool.
         """
         async with _get_client() as client:
             return await stock_add(
@@ -605,6 +608,7 @@ def create_mcp_server(
                 location=location,
                 purchased_date=purchased_date,
                 shopping_location_id=shopping_location_id,
+                note=note,
             )
 
     @mcp.tool(tags={"stock"})

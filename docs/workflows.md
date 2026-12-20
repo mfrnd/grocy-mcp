@@ -79,8 +79,8 @@ Used by the stock-intake apply and by the shopping-reconcile preview.
 - Only explicit Grocy IDs are accepted; apply steps never resolve names.
 - `amount` must be greater than `0`.
 - Optional: `price`, `best_before_date`, `location_id`, `purchased_date`,
-  `shopping_location_id`, which are booked with the stock, and `note`, which is echoed in the
-  result but not stored in Grocy.
+  `shopping_location_id` and `note`, which are booked with the stock; the note is stored on the
+  new stock entry.
 - Any other field is refused.
 
 ### Shopping reconcile actions

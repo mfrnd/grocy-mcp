@@ -254,6 +254,7 @@ async def workflow_stock_intake_apply_data(client: GrocyClient, items: list[dict
                 "location_id",
                 "purchased_date",
                 "shopping_location_id",
+                "note",
             },
         )
         # same per-product lock as inventory/consume, so an add cannot slip into their sequences

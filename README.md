@@ -221,7 +221,12 @@ comes from:
 - Stig Voss, [stigvoss/grocy-mcp](https://github.com/stigvoss/grocy-mcp): the starting point of
   this fork's `main`
 - Graeme Foster, [GraemeF/grocy-mcp](https://github.com/GraemeF/grocy-mcp): the `uv.lock`
-  dependency lock
+  dependency lock, and parts of the meal-plan shopping
+- Eugene Archibald, [earchibald/grocy-mcp](https://github.com/earchibald/grocy-mcp): safer
+  retries of writes, recipe, stock, chore and task options, Grocy's local time, exact names,
+  refusing a recipe with short ingredients, and the meal-plan shopping
+- Nikos Koukis, [bergercookie/grocy-mcp](https://github.com/bergercookie/grocy-mcp): the note on
+  stock that is added
 
 ## License
 

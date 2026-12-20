@@ -40,7 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Price and details when adding stock**: `stock_add_tool` (and `grocy stock add`) and the items of
   `workflow_stock_intake_apply_tool` accept optional `price` (per stock unit), `best_before_date`
   (YYYY-MM-DD), `location_id`, `purchased_date` and `shopping_location_id`; `stock_add_tool` also
-  accepts a location by name or ID via `location`
+  accepts a location by name or ID via `location`, and a `note` (`--note`) stored on the new
+  stock entry. The note is adopted from Nikos Koukis's fork
 - **Bulk product read**: `products_list_tool` (and `grocy products list`) returns every product with
   its `userfields` in one request, with optional `fields` (e.g. `userfields.bilkatogo_ids`) and
   `userfields_set` filters
@@ -278,6 +279,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   apply. The result lists the products and amounts, no longer the recipes. It writes in one
   step; the preview/apply pair above shows the amounts first. Adopted from Eugene Archibald's
   and Graeme Foster's forks
+- **The `note` of a stock intake item is stored**: `workflow_stock_intake_apply_tool` echoed it
+  in its result and wrote nothing of it to Grocy; it is now stored on the new stock entry, as
+  with `stock_add_tool`
 
 ### Removed
 

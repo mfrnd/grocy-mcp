@@ -172,9 +172,10 @@ async def stock_add(
     location: str | None = None,
     purchased_date: str | None = None,
     shopping_location_id: int | None = None,
+    note: str | None = None,
     **kwargs,
 ) -> str:
-    """Add stock for a product, optionally with price, dates, location and store.
+    """Add stock for a product, optionally with price, dates, location, store and a note.
 
     Args:
         client: Grocy client.
@@ -186,6 +187,7 @@ async def stock_add(
         location: Location name or numeric ID, as an alternative to ``location_id``.
         purchased_date: Purchase date as YYYY-MM-DD.
         shopping_location_id: Store (shopping location) ID.
+        note: Note stored on the new stock entry; a blank one is left out.
     """
     if price is not None and not (math.isfinite(price) and price >= 0):
         raise GrocyValidationError("price must be a finite number that is not negative.")
@@ -206,6 +208,7 @@ async def stock_add(
         "location_id": location_id,
         "purchased_date": purchased_date,
         "shopping_location_id": shopping_location_id,
+        "note": (note or "").strip() or None,
         **kwargs,
     }
     # Adding changes the stock an inventory or consume is reading, so it takes the same lock.
@@ -693,6 +696,7 @@ async def stock_entries_data(
                 "price": entry.get("price"),
                 "location": names.get(entry.get("location_id")),
                 "shopping_location_id": entry.get("shopping_location_id"),
+                "note": entry.get("note") or None,
             }
         )
     return result

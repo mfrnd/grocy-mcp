@@ -351,6 +351,16 @@ async def test_stock_add_passes_purchased_date_store_and_location_name(mock_clie
     )
 
 
+@pytest.mark.parametrize(
+    ("note", "sent"), [(" from the market ", {"note": "from the market"}), ("  ", {})]
+)
+async def test_stock_add_stores_a_note_and_leaves_a_blank_one_out(mock_client, note, sent):
+    with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
+        await stock_add(mock_client, "Beef", 1.0, note=note)
+
+    mock_client.add_stock.assert_called_once_with(1, 1.0, **sent)
+
+
 async def test_stock_add_rejects_location_and_location_id_together(mock_client):
     from grocy_mcp.exceptions import GrocyValidationError
 
@@ -851,8 +861,8 @@ async def test_stock_entries_lists_ids_and_location_names(mock_client):
     from grocy_mcp.core.stock import stock_entries_data
 
     mock_client.get_stock_entries.return_value = [
-        _entry(id=24, location_id=2),
-        _entry(id=25, location_id=4, open=1, price=4.5),
+        _entry(id=24, location_id=2, note=""),
+        _entry(id=25, location_id=4, open=1, price=4.5, note="from the market"),
     ]
 
     async def get_objects(entity, query=None):
@@ -864,9 +874,9 @@ async def test_stock_entries_lists_ids_and_location_names(mock_client):
         freezer = None
         with patch("grocy_mcp.core.stock.resolve_location", return_value=4):
             freezer = await stock_entries_data(mock_client, "Beef", location="Freezer")
-    assert [(r["entry_id"], r["location"], r["opened"]) for r in rows] == [
-        (24, "Fridge", False),
-        (25, "Freezer", True),
+    assert [(r["entry_id"], r["location"], r["opened"], r["note"]) for r in rows] == [
+        (24, "Fridge", False, None),
+        (25, "Freezer", True, "from the market"),
     ]
     assert [r["entry_id"] for r in freezer] == [25]
 
