@@ -1,12 +1,12 @@
-# Contributing to grocy-mcp
+# Contributing to grocy-mcp-ng
 
 Contributions are welcome. This guide covers the basics.
 
 ## Getting started
 
 ```bash
-git clone https://github.com/mfrnd/grocy-mcp
-cd grocy-mcp
+git clone https://github.com/mfrnd/grocy-mcp-ng
+cd grocy-mcp-ng
 uv sync --locked --extra dev
 ```
 
@@ -117,9 +117,9 @@ Good areas for contributions:
 
 ## Pull requests
 
-- Open pull requests against `main` of this repository, `mfrnd/grocy-mcp`. GitHub and `gh` offer
-  the repository this one was forked from as the target: pass `--repo mfrnd/grocy-mcp` to
-  `gh pr create`, or run `gh repo set-default mfrnd/grocy-mcp` once in the clone.
+- Open pull requests against `main` of this repository, `mfrnd/grocy-mcp-ng`. GitHub and `gh`
+  offer the repository this one was forked from as the target: pass `--repo mfrnd/grocy-mcp-ng` to
+  `gh pr create`, or run `gh repo set-default mfrnd/grocy-mcp-ng` once in the clone.
 - Keep a PR to a single concern, and make it complete: it also changes every test, document,
   comment, setting and changelog entry that it makes untrue, so `main` is consistent after every
   merge.
@@ -145,7 +145,8 @@ Good areas for contributions:
   onto `main` before it is merged (`git rebase main`, then force-push), so the history between
   merge commits stays linear. Do not use GitHub's "Update branch" button: it merges `main` into the
   branch.
-- This fork is not published to PyPI. Do not add publishing steps.
+- A release is the maintainer's step (`SUPPORT.md`). Publishing happens only in `release.yml`, for a
+  `v*` tag, through PyPI's Trusted Publishing; do not add another way to publish or an API token.
 
 ### Commits
 

@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Security fixes go into `main`. The container image `ghcr.io/mfrnd/grocy-mcp:latest` is built from
+Security fixes go into `main`. The container image `ghcr.io/mfrnd/grocy-mcp-ng:latest` is built from
 every commit on `main`, so it carries them as soon as they are merged. Older image tags and older
 commits are not patched; the fix is to move to the current one.
 
@@ -10,8 +10,8 @@ commits are not patched; the fix is to move to the current one.
 
 Report a vulnerability in private, through GitHub's private vulnerability reporting for this
 repository: the "Report a vulnerability" button under
-[Security](https://github.com/mfrnd/grocy-mcp/security), or directly
-[a new advisory](https://github.com/mfrnd/grocy-mcp/security/advisories/new). Do not open a public
+[Security](https://github.com/mfrnd/grocy-mcp-ng/security), or directly
+[a new advisory](https://github.com/mfrnd/grocy-mcp-ng/security/advisories/new). Do not open a public
 issue or a pull request for it.
 
 A useful report says what an attacker can do, how to reproduce it, and which commit or image tag

@@ -50,7 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Userfields tool**: `userfields_set_tool` writes Grocy custom userfield values via
   `PUT /api/userfields/{entity}/{objectId}`, since the generic `/objects` endpoint rejects
   userfield keys
-- **Container image**: `ghcr.io/<owner>/grocy-mcp` for `linux/amd64` and `linux/arm64`, running the
+- **Container image**: `ghcr.io/mfrnd/grocy-mcp-ng` for `linux/amd64` and `linux/arm64`, running the
   server over streamable HTTP on port 8000 as a non-root user, with `--auth passthrough`. It is
   published from `main` (`latest`, `sha-<commit>`) and from `v*` tags (`X.Y.Z`, `X.Y`). It runs
   Python 3.15 on a base pinned by digest, installs exactly the runtime dependencies `uv.lock` pins
@@ -189,10 +189,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `None`
 - **Python versions**: supported are Python 3.12 to 3.15; 3.14 and 3.15 are new. The gate runs the
   tests on all four, and lint, types and the build on 3.12
-- **Installation**: this fork is installed from its repository
-  (`uv tool install git+https://github.com/mfrnd/grocy-mcp`) or run as the container image
-  `ghcr.io/mfrnd/grocy-mcp`. It is not published to PyPI; the `grocy-mcp` package there is the
-  original project's
+- **Breaking: the project is published as `grocy-mcp-ng`**: on PyPI (`uv tool install
+  grocy-mcp-ng`), since the `grocy-mcp` package there is the original project's and lacks this
+  fork's changes, and as the container image `ghcr.io/mfrnd/grocy-mcp-ng`; the repository is renamed
+  from `mfrnd/grocy-mcp` to `mfrnd/grocy-mcp-ng`, whose old address GitHub redirects. The image
+  `ghcr.io/mfrnd/grocy-mcp` gets no updates. The commands `grocy` and `grocy-mcp`, the import name
+  `grocy_mcp` and the config folder keep their names, so the package cannot be installed beside the
+  original's in one environment
 - **README**: rewritten around what a first-time reader needs: what the project is, the
   requirements, install, configure, and the three ways to use it (MCP client, CLI, container). It
   explains the HTTP auth modes and warns that `--auth shared` does not authenticate its callers, so
@@ -287,12 +290,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The `note` of a stock intake item is stored**: `workflow_stock_intake_apply_tool` echoed it
   in its result and wrote nothing of it to Grocy; it is now stored on the new stock entry, as
   with `stock_add_tool`
+- **Releases**: `release.yml` replaces the PyPI release workflow. A release is a `vX.Y.Z` tag on
+  `main`; it is refused for another version than `pyproject.toml`'s, a commit `main` does not hold
+  or the gate has not passed on, a version without its changelog section or one PyPI holds already.
+  It publishes the image tags `X.Y.Z` and `X.Y`, then the package on PyPI through Trusted
+  Publishing, with no API token. A run started by hand rehearses it on TestPyPI. The README's links
+  point to GitHub on PyPI (`hatch-fancy-pypi-readme`). `SUPPORT.md` lists the steps
 
 ### Removed
 
 - **Python 3.11**: no longer supported; `requires-python` refuses it
-- **PyPI release workflow**: a release is now a `vX.Y.Z` tag on `main`, which publishes the
-  versioned image tags; `SUPPORT.md` lists the steps
 - **`docs/specs/`**: the dated design, plan and status files are removed. Their content that still
   holds moved where it is kept current: the workflow contract rules and the matching policy to
   `docs/workflows.md`, which `SUPPORT.md` now names as the definition of the stable contracts;

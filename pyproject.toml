@@ -1,13 +1,16 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling", "hatch-fancy-pypi-readme"]
 build-backend = "hatchling.build"
 
 [project]
-name = "grocy-mcp"
+# Published on PyPI under this name, since `grocy-mcp` there is the original project's. The
+# commands, the import name `grocy_mcp` and the config folder keep the original's names.
+name = "grocy-mcp-ng"
 # The one place the version is set; `uv version` changes it and `uv.lock` together.
 version = "0.2.0"
 description = "MCP server and CLI for Grocy with workflow tools, planning helpers, and household automation surfaces"
-readme = "README.md"
+# The README with its relative links made absolute, for PyPI (see `tool.hatch.metadata.hooks`).
+dynamic = ["readme"]
 license = "MIT"
 requires-python = ">=3.12"
 authors = [{ name = "grocy-mcp contributors" }]
@@ -57,16 +60,34 @@ dev = [
 ci = ["uv>=0.13.14"]
 # The build backend and what it needs, by version and hash: the image build and the gate pass this
 # group to `uv build` as build constraints, so the wheel is built with what the lock holds.
-build = ["hatchling>=1.33"]
+build = ["hatchling>=1.33", "hatch-fancy-pypi-readme>=25.1"]
 
 [project.scripts]
 grocy-mcp = "grocy_mcp.mcp.server:main"
 grocy = "grocy_mcp.cli.app:main"
 
 [project.urls]
-Homepage = "https://github.com/mfrnd/grocy-mcp"
-Repository = "https://github.com/mfrnd/grocy-mcp"
-Issues = "https://github.com/mfrnd/grocy-mcp/issues"
+Homepage = "https://github.com/mfrnd/grocy-mcp-ng"
+Repository = "https://github.com/mfrnd/grocy-mcp-ng"
+Issues = "https://github.com/mfrnd/grocy-mcp-ng/issues"
+Changelog = "https://github.com/mfrnd/grocy-mcp-ng/blob/main/CHANGELOG.md"
+
+# The package keeps the original's import name, which hatchling would otherwise look for under the
+# project's name.
+[tool.hatch.build.targets.wheel]
+packages = ["src/grocy_mcp"]
+
+# PyPI shows the README without the repository around it, so a link to a file of the repository
+# points to it on GitHub there.
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.fragments]]
+path = "README.md"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\((?:\./)?(?!https?:|#)([^)]+)\)'
+replacement = '](https://github.com/mfrnd/grocy-mcp-ng/blob/main/\1)'
 
 [tool.ruff]
 target-version = "py312"

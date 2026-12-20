@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Report a bug in grocy-mcp
+about: Report a bug in grocy-mcp-ng
 labels: bug
 ---
 
@@ -20,7 +20,7 @@ What was expected to happen.
 What actually happened (include error messages or output).
 
 **Environment**
-- grocy-mcp version:
+- grocy-mcp-ng version:
 - Python version:
 - Grocy version:
 - OS:
