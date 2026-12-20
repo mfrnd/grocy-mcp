@@ -299,6 +299,17 @@ async def test_completing_a_task_accepts_grocys_empty_answer(client, mock_api):
     assert await client.complete_task(5) is None
 
 
+async def test_a_chore_execution_sends_its_time_and_who_did_it(client, mock_api):
+    route = mock_api.post("/chores/3/execute").mock(return_value=httpx.Response(200, json={}))
+
+    await client.execute_chore(3, 2, "2026-12-19")
+
+    assert json.loads(route.calls.last.request.content) == {
+        "done_by": 2,
+        "tracked_time": "2026-12-19",
+    }
+
+
 async def test_recipes_leave_out_the_meal_plan_ones(client, mock_api):
     mock_api.get("/objects/recipes").mock(
         return_value=httpx.Response(

@@ -980,12 +980,18 @@ def cmd_chores_overdue() -> None:
 def cmd_chore_execute(
     chore: str = typer.Argument(..., help="Chore name or ID."),
     done_by: int | None = typer.Option(None, "--done-by", help="User ID who completed the chore."),
+    tracked_time: str | None = typer.Option(
+        None,
+        "--tracked-time",
+        help="When it was done: a date, or a date and time in Grocy's local time or with Z or "
+        "an offset; now if unset.",
+    ),
 ) -> None:
     """Mark a chore as done."""
 
     async def _inner():
         async with _client() as client:
-            return await chore_execute(client, chore, done_by)
+            return await chore_execute(client, chore, done_by, tracked_time)
 
     _exec(_inner())
 
@@ -1139,12 +1145,17 @@ def cmd_task_create(
 @tasks_app.command("complete")
 def cmd_task_complete(
     task_id: int = typer.Argument(..., help="Task ID to complete."),
+    done_time: str | None = typer.Option(
+        None,
+        "--done-time",
+        help="When it was done, in Grocy's local time or with Z or an offset; now if unset.",
+    ),
 ) -> None:
     """Mark a task as done."""
 
     async def _inner():
         async with _client() as client:
-            return await task_complete(client, task_id)
+            return await task_complete(client, task_id, done_time)
 
     _exec(_inner())
 

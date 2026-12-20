@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from unittest.mock import AsyncMock, patch
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -90,8 +91,33 @@ async def test_chores_overdue_goes_by_grocys_local_time(mock_client):
 async def test_chore_execute(mock_client):
     with patch("grocy_mcp.core.chores.resolve_chore", return_value=1):
         result = await chore_execute(mock_client, "Vacuum", done_by=7)
-        mock_client.execute_chore.assert_called_once_with(1, 7)
+        mock_client.execute_chore.assert_called_once_with(1, 7, None)
         assert result
+
+
+@pytest.mark.parametrize(
+    ("given", "sent"),
+    [
+        ("2026-12-19", "2026-12-19"),  # Grocy takes a date for a chore
+        (" 2026-12-19 07:30 ", "2026-12-19 07:30:00"),
+        ("2026-12-19T06:30:00Z", "2026-12-19 07:30:00"),
+    ],
+)
+async def test_chore_execute_sends_the_time_in_a_form_grocy_takes(mock_client, given, sent):
+    mock_client.get_time_zone.return_value = ZoneInfo("Europe/Berlin")
+    with patch("grocy_mcp.core.chores.resolve_chore", return_value=1):
+        result = await chore_execute(mock_client, "Vacuum", tracked_time=given)
+
+    mock_client.execute_chore.assert_awaited_once_with(1, None, sent)
+    assert result == f"Chore 'Vacuum' executed at {sent}."
+
+
+@pytest.mark.parametrize("given", ["yesterday", "19.12.2026", "2026-12-32"])
+async def test_chore_execute_refuses_a_time_grocy_would_replace_with_now(mock_client, given):
+    with pytest.raises(GrocyValidationError, match="A date such as '2026-12-19' is taken too"):
+        await chore_execute(mock_client, "Vacuum", tracked_time=given)
+
+    mock_client.execute_chore.assert_not_awaited()
 
 
 async def test_chore_undo(mock_client):
@@ -172,7 +198,7 @@ async def test_chore_create_refuses_an_invalid_schedule(mock_client, kwargs, mes
 async def test_chore_execute_without_done_by(mock_client):
     with patch("grocy_mcp.core.chores.resolve_chore", return_value=1):
         result = await chore_execute(mock_client, "Vacuum")
-        mock_client.execute_chore.assert_called_once_with(1, None)
+        mock_client.execute_chore.assert_called_once_with(1, None, None)
         assert "'Vacuum'" in result
 
 

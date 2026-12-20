@@ -1023,17 +1023,23 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
             return await chores_overdue(client)
 
     @mcp.tool()
-    async def chore_execute_tool(chore: str, done_by: int | None = None) -> str:
+    async def chore_execute_tool(
+        chore: str, done_by: int | None = None, tracked_time: str | None = None
+    ) -> str:
         """Mark a chore as done.
 
-        This records an execution and advances the next scheduled time.
+        This records an execution and advances the next scheduled time from it.
 
         Args:
             chore: Chore name (e.g. "Vacuum living room") or numeric chore ID.
             done_by: Optional Grocy user ID of the person who did the chore.
+            tracked_time: When it was done, now when omitted. A date such as "2026-12-19", or
+                a date and time such as "2026-12-19 18:00" in Grocy's local time; one with Z
+                or an offset such as "2026-12-19T17:00:00Z" is converted to it. A chore Grocy
+                tracks by date only keeps the day.
         """
         async with _get_client() as client:
-            return await chore_execute(client, chore, done_by)
+            return await chore_execute(client, chore, done_by, tracked_time)
 
     @mcp.tool()
     async def chore_undo_tool(chore: str) -> str:
@@ -1178,14 +1184,17 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
             return await task_create(client, name, due_date, assigned_to_user_id, description)
 
     @mcp.tool()
-    async def task_complete_tool(task_id: int) -> str:
+    async def task_complete_tool(task_id: int, done_time: str | None = None) -> str:
         """Mark a task as done.
 
         Args:
             task_id: The task ID (from tasks_list_tool output).
+            done_time: When it was done, now when omitted. A date and time such as
+                "2026-12-19 18:00" is Grocy's local time; one with Z or an offset such as
+                "2026-12-19T17:00:00Z" is converted to it.
         """
         async with _get_client() as client:
-            return await task_complete(client, task_id)
+            return await task_complete(client, task_id, done_time)
 
     @mcp.tool()
     async def task_undo_tool(task_id: int) -> str:
