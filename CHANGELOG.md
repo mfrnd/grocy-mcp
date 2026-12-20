@@ -113,6 +113,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Grocy's time zone in the system info**: `system_info_tool` (and `grocy system info`, with
   `--json` as `timezone` and `time_local`) shows Grocy's time zone and current local time, the
   zone all of Grocy's times are in and what now, today and yesterday are for that Grocy
+- **Description formats**: the recipe and equipment tools show and take descriptions as
+  `markdown`, `plain` or `html`, chosen with `description_format` (`--description-format` in
+  the CLI). Grocy keeps them as HTML; Markdown and plain text are converted both ways, as far as
+  they can say it (the new `markdownify` dependency reads the HTML, `markdown-it-py` writes it).
+  The MCP tools read and write Markdown by default; the CLI shows plain text, and `--json`
+  Grocy's HTML
+- **Description length in lists**: `recipes_list_tool`, `equipment_list_tool` and
+  `discover_candidates_tool` take `description_length`, and `grocy recipes list`, `equipment
+  list`, `catalog list` and `discover search` take `--description-length`: the most characters of
+  each description shown, as one line of plain text, 100 by default; 0 leaves them out. For
+  recipes and equipment, `full` shows each whole description in the chosen format, in the CLI's
+  text output as an indented block under its item
 
 ### Changed
 
@@ -188,6 +200,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   client, which saves about half a second per tool call on some systems. `SSL_CERT_FILE` and
   `SSL_CERT_DIR` are read when the first client is created; a change takes effect on restart.
   `httpx` 0.28 is the oldest supported
+- **A description given is Markdown by default** in `recipe_create_tool`,
+  `recipe_create_by_name_tool`, `recipe_update_tool`, `equipment_create_tool`,
+  `equipment_update_tool` and their CLI commands. HTML still passes through and most plain text
+  reads the same, but `*`, `_`, `#` and line breaks now act as Markdown;
+  `description_format="html"` (`--description-format html`) stores the text as given, as before
+- **`recipes_list_tool` returns Grocy's recipe records** instead of text, like
+  `equipment_list_tool`, so that a whole description with line breaks stays one value.
+  `equipment_list_tool` shows the start of each description by default instead of all of it;
+  `description_length="full"` shows all of it
 
 ### Removed
 
@@ -236,7 +257,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     nested recipes or parent products. It now shows Grocy's own calculation, and an ingredient that
     only needs to be in stock as "nothing deducted"
   - `recipe_details_tool` shows the servings, each ingredient's unit and note, and the position ID
-    that `recipe_remove_ingredient_tool` needs; the description is plain text
+    that `recipe_remove_ingredient_tool` needs, and the description last, unindented
 - **Due dates against a real Grocy**:
   - `stock_expiring_tool` (and `grocy stock expiring`) never listed products due soon, because it
     read a list Grocy no longer sends, and it left out products whose best-before date had
@@ -284,8 +305,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Equipment views**: `equipment_list_tool` fetched every battery on each call to show a linked
   battery that Grocy never has, and `grocy equipment list` and `details` showed descriptions as
   Grocy's raw HTML. The list asks for equipment only; the CLI's text output shows descriptions as
-  plain text, the list cut to 100 characters. The structured data (the MCP tools, `--json`)
-  keeps Grocy's own HTML description, so an update can start from it and keep its formatting
+  plain text, the list cut to 100 characters
 
 ## [0.2.0] - 2026-04-01
 

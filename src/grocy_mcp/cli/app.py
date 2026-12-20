@@ -41,6 +41,12 @@ from grocy_mcp.core.chores import (
     chores_list,
     chores_overdue,
 )
+from grocy_mcp.core.descriptions import (
+    LIST_DESCRIPTION_LENGTH,
+    DescriptionFormat,
+    DescriptionLength,
+    with_description,
+)
 from grocy_mcp.core.equipment import (
     equipment_create,
     equipment_details,
@@ -81,6 +87,7 @@ from grocy_mcp.core.recipes import (
     recipe_remove_ingredient,
     recipe_update,
     recipes_list,
+    recipes_list_data,
 )
 from grocy_mcp.core.reference_data import (
     describe_entity,
@@ -233,6 +240,19 @@ def _client() -> GrocyClient:
     """Create a GrocyClient from the current configuration."""
     config = load_config(url=_cli_url, api_key=_cli_api_key)
     return GrocyClient(config.url, config.api_key)
+
+
+def _description_length(value: str | None) -> DescriptionLength | None:
+    """The value of `--description-length`: a number of characters, "full" or none given."""
+    if value is None:
+        return None
+    if value == "full":
+        return "full"
+    if value.isascii() and value.isdigit():
+        return int(value)
+    raise typer.BadParameter(
+        "a number of characters (0 or more) or full", param_hint="'--description-length'"
+    )
 
 
 def _parse_json(value: str, label: str) -> dict | list:
@@ -664,39 +684,75 @@ def cmd_shopping_set_note(
 
 
 @recipes_app.command("list")
-def cmd_recipes_list() -> None:
-    """List all recipes."""
-    if _output_json:
-
-        async def _inner():
-            async with _client() as client:
-                return await client.get_recipes()
-
-        _exec_json(_inner())
-    else:
-
-        async def _inner():
-            async with _client() as client:
-                return await recipes_list(client)
-
-        _exec(_inner())
-
-
-@recipes_app.command("details")
-def cmd_recipe_details(recipe: str = typer.Argument(..., help="Recipe name or ID.")) -> None:
-    """Show details and ingredients for a recipe."""
+def cmd_recipes_list(
+    description_length: Annotated[
+        str | None,
+        typer.Option(
+            "--description-length",
+            metavar="N|full",
+            help="Most characters of each description shown, as one line of plain text "
+            "(0 leaves them out), or full for the whole description. Default: 100, and "
+            "Grocy's records unchanged with --json.",
+        ),
+    ] = None,
+    description_format: Annotated[
+        DescriptionFormat | None,
+        typer.Option(
+            "--description-format",
+            help="Show a whole description as plain, markdown or html (Grocy's own value). "
+            "Default: plain text, and html with --json.",
+        ),
+    ] = None,
+) -> None:
+    """List all recipes, with the start of each description."""
+    length = _description_length(description_length)
     if _output_json:
 
         async def _inner_json():
             async with _client() as client:
-                return await _recipe_details_json(client, recipe)
+                return await recipes_list_data(client, length, description_format)
 
         _exec_json(_inner_json())
         return
 
     async def _inner():
         async with _client() as client:
-            return await recipe_details(client, recipe)
+            return await recipes_list(
+                client,
+                LIST_DESCRIPTION_LENGTH if length is None else length,
+                description_format or "plain",
+            )
+
+    _exec(_inner())
+
+
+@recipes_app.command("details")
+def cmd_recipe_details(
+    recipe: str = typer.Argument(..., help="Recipe name or ID."),
+    description_format: Annotated[
+        DescriptionFormat | None,
+        typer.Option(
+            "--description-format",
+            help="Show the description as plain, markdown or html (Grocy's own value). "
+            "Default: plain text, and html with --json.",
+        ),
+    ] = None,
+) -> None:
+    """Show details and ingredients for a recipe."""
+    if _output_json:
+
+        async def _inner_json():
+            async with _client() as client:
+                return with_description(
+                    await _recipe_details_json(client, recipe), description_format
+                )
+
+        _exec_json(_inner_json())
+        return
+
+    async def _inner():
+        async with _client() as client:
+            return await recipe_details(client, recipe, description_format or "plain")
 
     _exec(_inner())
 
@@ -755,13 +811,22 @@ def cmd_recipe_create(
         "-i",
         help='JSON list of ingredients, e.g. \'[{"product_id": 1, "amount": 2}]\'.',
     ),
+    description_format: Annotated[
+        DescriptionFormat,
+        typer.Option(
+            "--description-format",
+            help="The description is given as markdown, plain (line breaks kept) or html.",
+        ),
+    ] = "markdown",
 ) -> None:
     """Create a new recipe."""
     parsed = _parse_json(ingredients, "--ingredients")
 
     async def _inner():
         async with _client() as client:
-            return await recipe_create(client, name, description, parsed or None)
+            return await recipe_create(
+                client, name, description, parsed or None, description_format
+            )
 
     _exec(_inner())
 
@@ -771,12 +836,19 @@ def cmd_recipe_update(
     recipe: str = typer.Argument(..., help="Recipe name or ID."),
     name: str | None = typer.Option(None, "--name", help="New name."),
     description: str | None = typer.Option(None, "--description", "-d", help="New description."),
+    description_format: Annotated[
+        DescriptionFormat,
+        typer.Option(
+            "--description-format",
+            help="The description is given as markdown, plain (line breaks kept) or html.",
+        ),
+    ] = "markdown",
 ) -> None:
     """Update a recipe's name or description."""
 
     async def _inner():
         async with _client() as client:
-            return await recipe_update(client, recipe, name, description)
+            return await recipe_update(client, recipe, name, description, description_format)
 
     _exec(_inner())
 
@@ -1161,6 +1233,12 @@ def cmd_catalog_list(
         ..., help="Catalog domain, e.g. shopping-lists or quantity-units."
     ),
     query: str | None = typer.Argument(None, help="Optional query filter."),
+    description_length: int = typer.Option(
+        LIST_DESCRIPTION_LENGTH,
+        "--description-length",
+        min=0,
+        help="Most characters of each description shown; 0 leaves them out.",
+    ),
 ) -> None:
     """List supported catalog and metadata entities."""
     entity = _catalog_entity(domain)
@@ -1175,7 +1253,7 @@ def cmd_catalog_list(
 
     async def _inner():
         async with _client() as client:
-            return await list_entity_view(client, entity, query)
+            return await list_entity_view(client, entity, query, description_length)
 
     _exec(_inner())
 
@@ -1410,20 +1488,44 @@ def cmd_battery_update(
 
 
 @equipment_app.command("list")
-def cmd_equipment_list() -> None:
+def cmd_equipment_list(
+    description_length: Annotated[
+        str | None,
+        typer.Option(
+            "--description-length",
+            metavar="N|full",
+            help="Most characters of each description shown, as one line of plain text "
+            "(0 leaves them out), or full for the whole description. Default: 100, and "
+            "Grocy's records unchanged with --json.",
+        ),
+    ] = None,
+    description_format: Annotated[
+        DescriptionFormat | None,
+        typer.Option(
+            "--description-format",
+            help="Show a whole description as plain, markdown or html (Grocy's own value). "
+            "Default: plain text, and html with --json.",
+        ),
+    ] = None,
+) -> None:
     """List equipment, with the start of each description."""
+    length = _description_length(description_length)
     if _output_json:
 
         async def _inner_json():
             async with _client() as client:
-                return await equipment_list_data(client)
+                return await equipment_list_data(client, length, description_format)
 
         _exec_json(_inner_json())
         return
 
     async def _inner():
         async with _client() as client:
-            return await equipment_list(client)
+            return await equipment_list(
+                client,
+                LIST_DESCRIPTION_LENGTH if length is None else length,
+                description_format or "plain",
+            )
 
     _exec(_inner())
 
@@ -1431,20 +1533,28 @@ def cmd_equipment_list() -> None:
 @equipment_app.command("details")
 def cmd_equipment_details(
     equipment: str = typer.Argument(..., help="Equipment name or ID."),
+    description_format: Annotated[
+        DescriptionFormat | None,
+        typer.Option(
+            "--description-format",
+            help="Show the description as plain, markdown or html (Grocy's own value). "
+            "Default: plain text, and html with --json.",
+        ),
+    ] = None,
 ) -> None:
     """Show detailed equipment information."""
     if _output_json:
 
         async def _inner_json():
             async with _client() as client:
-                return await equipment_details_data(client, equipment)
+                return await equipment_details_data(client, equipment, description_format)
 
         _exec_json(_inner_json())
         return
 
     async def _inner():
         async with _client() as client:
-            return await equipment_details(client, equipment)
+            return await equipment_details(client, equipment, description_format or "plain")
 
     _exec(_inner())
 
@@ -1453,12 +1563,19 @@ def cmd_equipment_details(
 def cmd_equipment_create(
     name: str = typer.Argument(..., help="Equipment name."),
     description: str = typer.Option("", "--description", "-d", help="Optional description."),
+    description_format: Annotated[
+        DescriptionFormat,
+        typer.Option(
+            "--description-format",
+            help="The description is given as markdown, plain (line breaks kept) or html.",
+        ),
+    ] = "markdown",
 ) -> None:
     """Create a new equipment item."""
 
     async def _inner():
         async with _client() as client:
-            return await equipment_create(client, name, description)
+            return await equipment_create(client, name, description, description_format)
 
     _exec(_inner())
 
@@ -1470,12 +1587,19 @@ def cmd_equipment_update(
     description: str | None = typer.Option(
         None, "--description", "-d", help="Updated description."
     ),
+    description_format: Annotated[
+        DescriptionFormat,
+        typer.Option(
+            "--description-format",
+            help="The description is given as markdown, plain (line breaks kept) or html.",
+        ),
+    ] = "markdown",
 ) -> None:
     """Update an equipment item."""
 
     async def _inner():
         async with _client() as client:
-            return await equipment_update(client, equipment, name, description)
+            return await equipment_update(client, equipment, name, description, description_format)
 
     _exec(_inner())
 
@@ -1709,6 +1833,12 @@ def cmd_discover_search(
     domain: str = typer.Argument(..., help="One of products, recipes, chores, locations, tasks."),
     query: str = typer.Argument(..., help="Search query."),
     limit: int = typer.Option(10, "--limit", help="Maximum candidates to return."),
+    description_length: int = typer.Option(
+        LIST_DESCRIPTION_LENGTH,
+        "--description-length",
+        min=0,
+        help="Most characters of each description shown; 0 leaves them out.",
+    ),
 ) -> None:
     """Search one of the high-value Grocy domains for candidate matches."""
     entity = domain.strip().lower()
@@ -1716,14 +1846,16 @@ def cmd_discover_search(
 
         async def _inner_json():
             async with _client() as client:
-                return await search_entity_candidates_data(client, entity, query, limit)
+                return await search_entity_candidates_data(
+                    client, entity, query, limit, description_length
+                )
 
         _exec_json(_inner_json())
         return
 
     async def _inner():
         async with _client() as client:
-            return await search_entity_candidates(client, entity, query, limit)
+            return await search_entity_candidates(client, entity, query, limit, description_length)
 
     _exec(_inner())
 

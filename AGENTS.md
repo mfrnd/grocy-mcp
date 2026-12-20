@@ -184,5 +184,5 @@ Defined in `pyproject.toml`:
 
 ## Dependencies
 
-**Runtime**: fastmcp, httpx, typer, pydantic, platformdirs, tzdata
+**Runtime**: fastmcp, httpx, typer, pydantic, platformdirs, tzdata, markdownify, markdown-it-py
 **Dev**: pytest, pytest-asyncio, respx, ruff, mypy, tree-sitter, tree-sitter-python

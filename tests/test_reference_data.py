@@ -58,3 +58,16 @@ async def test_describe_entity_data_marks_read_only_views():
     assert result["supports_update"] is False
     assert result["supports_delete"] is False
     assert "avg_price" in result["sample_fields"]
+
+
+async def test_summary_shows_the_start_of_an_html_description_as_plain_text():
+    client = AsyncMock()
+    client.get_objects.return_value = [
+        {"id": 1, "name": "Milk", "description": "<p><b>Organic</b>, " + "x" * 200 + "</p>"},
+    ]
+
+    default = await search_entity_candidates_data(client, "products", "milk")
+    hidden = await search_entity_candidates_data(client, "products", "milk", 10, 0)
+
+    assert default[0]["summary"] == ["description=Organic, " + "x" * 88 + "..."]
+    assert hidden[0]["summary"] == []

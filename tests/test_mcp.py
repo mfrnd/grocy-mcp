@@ -330,3 +330,74 @@ async def test_inventory_tool_description_explains_how_grocy_picks_units():
     text = " ".join(tools["stock_inventory_tool"].split())
     assert "opened ones first" in text and "earliest best-before date" in text
     assert "a location cannot be given" in text and "stock_consume_tool" in text
+
+
+async def test_equipment_tools_read_and_write_markdown_by_default(monkeypatch):
+    # an agent reads Markdown and gives it back, and Grocy gets HTML
+    mcp = create_mcp_server()
+    updates = []
+
+    @asynccontextmanager
+    async def fake_client():
+        class Client:
+            async def get_object(self, entity: str, obj_id: int):
+                return {"id": obj_id, "name": "Scale", "description": "<p>Use <b>AAA</b></p>"}
+
+            async def update_object(self, entity: str, obj_id: int, data: dict):
+                updates.append((entity, obj_id, data))
+
+        yield Client()
+
+    monkeypatch.setattr("grocy_mcp.mcp.server._get_client", fake_client)
+
+    details = await mcp.call_tool("equipment_details_tool", {"equipment": "1"})
+    await mcp.call_tool("equipment_update_tool", {"equipment": "1", "description": "Use **AA**"})
+
+    assert details.structured_content["description"] == "Use **AAA**"
+    assert updates == [("equipment", 1, {"description": "<p>Use <strong>AA</strong></p>"})]
+
+
+async def test_recipe_details_tool_shows_the_description_last_as_markdown(monkeypatch):
+    mcp = create_mcp_server()
+
+    @asynccontextmanager
+    async def fake_client():
+        class Client:
+            async def get_objects(self, entity: str):
+                return []
+
+            async def get_recipe(self, recipe_id: int):
+                return {"id": 1, "name": "Pancakes", "description": "<ul><li>Mix</li></ul>"}
+
+        yield Client()
+
+    monkeypatch.setattr("grocy_mcp.mcp.server._get_client", fake_client)
+
+    result = await mcp.call_tool("recipe_details_tool", {"recipe": "1"})
+
+    assert result.content[0].text.endswith("  Description:\n- Mix")
+
+
+@pytest.mark.parametrize(
+    ("length", "description"),
+    [(25, "- Mix the flour - then..."), ("full", "- Mix the flour\n- then fry it")],
+)
+async def test_recipes_list_tool_gives_excerpts_or_whole_markdown(monkeypatch, length, description):
+    mcp = create_mcp_server()
+
+    @asynccontextmanager
+    async def fake_client():
+        class Client:
+            async def get_recipes(self):
+                html = "<ul><li>Mix the flour</li><li>then fry it</li></ul>"
+                return [{"id": 1, "name": "Pancakes", "description": html}]
+
+        yield Client()
+
+    monkeypatch.setattr("grocy_mcp.mcp.server._get_client", fake_client)
+
+    result = await mcp.call_tool("recipes_list_tool", {"description_length": length})
+
+    assert result.structured_content["result"] == [
+        {"id": 1, "name": "Pancakes", "description": description}
+    ]

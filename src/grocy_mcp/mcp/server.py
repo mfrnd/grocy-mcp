@@ -39,6 +39,11 @@ from grocy_mcp.core.chores import (
     chores_list,
     chores_overdue,
 )
+from grocy_mcp.core.descriptions import (
+    LIST_DESCRIPTION_LENGTH,
+    DescriptionFormat,
+    DescriptionLength,
+)
 from grocy_mcp.core.equipment import (
     equipment_create,
     equipment_details_data,
@@ -76,7 +81,7 @@ from grocy_mcp.core.recipes import (
     recipe_fulfillment,
     recipe_remove_ingredient,
     recipe_update,
-    recipes_list,
+    recipes_list_data,
 )
 from grocy_mcp.core.reference_data import (
     describe_entity_data,
@@ -792,27 +797,44 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
     # ---------------------------------------------------------------- Recipes
 
     @mcp.tool()
-    async def recipes_list_tool() -> str:
-        """List all recipes with their IDs and descriptions.
+    async def recipes_list_tool(
+        description_length: DescriptionLength = LIST_DESCRIPTION_LENGTH,
+        description_format: DescriptionFormat = "markdown",
+    ) -> list[dict]:
+        """List all recipes as Grocy stores them, with the start of each description.
 
         Use this to discover available recipes before checking fulfillment
         or consuming ingredients.
+
+        Args:
+            description_length: The most characters of each description, as one line of
+                plain text (default 100; 0 leaves them out), or "full" for the whole
+                description in description_format.
+            description_format: How a whole description is shown: "markdown" (the default),
+                "plain" or "html", Grocy's own value.
         """
         async with _get_client() as client:
-            return await recipes_list(client)
+            return await recipes_list_data(client, description_length, description_format)
 
     @mcp.tool()
-    async def recipe_details_tool(recipe: str) -> str:
-        """Show full details for a recipe: servings, description and ingredients.
+    async def recipe_details_tool(
+        recipe: str, description_format: DescriptionFormat = "markdown"
+    ) -> str:
+        """Show full details for a recipe: servings, ingredients and description.
 
         Each ingredient has its amount, unit, note and position ID, which
-        recipe_remove_ingredient_tool takes.
+        recipe_remove_ingredient_tool takes. The description comes last, unindented, as
+        recipe_update_tool takes it back.
 
         Args:
             recipe: Recipe name (e.g. "Spaghetti Bolognese") or numeric recipe ID.
+            description_format: How the description is shown: "markdown" (the default),
+                "plain" or "html", Grocy's own value. Markdown and plain text are converted
+                from Grocy's HTML as far as they can say it: underline, colours, font sizes and
+                alignment become plain text, an embedded video a link.
         """
         async with _get_client() as client:
-            return await recipe_details(client, recipe)
+            return await recipe_details(client, recipe, description_format)
 
     @mcp.tool()
     async def recipe_fulfillment_tool(recipe: str) -> str:
@@ -853,7 +875,12 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
             return await recipe_add_to_shopping(client, recipe)
 
     @mcp.tool()
-    async def recipe_create_tool(name: str, description: str = "", ingredients: str = "[]") -> str:
+    async def recipe_create_tool(
+        name: str,
+        description: str = "",
+        ingredients: str = "[]",
+        description_format: DescriptionFormat = "markdown",
+    ) -> str:
         """Create a new recipe in Grocy.
 
         Args:
@@ -863,14 +890,21 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
                          "product_id" (integer) and "amount" (number). Use
                          stock_search_tool to find product IDs.
                          Example: '[{"product_id": 1, "amount": 2}, {"product_id": 5, "amount": 0.5}]'.
+            description_format: How the description is given: "markdown" (the default),
+                "plain" (line breaks kept) or "html", stored as it is. Grocy keeps HTML.
         """
         parsed_ingredients = _parse_json_arg(ingredients, "ingredients")
         async with _get_client() as client:
-            return await recipe_create(client, name, description, parsed_ingredients or None)
+            return await recipe_create(
+                client, name, description, parsed_ingredients or None, description_format
+            )
 
     @mcp.tool()
     async def recipe_create_by_name_tool(
-        name: str, description: str = "", ingredients: str = "[]"
+        name: str,
+        description: str = "",
+        ingredients: str = "[]",
+        description_format: DescriptionFormat = "markdown",
     ) -> str:
         """Create a recipe with ingredients specified by product name instead of ID.
 
@@ -883,11 +917,13 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
             ingredients: JSON array of ingredient objects. Each should have
                          "product" (name string) and "amount" (number).
                          Example: '[{"product": "Flour", "amount": 2}, {"product": "Banana", "amount": 3}]'.
+            description_format: How the description is given: "markdown" (the default),
+                "plain" (line breaks kept) or "html", stored as it is. Grocy keeps HTML.
         """
         parsed_ingredients = _parse_json_arg(ingredients, "ingredients")
         async with _get_client() as client:
             return await recipe_create_by_name(
-                client, name, description, parsed_ingredients or None
+                client, name, description, parsed_ingredients or None, description_format
             )
 
     @mcp.tool()
@@ -895,16 +931,21 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
         recipe: str,
         name: str | None = None,
         description: str | None = None,
+        description_format: DescriptionFormat = "markdown",
     ) -> str:
         """Update a recipe's name or description.
 
         Args:
             recipe: Current recipe name or ID to update.
             name: New name (omit to keep current).
-            description: New description (omit to keep current).
+            description: New description (omit to keep current). It replaces the whole
+                description: to keep formatting Markdown cannot say, read it with
+                description_format "html" and give it back as "html".
+            description_format: How the description is given: "markdown" (the default),
+                "plain" (line breaks kept) or "html", stored as it is. Grocy keeps HTML.
         """
         async with _get_client() as client:
-            return await recipe_update(client, recipe, name, description)
+            return await recipe_update(client, recipe, name, description, description_format)
 
     @mcp.tool()
     async def recipe_add_ingredient_tool(recipe: str, product: str, amount: float = 1.0) -> str:
@@ -1336,52 +1377,75 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
     # -------------------------------------------------------------- Equipment
 
     @mcp.tool()
-    async def equipment_list_tool() -> list[dict]:
-        """List equipment. Each description is Grocy's own value, HTML from its editor."""
-        async with _get_client() as client:
-            return await equipment_list_data(client)
+    async def equipment_list_tool(
+        description_length: DescriptionLength = LIST_DESCRIPTION_LENGTH,
+        description_format: DescriptionFormat = "markdown",
+    ) -> list[dict]:
+        """List equipment as Grocy stores it, with the start of each description.
 
-    @mcp.tool()
-    async def equipment_details_tool(equipment: str) -> dict:
-        """Return details for an equipment item by name or ID.
-
-        The description is Grocy's own value, HTML from its editor; equipment_update_tool takes
-        it back with its formatting kept.
+        Args:
+            description_length: The most characters of each description, as one line of
+                plain text (default 100; 0 leaves them out), or "full" for the whole
+                description in description_format.
+            description_format: How a whole description is shown: "markdown" (the default),
+                "plain" or "html", Grocy's own value.
         """
         async with _get_client() as client:
-            return await equipment_details_data(client, equipment)
+            return await equipment_list_data(client, description_length, description_format)
+
+    @mcp.tool()
+    async def equipment_details_tool(
+        equipment: str, description_format: DescriptionFormat = "markdown"
+    ) -> dict:
+        """Return details for an equipment item by name or ID.
+
+        Args:
+            equipment: Equipment name or numeric ID.
+            description_format: How the description is shown: "markdown" (the default),
+                "plain" or "html", Grocy's own value. Markdown and plain text are converted
+                from Grocy's HTML as far as they can say it: underline, colours, font sizes and
+                alignment become plain text, an embedded video a link.
+        """
+        async with _get_client() as client:
+            return await equipment_details_data(client, equipment, description_format)
 
     @mcp.tool()
     async def equipment_create_tool(
         name: str,
         description: str = "",
+        description_format: DescriptionFormat = "markdown",
     ) -> str:
         """Create an equipment item.
 
         Args:
             name: Equipment name, unique in Grocy.
-            description: Optional description, plain text or HTML.
+            description: Optional description.
+            description_format: How the description is given: "markdown" (the default),
+                "plain" (line breaks kept) or "html", stored as it is. Grocy keeps HTML.
         """
         async with _get_client() as client:
-            return await equipment_create(client, name, description)
+            return await equipment_create(client, name, description, description_format)
 
     @mcp.tool()
     async def equipment_update_tool(
         equipment: str,
         name: str | None = None,
         description: str | None = None,
+        description_format: DescriptionFormat = "markdown",
     ) -> str:
         """Update an equipment item.
 
         Args:
             equipment: Equipment name or numeric ID.
             name: Optional new name.
-            description: Optional new description, plain text or HTML. It replaces the whole
-                description, so to change part of it start from the HTML equipment_details_tool
-                returns, which keeps its formatting.
+            description: Optional new description. It replaces the whole
+                description: to keep formatting Markdown cannot say, read it with
+                description_format "html" and give it back as "html".
+            description_format: How the description is given: "markdown" (the default),
+                "plain" (line breaks kept) or "html", stored as it is. Grocy keeps HTML.
         """
         async with _get_client() as client:
-            return await equipment_update(client, equipment, name, description)
+            return await equipment_update(client, equipment, name, description, description_format)
 
     # --------------------------------------------------------------- Calendar
 
@@ -1480,10 +1544,25 @@ def create_mcp_server(passthrough_url: str | None = None) -> FastMCP:
     # --------------------------------------------------------------- Discover
 
     @mcp.tool()
-    async def discover_candidates_tool(entity: str, query: str, limit: int = 10) -> list[dict]:
-        """Search products, recipes, chores, locations, tasks, or supported metadata domains."""
+    async def discover_candidates_tool(
+        entity: str,
+        query: str,
+        limit: int = 10,
+        description_length: int = LIST_DESCRIPTION_LENGTH,
+    ) -> list[dict]:
+        """Search products, recipes, chores, locations, tasks, or supported metadata domains.
+
+        Args:
+            entity: The domain to search, e.g. products or recipes.
+            query: Text to look for in any field.
+            limit: The most candidates returned.
+            description_length: The most characters of each description in a summary, as one line
+                of plain text (default 100); 0 leaves them out.
+        """
         async with _get_client() as client:
-            return await search_entity_candidates_data(client, entity, query, limit)
+            return await search_entity_candidates_data(
+                client, entity, query, limit, description_length
+            )
 
     @mcp.tool()
     async def describe_entity_tool(entity: str) -> dict:
