@@ -1,11 +1,11 @@
 # Compatibility and versions
 
-What grocy-mcp-ng keeps stable between releases, how its version number moves, and which Python
-and Grocy versions it runs with.
+What callers of grocy-mcp-ng rely on and when it may break, how its version number moves, and
+which Python and Grocy versions it runs with.
 
-## What is kept stable
+## What can break
 
-These are what agents, scripts and configurations rely on, so they are changed with care:
+These are what agents, scripts and configurations rely on:
 
 - the MCP tool names and their parameters
 - the CLI's commands and options
@@ -13,10 +13,11 @@ These are what agents, scripts and configurations rely on, so they are changed w
 - the environment variables and the config file
 - the container image's name, default command and port
 
-Something new is added beside what exists rather than replacing it where that is practical. A
-change that breaks one of these is marked "Breaking" in the [changelog](../CHANGELOG.md), with
-what to change on the caller's side. Tool descriptions, messages and the wording of text output
-are not part of the promise and may change in any release.
+While the version is `0.x.y`, any of them may change in a release when that makes the interface
+clearer, for example to keep the names of the CLI and the MCP tools the same. Such a change is
+marked "Breaking" in the [changelog](../CHANGELOG.md), with what to change on the caller's side;
+no old name is kept beside the new one. Tool descriptions, messages and the wording of text output
+may change in any release without a mark.
 
 ## Versioning
 

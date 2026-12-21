@@ -18,7 +18,7 @@ from grocy_mcp.core.utils import format_amount, tidy_amount
 from grocy_mcp.exceptions import GrocyError, GrocyResolveError, GrocyValidationError
 
 
-async def recipes_list(
+async def recipe_list(
     client: GrocyClient,
     description_length: DescriptionLength = LIST_DESCRIPTION_LENGTH,
     description_format: DescriptionFormat = "plain",
@@ -41,12 +41,12 @@ async def recipes_list(
     return "\n".join(["Recipes:", *list_lines(items, description_length == "full")])
 
 
-async def recipes_list_data(
+async def recipe_list_data(
     client: GrocyClient,
     description_length: DescriptionLength | None = None,
     description_format: DescriptionFormat | None = None,
 ) -> list[dict]:
-    """Return the recipes as Grocy stores them, each description as `recipes_list` shows it.
+    """Return the recipes as Grocy stores them, each description as `recipe_list` shows it.
 
     Without a length or a format, the descriptions are Grocy's HTML.
     """
@@ -248,7 +248,7 @@ async def recipe_consume_preview(client: GrocyClient, recipe: str) -> str:
     return "\n".join(lines)
 
 
-async def recipe_add_to_shopping(client: GrocyClient, recipe: str) -> str:
+async def recipe_add_to_shopping_list(client: GrocyClient, recipe: str) -> str:
     """Add missing recipe ingredients to the shopping list."""
     recipe_id = await resolve_recipe(client, recipe)
     await client.add_recipe_to_shopping_list(recipe_id)

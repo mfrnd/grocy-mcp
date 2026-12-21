@@ -7,13 +7,13 @@ import pytest
 
 from grocy_mcp.core.meal_plan import (
     meal_plan_add,
+    meal_plan_add_to_shopping_list,
     meal_plan_list,
     meal_plan_remove,
-    meal_plan_shopping,
-    meal_plan_shopping_apply_data,
-    meal_plan_shopping_preview_data,
-    meal_plan_shopping_preview_text,
     meal_plan_summary_data,
+    workflow_meal_plan_shopping_apply_data,
+    workflow_meal_plan_shopping_preview_data,
+    workflow_meal_plan_shopping_preview_text,
 )
 from grocy_mcp.exceptions import GrocyValidationError
 
@@ -102,7 +102,7 @@ async def test_meal_plan_remove():
     "call",
     [
         lambda client: meal_plan_add(client, "2026-12-20T00:00Z", note="Leftovers"),
-        lambda client: meal_plan_shopping(client, start_date="20.12.2026"),
+        lambda client: meal_plan_add_to_shopping_list(client, start_date="20.12.2026"),
         lambda client: meal_plan_summary_data(client, end_date="2026-12-20 18:00"),
     ],
 )
@@ -207,7 +207,7 @@ async def test_meals_that_share_a_product_are_netted_once_against_stock():
     meals = [_meal(1, "2026-12-22"), _meal(2, "2026-12-23")]
     client = _grocy(meals, [_row(7, EGGS, 3)], stock={EGGS: 5})
 
-    preview = await meal_plan_shopping_preview_data(client)
+    preview = await workflow_meal_plan_shopping_preview_data(client)
 
     assert preview["actions"] == [
         {
@@ -234,7 +234,7 @@ async def test_a_meal_counts_at_its_servings_and_a_nested_recipe_at_its_own_base
     rows = [_row(7, FLOUR, 100), _row(7, MILK, 0.25)]
     client = _grocy([_meal(1, "2026-12-22", servings=4)], rows, recipes=recipes)
 
-    preview = await meal_plan_shopping_preview_data(client)
+    preview = await workflow_meal_plan_shopping_preview_data(client)
 
     assert _to_buy(preview) == {"Flour": 400, "Milk": 1}
 
@@ -247,7 +247,7 @@ async def test_planned_products_count_and_done_meals_and_past_days_do_not():
     ]
     client = _grocy(meals, [_row(7, EGGS, 3)])
 
-    assert _to_buy(await meal_plan_shopping_preview_data(client)) == {"Milk": 2}
+    assert _to_buy(await workflow_meal_plan_shopping_preview_data(client)) == {"Milk": 2}
 
 
 async def test_every_line_counts_once_so_a_second_run_adds_nothing():
@@ -260,10 +260,10 @@ async def test_every_line_counts_once_so_a_second_run_adds_nothing():
     ]
     client = _grocy(meals, [_row(7, EGGS, 3)], {EGGS: 4}, shopping)
 
-    preview = await meal_plan_shopping_preview_data(client)
+    preview = await workflow_meal_plan_shopping_preview_data(client)
 
     assert preview["actions"] == []
-    assert meal_plan_shopping_preview_text(preview).splitlines() == [
+    assert workflow_meal_plan_shopping_preview_text(preview).splitlines() == [
         (
             "Nothing to put on a shopping list for the meals from 2026-12-21 to the end of the "
             "plan: stock and the lists cover it."
@@ -284,7 +284,7 @@ async def test_an_open_line_on_the_list_is_raised_and_a_ticked_one_is_not():
     ]
     client = _grocy(meals, [_row(7, EGGS, 4)], shopping=shopping)
 
-    preview = await meal_plan_shopping_preview_data(client, list_id=2)
+    preview = await workflow_meal_plan_shopping_preview_data(client, list_id=2)
 
     assert preview["actions"] == [
         {
@@ -305,12 +305,12 @@ async def test_a_raise_covers_the_whole_shortfall_so_a_second_preview_adds_nothi
     shopping = [{"id": 51, "product_id": EGGS, "amount": 1.005, "shopping_list_id": 1}]
     client = _grocy([_meal(1, "2026-12-22")], [_row(7, EGGS, 2.005)], shopping=shopping)
 
-    action = (await meal_plan_shopping_preview_data(client))["actions"][0]
-    await meal_plan_shopping_apply_data(client, [action])
+    action = (await workflow_meal_plan_shopping_preview_data(client))["actions"][0]
+    await workflow_meal_plan_shopping_apply_data(client, [action])
 
     client.update_shopping_list_item.assert_awaited_once_with(51, {"amount": 1.005 + 1.0})
     shopping[0]["amount"] = 2.005
-    assert (await meal_plan_shopping_preview_data(client))["actions"] == []
+    assert (await workflow_meal_plan_shopping_preview_data(client))["actions"] == []
 
 
 @pytest.mark.parametrize(
@@ -335,7 +335,7 @@ async def test_the_apply_refuses_a_raise_that_does_not_add_up(change, message):
     }
 
     with pytest.raises(GrocyValidationError, match=message):
-        await meal_plan_shopping_apply_data(client, [action])
+        await workflow_meal_plan_shopping_apply_data(client, [action])
     client.update_shopping_list_item.assert_not_called()
 
 
@@ -344,7 +344,7 @@ async def test_a_parent_and_its_child_needed_together_are_named():
     products = client.get_objects.side_effect("products")
     products[MILK - 1]["parent_product_id"] = EGGS
 
-    preview = await meal_plan_shopping_preview_data(client)
+    preview = await workflow_meal_plan_shopping_preview_data(client)
 
     assert preview["warnings"] == [
         (
@@ -360,7 +360,7 @@ async def test_meals_before_the_window_use_stock_and_then_list_lines_first():
     shopping = [{"id": 50, "product_id": EGGS, "amount": 1, "shopping_list_id": 1}]
     client = _grocy(meals, [_row(7, EGGS, 3)], stock={EGGS: 2}, shopping=shopping)
 
-    preview = await meal_plan_shopping_preview_data(client, start_date="2026-12-28")
+    preview = await workflow_meal_plan_shopping_preview_data(client, start_date="2026-12-28")
 
     assert _to_buy(preview) == {"Eggs": 3}
     assert preview["products"][0]["held_back"] == 3
@@ -370,7 +370,7 @@ async def test_unchecked_ingredients_are_left_out():
     rows = [_row(7, FLOUR, 500), _row(7, EGGS, 2)]
     client = _grocy([_meal(1, "2026-12-22")], rows, unchecked=(rows[0]["recipe_pos_id"],))
 
-    assert _to_buy(await meal_plan_shopping_preview_data(client)) == {"Eggs": 2}
+    assert _to_buy(await workflow_meal_plan_shopping_preview_data(client)) == {"Eggs": 2}
 
 
 async def test_any_amount_is_ordered_in_its_recipe_amount_when_nothing_is_left():
@@ -388,14 +388,14 @@ async def test_any_amount_is_ordered_in_its_recipe_amount_when_nothing_is_left()
     client = _grocy(meals, rows, stock={SALT: 300}, recipes=recipes, conversions=conversions)
 
     # the brine uses up the 300 g, so the soup's pack is ordered, converted to grams
-    assert _to_buy(await meal_plan_shopping_preview_data(client)) == {"Salt": 500}
+    assert _to_buy(await workflow_meal_plan_shopping_preview_data(client)) == {"Salt": 500}
 
 
 async def test_a_meal_planned_at_one_serving_of_a_bigger_recipe_is_named():
     recipes = [{"id": 7, "name": "Lasagne", "base_servings": 4, "desired_servings": 1}]
     client = _grocy([_meal(5, "2026-12-22")], [_row(7, EGGS, 1)], recipes=recipes)
 
-    preview = await meal_plan_shopping_preview_data(client)
+    preview = await workflow_meal_plan_shopping_preview_data(client)
 
     assert preview["warnings"] == [
         (
@@ -409,7 +409,7 @@ async def test_a_start_in_the_past_leaves_the_days_before_today_out():
     meals = [_meal(1, "2026-12-20"), _meal(2, "2026-12-22")]
     client = _grocy(meals, [_row(7, EGGS, 2)])
 
-    preview = await meal_plan_shopping_preview_data(client, start_date="2026-12-14")
+    preview = await workflow_meal_plan_shopping_preview_data(client, start_date="2026-12-14")
 
     assert preview["start_date"] == TODAY
     assert _to_buy(preview) == {"Eggs": 2}
@@ -429,7 +429,7 @@ async def test_an_unknown_list_or_an_end_before_the_start_is_refused(kwargs, mes
     client = _grocy([_meal(1, "2026-12-22")], [_row(7, EGGS, 3)])
 
     with pytest.raises(GrocyValidationError, match=message):
-        await meal_plan_shopping_preview_data(client, **kwargs)
+        await workflow_meal_plan_shopping_preview_data(client, **kwargs)
 
 
 async def test_the_apply_writes_the_previewed_actions_exactly():
@@ -456,7 +456,7 @@ async def test_the_apply_writes_the_previewed_actions_exactly():
         },
     ]
 
-    result = await meal_plan_shopping_apply_data(client, actions)
+    result = await workflow_meal_plan_shopping_apply_data(client, actions)
 
     assert result["applied_count"] == 2
     client.update_shopping_list_item.assert_awaited_once_with(51, {"amount": 3})
@@ -484,7 +484,7 @@ async def test_the_apply_refuses_a_line_that_changed_since_the_preview(line):
     }
 
     with pytest.raises(GrocyValidationError, match="changed since the preview"):
-        await meal_plan_shopping_apply_data(client, [action])
+        await workflow_meal_plan_shopping_apply_data(client, [action])
     client.update_shopping_list_item.assert_not_called()
 
 
@@ -497,7 +497,7 @@ async def test_the_apply_refuses_to_add_a_product_that_got_an_open_line():
     ]
 
     with pytest.raises(GrocyValidationError) as error:
-        await meal_plan_shopping_apply_data(client, actions)
+        await workflow_meal_plan_shopping_apply_data(client, actions)
 
     assert "Stopped at item 1" in str(error.value)
     assert "Already applied, do not send again: item 0" in str(error.value)
@@ -507,7 +507,7 @@ async def test_the_apply_refuses_to_add_a_product_that_got_an_open_line():
 async def test_the_one_step_tool_writes_what_the_preview_shows():
     client = _grocy([_meal(1, "2026-12-22")], [_row(7, EGGS, 3)], stock={EGGS: 1})
 
-    result = await meal_plan_shopping(client)
+    result = await meal_plan_add_to_shopping_list(client)
 
     assert result.splitlines() == [
         "Put on shopping list 1 for the meals from 2026-12-21 to the end of the plan:",

@@ -6,7 +6,7 @@ import pytest
 
 from grocy_mcp.core.shopping import (
     shopping_list_add,
-    shopping_list_add_missing,
+    shopping_list_add_below_min_stock,
     shopping_list_clear,
     shopping_list_remove,
     shopping_list_set_amount,
@@ -66,8 +66,8 @@ async def test_shopping_list_clear(mock_client):
     assert result
 
 
-async def test_shopping_list_add_missing(mock_client):
-    result = await shopping_list_add_missing(mock_client)
+async def test_shopping_list_add_below_min_stock(mock_client):
+    result = await shopping_list_add_below_min_stock(mock_client)
     mock_client.add_missing_products_to_shopping_list.assert_called_once()
     assert result
 
@@ -109,8 +109,8 @@ async def test_shopping_list_clear_with_list_id(mock_client):
     assert "#3" in result
 
 
-async def test_shopping_list_add_missing_with_list_id(mock_client):
-    result = await shopping_list_add_missing(mock_client, list_id=2)
+async def test_shopping_list_add_below_min_stock_with_list_id(mock_client):
+    result = await shopping_list_add_below_min_stock(mock_client, list_id=2)
     mock_client.add_missing_products_to_shopping_list.assert_called_once_with(2)
     assert "#2" in result
 

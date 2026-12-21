@@ -63,7 +63,7 @@ def _select_fields(product: dict, fields: list[str]) -> dict:
     return selected
 
 
-async def products_list_data(
+async def product_list_data(
     client: GrocyClient,
     fields: list[str] | None = None,
     userfields_set: list[str] | None = None,
@@ -349,8 +349,8 @@ async def product_create_data(
         except GrocyError as error:
             result["warning"] = (
                 f"Product {product_id} was created, but the userfields could not be saved or "
-                f"confirmed ({error}). Check them with products_list_tool and set them with "
-                "userfields_set_tool."
+                f"confirmed ({error}). Check them with product_list and set them with "
+                "entity_set_userfields."
             )
     return result
 
@@ -383,7 +383,7 @@ async def product_copy_data(client: GrocyClient, product: str, name: str | None 
         except GrocyError as e:
             result["rename_error"] = (
                 f"The copy exists as product {copy_id} '{result['name']}', but renaming it to "
-                f"'{name}' failed: {e}. Rename it with entity_update_tool; do not copy again."
+                f"'{name}' failed: {e}. Rename it with entity_update; do not copy again."
             )
         else:
             result["name"] = name

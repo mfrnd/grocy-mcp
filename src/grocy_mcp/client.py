@@ -281,7 +281,7 @@ class GrocyClient:
         if entry is None:  # Grocy answers 200 with JSON null for an unknown or consumed entry
             raise GrocyNotFoundError(
                 f"Stock entry {entry_id} not found; it may have been consumed. "
-                "List current entries with stock_entries_tool."
+                "List current entries with stock_entries."
             )
         return entry
 

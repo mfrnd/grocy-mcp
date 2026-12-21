@@ -7,20 +7,76 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Stock views on the command line**: `grocy stock levels` (every active product with its stock,
+  those at 0 included; `--product-group`, `--high-churn/--no-high-churn`, `--location`),
+  `grocy stock by-location` (what is stored where; `--location`, `--freezer-only`) and
+  `grocy stock usage-stats PRODUCT [--days 90]`, as the tools of the same names have them;
+  `--json` gives the tool's data. `grocy stock search --include-userfields` also matches userfield
+  text, and with `--json` names the userfields that matched in `matched_userfields`
+- **Stock corrections on the command line**: `grocy stock edit-entry ENTRY_ID` changes the amount,
+  dates, price, location or opened state of one entry (`--open/--no-open`), and
+  `grocy stock undo BOOKING_ID` reverses a booking, as `stock_edit_entry` and `stock_undo` do
+- **The rest on the command line**: `grocy recipe create-by-name` takes the ingredients by product
+  name, and `grocy entity set-userfields ENTITY OBJ_ID DATA` sets userfield values, as the tools of
+  the same names do. Every tool now has a command of the same name
+
 ### Changed
 
 - **`SUPPORT.md` says where to get help**, as GitHub presents it: troubleshooting first, then bugs,
   ideas and questions as issues, and vulnerabilities through `SECURITY.md`. What it held before
-  moved by reader: what is kept stable, the versioning rule and the supported Python and Grocy
+  moved by reader: what callers rely on, the versioning rule and the supported Python and Grocy
   versions to `docs/compatibility.md`, and the release steps, the rehearsal and the settings a
   release needs to `RELEASING.md`. The pages that named the project by its old name use
   `grocy-mcp-ng`; the command `grocy-mcp`, the config folder and the forks' names keep theirs
+- **Breaking: MCP tools are named like the CLI commands**, singular, noun first and without the
+  `_tool` suffix: `stock_add_tool` is now `stock_add`, `shopping_list_view_tool`
+  `shopping_list_view`. Beyond the suffix these change:
 
-### Fixed
+  | Before | Now |
+  | --- | --- |
+  | `stock_product_info_tool`, `stock_barcode_lookup_tool`, `stock_entry_edit_tool` | `stock_info`, `stock_barcode`, `stock_edit_entry` |
+  | `products_list_tool`, `locations_list_tool`, `recipes_list_tool` | `product_list`, `location_list`, `recipe_list` |
+  | `chores_list_tool`, `chores_overdue_tool`, `tasks_list_tool` | `chore_list`, `chore_overdue`, `task_list` |
+  | `batteries_list_tool`, `batteries_due_tool`, `batteries_overdue_tool` | `battery_list`, `battery_due`, `battery_overdue` |
+  | `recipe_add_to_shopping_tool`, `meal_plan_shopping_tool` | `recipe_add_to_shopping_list`, `meal_plan_add_to_shopping_list` |
+  | `shopping_list_add_missing_tool` | `shopping_list_add_below_min_stock` |
+  | `describe_entity_tool`, `userfields_set_tool` | `discover_describe`, `entity_set_userfields` |
 
-- **README**: it names the tools without a CLI command: stock levels, stock by location, usage
-  statistics, editing a stock entry, undoing a stock booking and creating a recipe from ingredient
-  names. It said creating and copying a product, which `grocy products` has done since it was added
+  `task_create` takes `assigned_to` instead of `assigned_to_user_id`, and `meal_plan_add` `type`
+  instead of `meal_type`. `--toolsets` has one set per command group: `stock`, `product`,
+  `location`, `shopping-list`, `recipe`, `meal-plan`, `chore`, `task`, `battery`, `equipment`,
+  `calendar`, `file`, `print`, `catalog`, `workflow` and `entity`; the `discover` and `system`
+  tools are in `core`, which is always on. `stock` also brings the product and location tools
+  and the stock workflows, `shopping-list` the tools that put a recipe or the meal plan on a list
+  and the shopping workflows, `meal-plan` its shopping workflows. Client settings that name
+  tools, such as an allowlist entry `mcp__grocy__stock_add_tool`, need the new names
+- **Breaking: CLI groups are singular and the CLI names match the tools**: groups, commands
+  and options take the names of the tools and their parameters:
+
+  | Before | Now |
+  | --- | --- |
+  | `grocy products`, `locations`, `shopping`, `recipes` | `grocy product`, `location`, `shopping-list`, `recipe` |
+  | `grocy chores`, `tasks`, `batteries`, `files` | `grocy chore`, `task`, `battery`, `file` |
+  | `shopping add-missing` | `shopping-list add-below-min-stock` |
+  | `recipes add-to-shopping`, `recipes preview` | `recipe add-to-shopping-list`, `recipe consume-preview` |
+  | `meal-plan shopping` | `meal-plan add-to-shopping-list` |
+  | `discover search`, `discover describe-entity` | `discover candidates`, `discover describe` |
+  | `--from`, `--to` (`meal-plan`, `calendar summary`, the meal-plan workflow) | `--start-date`, `--end-date` |
+  | `product create --unit --group --best-before-days --min-stock` | `--stock-unit --product-group --default-best-before-days --min-stock-amount` |
+  | `chore create --period --interval` | `--period-type --period-interval` |
+  | `location create --freezer` | `--is-freezer` |
+  | `task list --done`, `task create --due --assign` | `--show-done`, `--due-date --assigned-to` |
+  | `battery create/update --interval-days` | `--charge-interval-days` |
+  | `file download --picture --width --height` | `--force-picture --best-fit-width --best-fit-height` |
+  | `entity manage ENTITY ACTION --id --data` | `entity create ENTITY DATA`, `entity update ENTITY OBJ_ID DATA`, `entity delete ENTITY OBJ_ID` |
+- **Breaking: the catalog takes Grocy's entity names, the same on both sides**:
+  `grocy catalog list shopping_lists` instead of `shopping-lists`, which the CLI alone accepted
+  (and `shopping_lists` it refused). The catalog tools take only the nine catalog entities, as the
+  CLI did; products, recipes, chores, locations and tasks have tools of their own. An unknown
+  entity is refused with the list of catalog entities, by `catalog_details` too, which passed any
+  name to Grocy
 
 ## [0.3.0] - 2026-12-20
 

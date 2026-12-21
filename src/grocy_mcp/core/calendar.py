@@ -144,7 +144,7 @@ async def calendar_summary(
     return "\n".join(lines)
 
 
-async def calendar_ical_export(client: GrocyClient) -> str:
+async def calendar_ical(client: GrocyClient) -> str:
     """Return the raw iCal export."""
     return await client.get_calendar_ical()
 

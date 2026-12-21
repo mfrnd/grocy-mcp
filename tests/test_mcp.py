@@ -71,28 +71,28 @@ async def test_entity_create_tool_invalid_json_returns_clear_error():
     mcp = create_mcp_server()
 
     with pytest.raises(Exception, match="Invalid JSON for data"):
-        await mcp.call_tool("entity_create_tool", {"entity": "products", "data": "{bad"})
+        await mcp.call_tool("entity_create", {"entity": "products", "data": "{bad"})
 
 
-async def test_userfields_set_tool_invalid_json_returns_clear_error():
+async def test_entity_set_userfields_tool_invalid_json_returns_clear_error():
     mcp = create_mcp_server()
 
     with pytest.raises(Exception, match="Invalid JSON for data"):
         await mcp.call_tool(
-            "userfields_set_tool", {"entity": "products", "obj_id": 87, "data": "{bad"}
+            "entity_set_userfields", {"entity": "products", "obj_id": 87, "data": "{bad"}
         )
 
 
-async def test_userfields_set_tool_empty_object_returns_clear_error():
+async def test_entity_set_userfields_tool_empty_object_returns_clear_error():
     mcp = create_mcp_server()
 
     with pytest.raises(Exception, match="non-empty object"):
         await mcp.call_tool(
-            "userfields_set_tool", {"entity": "products", "obj_id": 87, "data": "{}"}
+            "entity_set_userfields", {"entity": "products", "obj_id": 87, "data": "{}"}
         )
 
 
-async def test_userfields_set_tool_calls_client(monkeypatch):
+async def test_entity_set_userfields_tool_calls_client(monkeypatch):
     mcp = create_mcp_server()
 
     calls = []
@@ -108,7 +108,7 @@ async def test_userfields_set_tool_calls_client(monkeypatch):
     monkeypatch.setattr("grocy_mcp.mcp.server._get_client", fake_client)
 
     result = await mcp.call_tool(
-        "userfields_set_tool",
+        "entity_set_userfields",
         {"entity": "products", "obj_id": 87, "data": '{"ai_notes": "Prefer paprika flavour"}'},
     )
 
@@ -120,7 +120,7 @@ async def test_workflow_match_products_preview_tool_invalid_json_returns_clear_e
     mcp = create_mcp_server()
 
     with pytest.raises(Exception, match="Invalid JSON for items"):
-        await mcp.call_tool("workflow_match_products_preview_tool", {"items": "{bad"})
+        await mcp.call_tool("workflow_match_products_preview", {"items": "{bad"})
 
 
 async def test_workflow_match_products_preview_tool_returns_structured_data(monkeypatch):
@@ -141,7 +141,7 @@ async def test_workflow_match_products_preview_tool_returns_structured_data(monk
     monkeypatch.setattr("grocy_mcp.mcp.server._get_client", fake_client)
 
     result = await mcp.call_tool(
-        "workflow_match_products_preview_tool",
+        "workflow_match_products_preview",
         {"items": '[{"label": "whole milk", "quantity": 2, "barcode": "5000112637922"}]'},
     )
 
@@ -164,7 +164,7 @@ async def test_catalog_list_tool_returns_structured_data(monkeypatch):
 
     monkeypatch.setattr("grocy_mcp.mcp.server._get_client", fake_client)
 
-    result = await mcp.call_tool("catalog_list_tool", {"entity": "shopping_lists"})
+    result = await mcp.call_tool("catalog_list", {"entity": "shopping_lists"})
 
     rows = result.structured_content["result"]
     assert rows == [{"id": 1, "name": "Weekly"}]
@@ -196,7 +196,7 @@ async def test_calendar_summary_tool_returns_structured_data(monkeypatch):
 
     monkeypatch.setattr("grocy_mcp.mcp.server._get_client", fake_client)
 
-    result = await mcp.call_tool("calendar_summary_tool", {})
+    result = await mcp.call_tool("calendar_summary", {})
 
     summary = result.structured_content.get("result", result.structured_content)
     assert summary["tasks"][0]["id"] == 1
@@ -235,7 +235,7 @@ async def test_product_create_tool_accepts_null_userfield_values_and_skips_them(
     monkeypatch.setattr("grocy_mcp.mcp.server._get_client", fake_client)
 
     result = await mcp.call_tool(
-        "product_create_tool",
+        "product_create",
         {
             "name": "Skyr natural",
             "stock_unit": "Pack",
@@ -262,7 +262,7 @@ async def test_product_create_tool_with_only_null_userfields_makes_no_userfield_
     monkeypatch.setattr("grocy_mcp.mcp.server._get_client", fake_client)
 
     result = await mcp.call_tool(
-        "product_create_tool",
+        "product_create",
         {
             "name": "Plain thing",
             "stock_unit": "Pack",
@@ -294,8 +294,8 @@ async def test_equipment_tools_read_and_write_markdown_by_default(monkeypatch):
 
     monkeypatch.setattr("grocy_mcp.mcp.server._get_client", fake_client)
 
-    details = await mcp.call_tool("equipment_details_tool", {"equipment": "1"})
-    await mcp.call_tool("equipment_update_tool", {"equipment": "1", "description": "Use **AA**"})
+    details = await mcp.call_tool("equipment_details", {"equipment": "1"})
+    await mcp.call_tool("equipment_update", {"equipment": "1", "description": "Use **AA**"})
 
     assert details.structured_content["description"] == "Use **AAA**"
     assert updates == [("equipment", 1, {"description": "<p>Use <strong>AA</strong></p>"})]
@@ -317,7 +317,7 @@ async def test_recipe_details_tool_shows_the_description_last_as_markdown(monkey
 
     monkeypatch.setattr("grocy_mcp.mcp.server._get_client", fake_client)
 
-    result = await mcp.call_tool("recipe_details_tool", {"recipe": "1"})
+    result = await mcp.call_tool("recipe_details", {"recipe": "1"})
 
     assert result.content[0].text.endswith("  Description:\n- Mix")
 
@@ -326,7 +326,7 @@ async def test_recipe_details_tool_shows_the_description_last_as_markdown(monkey
     ("length", "description"),
     [(25, "- Mix the flour - then..."), ("full", "- Mix the flour\n- then fry it")],
 )
-async def test_recipes_list_tool_gives_excerpts_or_whole_markdown(monkeypatch, length, description):
+async def test_recipe_list_tool_gives_excerpts_or_whole_markdown(monkeypatch, length, description):
     mcp = create_mcp_server()
 
     @asynccontextmanager
@@ -340,37 +340,51 @@ async def test_recipes_list_tool_gives_excerpts_or_whole_markdown(monkeypatch, l
 
     monkeypatch.setattr("grocy_mcp.mcp.server._get_client", fake_client)
 
-    result = await mcp.call_tool("recipes_list_tool", {"description_length": length})
+    result = await mcp.call_tool("recipe_list", {"description_length": length})
 
     assert result.structured_content["result"] == [
         {"id": 1, "name": "Pancakes", "description": description}
     ]
 
 
-async def test_every_tool_is_in_one_toolset_or_always_on():
+async def test_every_tool_is_tagged_only_with_known_toolsets():
     from grocy_mcp.mcp.server import TOOLSETS
 
     for tool in await create_mcp_server().list_tools():
-        assert len(tool.tags) == 1 and tool.tags <= {"core", *TOOLSETS}, tool.name
+        assert tool.tags and tool.tags <= {"core", *TOOLSETS}, tool.name
+
+
+async def _offered(*toolsets: str) -> set[str]:
+    return {
+        tool.name for tool in await create_mcp_server(toolsets=frozenset(toolsets)).list_tools()
+    }
 
 
 async def test_toolsets_offer_only_their_tools_and_the_core_ones():
-    names = {
-        tool.name for tool in await create_mcp_server(toolsets=frozenset({"chores"})).list_tools()
-    }
+    names = await _offered("chore")
 
-    assert "chore_execute_tool" in names and "discover_candidates_tool" in names
-    assert "system_info_tool" in names
-    assert "stock_add_tool" not in names and "entity_delete_tool" not in names
+    assert "chore_execute" in names and "discover_candidates" in names
+    assert "system_info" in names
+    assert "stock_add" not in names and "entity_delete" not in names
+
+
+async def test_a_toolset_also_offers_the_tools_of_other_groups_that_work_on_it():
+    shopping = await _offered("shopping-list")
+    stock = await _offered("stock")
+
+    assert {"recipe_add_to_shopping_list", "meal_plan_add_to_shopping_list"} <= shopping
+    assert "workflow_shopping_reconcile_apply" in shopping and "recipe_consume" not in shopping
+    assert {"product_create", "location_list", "workflow_stock_intake_apply"} <= stock
+    assert "recipe_list" not in stock and "print_product_label" not in stock
 
 
 @pytest.mark.parametrize(
     ("argv", "env", "expected"),
     [
         ([], None, None),
-        (["--toolsets", " Stock, shopping "], None, frozenset({"stock", "shopping"})),
-        ([], "recipes", frozenset({"recipes"})),
-        (["--toolsets", "tasks"], "recipes", frozenset({"tasks"})),  # the option wins
+        (["--toolsets", " Stock, shopping-list "], None, frozenset({"stock", "shopping-list"})),
+        ([], "recipe", frozenset({"recipe"})),
+        (["--toolsets", "task"], "recipe", frozenset({"task"})),  # the option wins
     ],
 )
 def test_main_takes_the_toolsets_from_the_option_or_the_environment(
@@ -396,5 +410,5 @@ def test_main_takes_the_toolsets_from_the_option_or_the_environment(
 def test_main_refuses_an_unknown_toolset(monkeypatch):
     monkeypatch.setattr("sys.argv", ["grocy-mcp", "--toolsets", "stock,pantry"])
 
-    with pytest.raises(SystemExit, match="Unknown toolset 'pantry'. Toolsets: stock, shopping"):
+    with pytest.raises(SystemExit, match="Unknown toolset 'pantry'. Toolsets: stock, product"):
         main()

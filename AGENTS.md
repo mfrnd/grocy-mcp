@@ -70,7 +70,7 @@ uv run --locked grocy-mcp --transport streamable-http --auth passthrough --host 
 
 # Run CLI
 uv run --locked grocy stock overview
-uv run --locked grocy shopping view
+uv run --locked grocy shopping-list view
 ```
 
 CI's `gate` workflow runs these checks plus the deterministic testbed suite (which needs Docker),
@@ -92,8 +92,8 @@ stays outside this repository.
 
 **Name resolution** (`core/resolve.py`): an ASCII-digit string is an ID; otherwise only an exact
 name resolves, compared after Unicode NFC, case folding and collapsing spaces. Any other name
-raises `GrocyResolveError` with the closest candidates, ranked as `discover_candidates_tool`
-ranks them (exact, prefix, word start, substring, close spelling); no tool acts on a guess. The
+raises `GrocyResolveError` with the closest candidates, ranked as `discover_candidates` ranks
+them (exact, prefix, word start, substring, close spelling); no tool acts on a guess. The
 CLI's `--best-match` takes the one candidate that holds the name as whole words or is the name
 with a typo, and says so on stderr. Areas Grocy covers that have no first-class tools are
 reached through the generic entity tools.
@@ -115,9 +115,24 @@ reached through the generic entity tools.
 - **Docstrings**: Google-style on all public functions
 
 ### Naming Patterns
-- **MCP tool functions**: `{resource}_{action}_tool` (e.g., `stock_add_tool`)
-- **Core functions**: `{resource}_{action}` (e.g., `stock_add`)
-- **CLI commands**: grouped by resource (e.g., `grocy stock add`)
+- **One name per action**: a CLI command, its MCP tool and its core function share one name,
+  singular and noun first: `grocy recipe list`, the tool `recipe_list`, the core function
+  `recipe_list` (`recipe_list_data` where it returns data rather than text). Parameters take the
+  same names on both sides, Grocy's field name where there is one (`min_stock_amount`,
+  `start_date`); a CLI option given several times is the singular of its MCP list (`--field`,
+  `fields`)
+- **MCP tools**: registered with `@tool()`, which names the tool after its function without the
+  `_tool` suffix (`recipe_list_tool` is the tool `recipe_list`) and puts it in the toolset its
+  name starts with, or in `core` for `discover_` and `system_`; `@tool("shopping-list")` offers it
+  in a further toolset too
+- **CLI commands**: one Typer group per toolset, the function of a command named `cmd_` and its
+  tool's name (`cmd_recipe_list`); `server.py` and `cli/app.py` have the same sections in the same
+  order
+- **Help texts**: a command's help says what its tool's description says, its summary and each
+  parameter's `Args` entry, so a change to one is made to the other. A parameter named in the text
+  is marked `` `from_location` `` in the tool and spelt `--from-location` (an argument `NEW_AMOUNT`)
+  in the CLI. They differ only where the interfaces do: a repeatable option, an on/off pair such as
+  `--open/--no-open`, a CLI default of its own, and advice to an agent about asking the user
 
 ### Error Handling
 - Custom exception hierarchy rooted at `GrocyError` in `exceptions.py`

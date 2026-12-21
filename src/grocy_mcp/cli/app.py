@@ -13,23 +13,23 @@ import typer
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.config import load_config
 from grocy_mcp.core.batteries import (
-    batteries_due,
-    batteries_due_data,
-    batteries_list,
-    batteries_list_data,
-    batteries_overdue,
-    batteries_overdue_data,
     battery_charge,
     battery_create,
-    battery_cycle_history,
-    battery_cycle_history_data,
     battery_details,
     battery_details_data,
+    battery_due,
+    battery_due_data,
+    battery_history,
+    battery_history_data,
+    battery_list,
+    battery_list_data,
+    battery_overdue,
+    battery_overdue_data,
     battery_undo_cycle,
     battery_update,
 )
 from grocy_mcp.core.calendar import (
-    calendar_ical_export,
+    calendar_ical,
     calendar_sharing_link,
     calendar_summary,
     calendar_summary_data,
@@ -37,9 +37,9 @@ from grocy_mcp.core.calendar import (
 from grocy_mcp.core.chores import (
     chore_create,
     chore_execute,
+    chore_list,
+    chore_overdue,
     chore_undo,
-    chores_list,
-    chores_overdue,
 )
 from grocy_mcp.core.descriptions import (
     LIST_DESCRIPTION_LENGTH,
@@ -67,49 +67,51 @@ from grocy_mcp.core.files import (
     print_shopping_list_thermal,
     print_stock_entry_label,
 )
-from grocy_mcp.core.locations import location_create, locations_list
+from grocy_mcp.core.locations import location_create, location_list
 from grocy_mcp.core.meal_plan import (
     meal_plan_add,
+    meal_plan_add_to_shopping_list,
     meal_plan_list,
     meal_plan_remove,
-    meal_plan_shopping,
-    meal_plan_shopping_apply_data,
-    meal_plan_shopping_preview_data,
-    meal_plan_shopping_preview_text,
     meal_plan_summary,
     meal_plan_summary_data,
+    workflow_meal_plan_shopping_apply_data,
+    workflow_meal_plan_shopping_preview_data,
+    workflow_meal_plan_shopping_preview_text,
 )
-from grocy_mcp.core.products import product_copy_data, product_create_data, products_list_data
+from grocy_mcp.core.products import product_copy_data, product_create_data, product_list_data
 from grocy_mcp.core.recipes import (
     recipe_add_ingredient,
-    recipe_add_to_shopping,
+    recipe_add_to_shopping_list,
     recipe_consume,
     recipe_consume_preview,
     recipe_create,
+    recipe_create_by_name,
     recipe_details,
     recipe_fulfillment,
+    recipe_list,
+    recipe_list_data,
     recipe_remove_ingredient,
     recipe_update,
-    recipes_list,
-    recipes_list_data,
 )
 from grocy_mcp.core.reference_data import (
-    describe_entity,
-    describe_entity_data,
-    discover_entity_fields,
-    discover_entity_fields_data,
-    entity_create_view,
-    entity_details_view,
-    entity_update_view,
-    list_entity_records,
-    list_entity_view,
-    search_entity_candidates,
-    search_entity_candidates_data,
+    catalog_create,
+    catalog_details,
+    catalog_details_data,
+    catalog_list,
+    catalog_list_data,
+    catalog_update,
+    discover_candidates,
+    discover_candidates_data,
+    discover_describe,
+    discover_describe_data,
+    discover_fields,
+    discover_fields_data,
 )
 from grocy_mcp.core.resolve import best_match, resolve_product, resolve_recipe
 from grocy_mcp.core.shopping import (
     shopping_list_add,
-    shopping_list_add_missing,
+    shopping_list_add_below_min_stock,
     shopping_list_clear,
     shopping_list_remove,
     shopping_list_set_amount,
@@ -119,20 +121,33 @@ from grocy_mcp.core.shopping import (
 )
 from grocy_mcp.core.stock import (
     stock_add,
-    stock_barcode_lookup,
+    stock_barcode,
+    stock_by_location_data,
     stock_consume,
+    stock_edit_entry,
     stock_entries_data,
     stock_expiring,
+    stock_info,
     stock_inventory,
+    stock_levels_data,
     stock_open,
     stock_overview,
-    stock_product_info,
     stock_search,
+    stock_search_data,
     stock_transfer,
+    stock_undo,
 )
 from grocy_mcp.core.stock_journal import stock_journal
-from grocy_mcp.core.system import entity_list, entity_manage, system_info
-from grocy_mcp.core.tasks import task_complete, task_create, task_delete, task_undo, tasks_list
+from grocy_mcp.core.stock_usage import stock_usage_stats_data
+from grocy_mcp.core.system import (
+    entity_create,
+    entity_delete,
+    entity_list,
+    entity_set_userfields,
+    entity_update,
+    system_info,
+)
+from grocy_mcp.core.tasks import task_complete, task_create, task_delete, task_list, task_undo
 from grocy_mcp.core.utils import format_amount, parse_datetime
 from grocy_mcp.core.workflows import (
     workflow_match_products_preview,
@@ -151,38 +166,46 @@ from grocy_mcp.core.workflows import (
 from grocy_mcp.exceptions import GrocyError
 
 app = typer.Typer(help="Grocy CLI — manage stock, shopping lists, recipes and chores.")
-stock_app = typer.Typer(help="Stock management commands.")
-shopping_app = typer.Typer(help="Shopping list commands.")
-recipes_app = typer.Typer(help="Recipe commands.")
-products_app = typer.Typer(help="Product commands: list, create and copy products.")
-chores_app = typer.Typer(help="Chore commands.")
-locations_app = typer.Typer(help="Storage location commands.")
-tasks_app = typer.Typer(help="Task management commands.")
-meal_plan_app = typer.Typer(help="Meal plan commands.")
-catalog_app = typer.Typer(help="First-class catalog and metadata commands.")
-batteries_app = typer.Typer(help="Battery management and lifecycle commands.")
-equipment_app = typer.Typer(help="Equipment commands.")
-calendar_app = typer.Typer(help="Calendar-oriented read models and iCal helpers.")
-files_app = typer.Typer(help="Grocy file-group commands.")
-print_app = typer.Typer(help="Print and label commands.")
-discover_app = typer.Typer(help="Search and entity-discovery helpers.")
-system_app = typer.Typer(help="System information commands.")
-entity_app = typer.Typer(help="Generic entity management commands.")
-workflow_app = typer.Typer(help="Workflow-oriented preview/apply commands.")
+stock_app = typer.Typer(
+    help="Stock: what is stored where; add, consume, move, open and correct it."
+)
+shopping_list_app = typer.Typer(help="Shopping lists: view items, add, change and remove them.")
+recipe_app = typer.Typer(
+    help="Recipes: view, check against stock, cook, put on a list, create and edit."
+)
+product_app = typer.Typer(help="Products: list, create and copy.")
+chore_app = typer.Typer(help="Chores: list, mark done, undo and create.")
+location_app = typer.Typer(help="Storage locations: list and create.")
+task_app = typer.Typer(help="Tasks: list, create, complete, undo and delete.")
+meal_plan_app = typer.Typer(help="The meal plan: list, add and remove meals, and shop for them.")
+catalog_app = typer.Typer(
+    help="Catalog entities: shopping lists, stores, units, product groups and the like."
+)
+battery_app = typer.Typer(help="Batteries: list, track charges, create and update.")
+equipment_app = typer.Typer(help="Equipment: list, show, create and update.")
+calendar_app = typer.Typer(help="Calendar: what is planned, and Grocy's iCal calendar.")
+file_app = typer.Typer(help="Files that Grocy stores: download, upload and delete.")
+print_app = typer.Typer(help="Printing labels and the shopping list on Grocy's printers.")
+discover_app = typer.Typer(help="Discovery: find names, and the entities and fields Grocy has.")
+system_app = typer.Typer(help="System: Grocy's version, time zone and local time.")
+entity_app = typer.Typer(help="Any Grocy entity: list, create, update, delete and set userfields.")
+workflow_app = typer.Typer(
+    help="Workflows: preview, then apply, for receipts, purchases and meal plans."
+)
 
 app.add_typer(stock_app, name="stock")
-app.add_typer(shopping_app, name="shopping")
-app.add_typer(recipes_app, name="recipes")
-app.add_typer(products_app, name="products")
-app.add_typer(chores_app, name="chores")
-app.add_typer(locations_app, name="locations")
-app.add_typer(tasks_app, name="tasks")
+app.add_typer(shopping_list_app, name="shopping-list")
+app.add_typer(recipe_app, name="recipe")
+app.add_typer(product_app, name="product")
+app.add_typer(chore_app, name="chore")
+app.add_typer(location_app, name="location")
+app.add_typer(task_app, name="task")
 app.add_typer(meal_plan_app, name="meal-plan")
 app.add_typer(catalog_app, name="catalog")
-app.add_typer(batteries_app, name="batteries")
+app.add_typer(battery_app, name="battery")
 app.add_typer(equipment_app, name="equipment")
 app.add_typer(calendar_app, name="calendar")
-app.add_typer(files_app, name="files")
+app.add_typer(file_app, name="file")
 app.add_typer(print_app, name="print")
 app.add_typer(discover_app, name="discover")
 app.add_typer(system_app, name="system")
@@ -194,26 +217,6 @@ _cli_url: str | None = None
 _cli_api_key: str | None = None
 _output_json: bool = False
 _best_match: bool = False
-
-_CATALOG_ENTITY_ALIASES = {
-    "shopping-lists": "shopping_lists",
-    "shopping_locations": "shopping_locations",
-    "shopping-locations": "shopping_locations",
-    "quantity-units": "quantity_units",
-    "quantity_units": "quantity_units",
-    "quantity-conversions": "quantity_unit_conversions",
-    "quantity_unit_conversions": "quantity_unit_conversions",
-    "product-groups": "product_groups",
-    "product_groups": "product_groups",
-    "task-categories": "task_categories",
-    "task_categories": "task_categories",
-    "meal-plan-sections": "meal_plan_sections",
-    "meal_plan_sections": "meal_plan_sections",
-    "products-last-purchased": "products_last_purchased",
-    "products_last_purchased": "products_last_purchased",
-    "products-average-price": "products_average_price",
-    "products_average_price": "products_average_price",
-}
 
 
 def _run(coro):
@@ -291,17 +294,6 @@ def _parse_json(value: str, label: str) -> dict | list:
         raise typer.Exit(2) from e
 
 
-def _catalog_entity(value: str) -> str:
-    """Normalize a catalog domain alias into a Grocy entity name."""
-    key = value.strip().lower()
-    entity = _CATALOG_ENTITY_ALIASES.get(key)
-    if entity is None:
-        supported = ", ".join(sorted(_CATALOG_ENTITY_ALIASES))
-        typer.echo(f"Error: unsupported catalog domain '{value}'. Supported: {supported}", err=True)
-        raise typer.Exit(2)
-    return entity
-
-
 def _read_file_base64(path: str) -> str:
     """Read a local file and return base64 content."""
     return base64.b64encode(Path(path).read_bytes()).decode("ascii")
@@ -310,21 +302,6 @@ def _read_file_base64(path: str) -> str:
 def _write_downloaded_file(output: str, content_base64: str) -> None:
     """Write a base64 payload to disk."""
     Path(output).write_bytes(base64.b64decode(content_base64.encode("ascii")))
-
-
-async def _stock_search_json(client: GrocyClient, query: str) -> list[dict]:
-    """Return stock search matches as raw JSON-friendly product objects."""
-    products = await client.get_objects("products")
-    query_lower = query.lower()
-    matches = [p for p in products if query_lower in p.get("name", "").lower()]
-
-    barcodes = await client.get_objects("product_barcodes")
-    barcode_ids = {b["product_id"] for b in barcodes if query_lower in b.get("barcode", "").lower()}
-    for product in products:
-        if product["id"] in barcode_ids and product not in matches:
-            matches.append(product)
-
-    return matches
 
 
 async def _recipe_details_json(client: GrocyClient, recipe: str) -> dict:
@@ -336,7 +313,7 @@ async def _recipe_details_json(client: GrocyClient, recipe: str) -> dict:
     return recipe_data
 
 
-async def _chores_overdue_json(client: GrocyClient) -> list[dict]:
+async def _chore_overdue_json(client: GrocyClient) -> list[dict]:
     """Return only overdue chores for JSON output."""
     chores = await client.get_chores()
     now = await client.get_local_time()
@@ -359,7 +336,7 @@ async def _stock_journal_json(client: GrocyClient, product: str | None = None) -
     return entries[:50]
 
 
-async def _tasks_list_json(client: GrocyClient, show_done: bool) -> list[dict]:
+async def _task_list_json(client: GrocyClient, show_done: bool) -> list[dict]:
     """Return raw task objects while preserving the CLI's done-filter semantics."""
     return await client.get_objects("tasks") if show_done else await client.get_tasks()
 
@@ -390,12 +367,16 @@ def main_callback(
     _best_match = use_best_match
 
 
-# -------------------------------------------------------------------- Stock
+# ---------------------------------------------------------------------- Stock
 
 
 @stock_app.command("overview", rich_help_panel="View")
 def cmd_stock_overview() -> None:
-    """Show all products currently in stock."""
+    """List all products currently in stock with their quantities.
+
+    Returns each product with its ID, name, and amount. Use this to see
+    what is available before adding, consuming, or transferring stock.
+    """
     if _output_json:
 
         async def _inner():
@@ -414,9 +395,16 @@ def cmd_stock_overview() -> None:
 
 @stock_app.command("expiring", rich_help_panel="View")
 def cmd_stock_expiring(
-    days: int | None = typer.Option(None, "--days", min=1, help="Days ahead that count as due."),
+    days: int | None = typer.Option(
+        None, "--days", min=1, help=("How many days ahead count as due soon (default 5).")
+    ),
 ) -> None:
-    """Show products that are due soon, overdue, expired, or below minimum stock."""
+    """List products that are due soon, overdue, expired, or below minimum stock.
+
+    Useful for daily checks or deciding what to consume or restock first. "Overdue" means
+    the best-before date has passed (usually still fine); "expired" means the use-by date
+    has passed.
+    """
     if _output_json:
 
         async def _inner():
@@ -434,35 +422,64 @@ def cmd_stock_expiring(
 
 
 @stock_app.command("info", rich_help_panel="View")
-def cmd_stock_product_info(product: str = typer.Argument(..., help="Product name or ID.")) -> None:
-    """Show detailed stock information for a product."""
+def cmd_stock_info(
+    product: str = typer.Argument(..., help=('Product name (e.g. "Milk") or numeric product ID.')),
+) -> None:
+    """Show detailed stock information for a product.
+
+    Returns current amount with stock unit, unopened and opened amounts, the locations
+    that hold the stock, the default location (where new stock goes, not necessarily
+    where it is) and the next best-before date.
+    """
 
     async def _inner():
         async with _client() as client:
-            return await stock_product_info(client, product)
+            return await stock_info(client, product)
 
     _exec(_inner())
 
 
 @stock_app.command("add")
 def cmd_stock_add(
-    product: str = typer.Argument(..., help="Product name or ID."),
-    amount: float = typer.Argument(..., help="Quantity to add."),
-    price: float | None = typer.Option(None, "--price", help="Price per stock unit."),
-    best_before_date: str | None = typer.Option(
-        None, "--best-before-date", help="Best-before date, YYYY-MM-DD."
+    product: str = typer.Argument(..., help='Product name (e.g. "Milk") or numeric product ID.'),
+    amount: float = typer.Argument(..., help="Quantity to add (e.g. 2.0 for two units)."),
+    price: float | None = typer.Option(
+        None,
+        "--price",
+        help=("Optional price paid per stock unit; stock_edit_entry can correct it later."),
     ),
-    location_id: int | None = typer.Option(None, "--location-id", help="Location ID."),
-    location: str | None = typer.Option(None, "--location", help="Location name or ID."),
+    best_before_date: str | None = typer.Option(
+        None, "--best-before-date", help="Optional best-before date, YYYY-MM-DD."
+    ),
+    location_id: int | None = typer.Option(
+        None,
+        "--location-id",
+        help=(
+            "Optional location ID to add the stock to (e.g. the freezer), instead of the product's"
+            " default location."
+        ),
+    ),
+    location: str | None = typer.Option(
+        None,
+        "--location",
+        help=("Optional location name or numeric ID, instead of --location-id (not both)."),
+    ),
     purchased_date: str | None = typer.Option(
-        None, "--purchased-date", help="Purchase date, YYYY-MM-DD."
+        None, "--purchased-date", help="Optional purchase date, YYYY-MM-DD."
     ),
     shopping_location_id: int | None = typer.Option(
-        None, "--shopping-location-id", help="Store (shopping location) ID."
+        None, "--shopping-location-id", help="Optional store (shopping location) ID."
     ),
-    note: str | None = typer.Option(None, "--note", help="Note stored on the new stock entry."),
+    note: str | None = typer.Option(
+        None,
+        "--note",
+        help=(
+            'Optional note stored on the new stock entry (e.g. "from the market"); it shows in '
+            "Grocy's stock entries and in stock_entries."
+        ),
+    ),
 ) -> None:
-    """Add stock for a product."""
+    """Add stock for a product (e.g. after a purchase)."""
 
     async def _inner():
         async with _client() as client:
@@ -484,14 +501,29 @@ def cmd_stock_add(
 
 @stock_app.command("consume")
 def cmd_stock_consume(
-    product: str = typer.Argument(..., help="Product name or ID."),
+    product: str = typer.Argument(..., help='Product name (e.g. "Milk") or numeric product ID.'),
     amount: float = typer.Argument(..., help="Quantity to consume."),
     from_location: str | None = typer.Option(
-        None, "--from-location", help="Consume from this location (name or ID)."
+        None,
+        "--from-location",
+        help=('Optional location name (e.g. "Freezer") or numeric ID to consume from.'),
     ),
-    spoiled: bool = typer.Option(False, "--spoiled", help="Mark as spoiled/wasted."),
+    spoiled: bool = typer.Option(
+        False,
+        "--spoiled",
+        help=(
+            "Mark the consumption as spoiled/wasted, so waste does not look like normal use in the"
+            " usage history."
+        ),
+    ),
 ) -> None:
-    """Consume stock for a product."""
+    """Consume stock for a product (reduces the quantity on hand).
+
+    Without --from-location Grocy picks the entry itself (opened first, then earliest
+    due), which may not be the one actually used. Give --from-location to take from a
+    specific location, e.g. the freezer; if that location holds less than AMOUNT,
+    nothing is consumed and the error says where the stock is.
+    """
 
     async def _inner():
         async with _client() as client:
@@ -502,12 +534,19 @@ def cmd_stock_consume(
 
 @stock_app.command("entries", rich_help_panel="View")
 def cmd_stock_entries(
-    product: str = typer.Argument(..., help="Product name or ID."),
-    location: str | None = typer.Option(None, "--location", help="Only this location."),
+    product: str = typer.Argument(..., help="Product name or numeric product ID."),
+    location: str | None = typer.Option(
+        None, "--location", help=("Optional location name or ID to filter on.")
+    ),
 ) -> None:
-    """List a product's stock entries with their entry IDs.
+    """List a product's individual stock entries with their entry IDs.
 
-    Entry IDs change with every booking: list them again right before using one.
+    Use the entry_id with stock_edit_entry. Each entry has amount, opened, dates,
+    price, location and note.
+
+    Entry IDs are not stable: any booking (transfer, consume, open, inventory, undo or an
+    edit) can replace or split entries, so list the entries again right before editing
+    instead of reusing an ID from earlier.
     """
 
     async def _entries() -> list[dict]:
@@ -545,21 +584,272 @@ def cmd_stock_entries(
     _exec(_inner())
 
 
+def _amount_with_unit(amount: float, unit: str | None) -> str:
+    return f"{format_amount(amount)} {unit}" if unit else format_amount(amount)
+
+
+@stock_app.command("levels", rich_help_panel="View")
+def cmd_stock_levels(
+    product_group: str | None = typer.Option(
+        None, "--product-group", help="Optional product group name or numeric ID to filter on."
+    ),
+    high_churn: bool | None = typer.Option(
+        None,
+        "--high-churn/--no-high-churn",
+        help=(
+            "--high-churn keeps only products whose high_churn userfield is set, --no-high-churn "
+            "only those where it is not."
+        ),
+    ),
+    location: str | None = typer.Option(
+        None,
+        "--location",
+        help=(
+            "Optional location name or ID; keeps only products with stock there and adds "
+            "amount_in_location (their stock at that location)."
+        ),
+    ),
+) -> None:
+    """List all active products with their stock amount, including products at 0 stock.
+
+    Unlike stock_overview, products that are out of stock are included with
+    amount 0. Each row has product_id, name, amount (own stock), amount_aggregated
+    (own stock plus child products, for parent products), stock_unit, default_location,
+    product_group_id and high_churn.
+    """
+
+    async def _rows() -> list[dict]:
+        async with _client() as client:
+            return await stock_levels_data(client, product_group, high_churn, location)
+
+    if _output_json:
+        _exec_json(_rows())
+        return
+
+    async def _inner() -> str:
+        rows = await _rows()
+        if not rows:
+            return "No products found."
+        lines = []
+        for row in rows:
+            details = [_amount_with_unit(row["amount"], row["stock_unit"])]
+            if row["amount_aggregated"] != row["amount"]:
+                details.append(f"{format_amount(row['amount_aggregated'])} with child products")
+            if "amount_in_location" in row:
+                details.append(f"{format_amount(row['amount_in_location'])} in {location}")
+            if row["default_location"]:
+                details.append(f"default location {row['default_location']}")
+            lines.append(f"{row['name']} (ID {row['product_id']}): " + ", ".join(details))
+        return "\n".join(lines)
+
+    _exec(_inner())
+
+
+@stock_app.command("by-location", rich_help_panel="View")
+def cmd_stock_by_location(
+    location: str | None = typer.Option(
+        None,
+        "--location",
+        help=('Optional location name (e.g. "Freezer") or numeric ID; all locations when omitted.'),
+    ),
+    freezer_only: bool = typer.Option(False, "--freezer-only", help="Only freezer locations."),
+) -> None:
+    """List what is actually stored where: product name, amount and unit per location.
+
+    Answers "what is in the freezer?" and "where is this product?". A product's default
+    location (shown by stock_info) is where new stock goes, which is not
+    necessarily where the stock sits. Rows are sorted by location, then product.
+    """
+
+    async def _rows() -> list[dict]:
+        async with _client() as client:
+            return await stock_by_location_data(client, location, freezer_only)
+
+    if _output_json:
+        _exec_json(_rows())
+        return
+
+    async def _inner() -> str:
+        rows = await _rows()
+        if not rows:
+            return "No stock found."
+        lines: list[str] = []
+        current = None
+        for row in rows:
+            if row["location"] != current:
+                current = row["location"]
+                lines.append(f"{current} (freezer):" if row["is_freezer"] else f"{current}:")
+            amount = _amount_with_unit(row["amount"], row["stock_unit"])
+            lines.append(f"  {row['name']} (ID {row['product_id']}): {amount}")
+        return "\n".join(lines)
+
+    _exec(_inner())
+
+
+def _gaps(summary: dict) -> str:
+    if summary["median_gap_days"] is None:
+        return ""
+    return (
+        f"; median gap {format_amount(summary['median_gap_days'])} days,"
+        f" last {summary['last_gap_days']}"
+    )
+
+
+@stock_app.command("usage-stats", rich_help_panel="View")
+def cmd_stock_usage_stats(
+    product: str = typer.Argument(..., help="Product name or numeric product ID."),
+    days: int = typer.Option(
+        90, "--days", min=1, max=3650, help=("Window in days (default 90, at most 3650).")
+    ),
+) -> None:
+    """Summarise a product's purchases, consumption and opens over a window of days.
+
+    Returns purchases (count, total amount, dates, total spent and average unit price
+    over the purchases that have a price, with unpriced_purchases and
+    total_spent_is_complete), consumes (count, amount, plus spoiled kept apart), opens,
+    average daily use, the median and last gap in days between consume/open/purchase
+    events, days since the last movement and the current stock. Undone bookings and
+    float-noise rows are ignored. Unlike stock_journal this is not limited to the 50
+    most recent entries.
+    """
+
+    async def _stats() -> dict:
+        async with _client() as client:
+            return await stock_usage_stats_data(client, product, days)
+
+    if _output_json:
+        _exec_json(_stats())
+        return
+
+    async def _inner() -> str:
+        stats = await _stats()
+        bought, used, opened = stats["purchases"], stats["consumes"], stats["opens"]
+        spent = ""
+        if bought["total_spent"] is not None:
+            spent = f"; spent {format_amount(bought['total_spent'])}"
+            if bought["unpriced_purchases"]:
+                spent += f", not counting {bought['unpriced_purchases']} without a price"
+            spent += f", average unit price {format_amount(bought['average_unit_price'])}"
+        spoiled = (
+            f"; spoiled {used['spoiled_count']} times, {format_amount(used['spoiled_amount'])}"
+            if used["spoiled_count"]
+            else ""
+        )
+        last = (
+            f"last movement {stats['last_movement'][:10]},"
+            f" {stats['days_since_last_movement']} days ago"
+            if stats["last_movement"]
+            else "no movement"
+        )
+        head = (
+            f"{stats['product']} (ID {stats['product_id']}), last {stats['window_days']} days;"
+            f" in stock: {format_amount(stats['current_stock'])}"
+        )
+        purchased = (
+            f"Purchased: {bought['count']} times, {format_amount(bought['total_amount'])}"
+            f"{spent}{_gaps(bought)}"
+        )
+        consumed = (
+            f"Consumed: {used['count']} times, {format_amount(used['total_amount'])}"
+            f"{spoiled}{_gaps(used)}"
+        )
+        opens = (
+            f"Opened: {opened['count']} times, {format_amount(opened['total_amount'])}"
+            f"{_gaps(opened)}"
+        )
+        daily = f"Average daily use: {format_amount(stats['average_daily_use'])}; {last}"
+        return f"{head}\n{purchased}\n{consumed}\n{opens}\n{daily}"
+
+    _exec(_inner())
+
+
+@stock_app.command("edit-entry")
+def cmd_stock_edit_entry(
+    entry_id: int = typer.Argument(..., help="Stock entry ID (from stock_entries)."),
+    amount: float | None = typer.Option(
+        None, "--amount", help=("New amount of this entry (greater than 0).")
+    ),
+    best_before_date: str | None = typer.Option(
+        None, "--best-before-date", help="New best-before date, YYYY-MM-DD."
+    ),
+    price: float | None = typer.Option(None, "--price", help="New price per stock unit."),
+    purchased_date: str | None = typer.Option(
+        None, "--purchased-date", help="New purchase date, YYYY-MM-DD."
+    ),
+    location: str | None = typer.Option(
+        None, "--location", help="New location name or numeric ID."
+    ),
+    open: bool | None = typer.Option(
+        None, "--open/--no-open", help="--open marks the entry as opened, --no-open as unopened."
+    ),
+) -> None:
+    """Correct one stock entry: amount, best-before date, price, purchase date, location
+
+    or opened state. This rewrites stock history.
+
+    Only the fields given change. Find entry IDs with stock_entries. To remove stock use
+    stock_consume; to reverse a booking use stock_undo. In the MCP server the edit is
+    coordinated with the other stock tools; if the entry was changed by something else
+    (a recipe consumption, the Grocy UI) between reading and writing, nothing is written
+    and the error asks to list the entries again and retry. Entry IDs are not stable
+    (any booking, including undo and inventory, can replace or split entries), so take
+    the ID from a fresh stock_entries call.
+    """
+
+    async def _inner():
+        async with _client() as client:
+            return await stock_edit_entry(
+                client, entry_id, amount, best_before_date, price, purchased_date, location, open
+            )
+
+    _exec(_inner())
+
+
+@stock_app.command("undo")
+def cmd_stock_undo(
+    booking_id: int = typer.Argument(..., help="Booking ID from stock_journal."),
+) -> None:
+    """Reverse a stock booking, e.g. an add or consume made by mistake.
+
+    The booking ID is the number in brackets on each line of stock_journal. This
+    rewrites stock history. Undoing a consume
+    brings the unit back as a new stock entry with a new entry ID (not the old one), so list
+    the entries again with stock_entries before editing it.
+    """
+
+    async def _inner():
+        async with _client() as client:
+            return await stock_undo(client, booking_id)
+
+    _exec(_inner())
+
+
 @stock_app.command("transfer")
 def cmd_stock_transfer(
-    product: str = typer.Argument(..., help="Product name or ID."),
+    product: str = typer.Argument(..., help='Product name (e.g. "Milk") or numeric product ID.'),
     amount: float = typer.Argument(..., help="Quantity to transfer."),
-    to_location: str = typer.Argument(..., help="Destination location name or ID."),
+    to_location: str = typer.Argument(
+        ..., help=('Destination location name (e.g. "Fridge") or numeric location ID.')
+    ),
     from_location: str | None = typer.Option(
-        None, "--from-location", help="Source location name or ID (default: where stock is)."
+        None, "--from-location", help="Optional source location name or numeric ID."
     ),
     entry_id: int | None = typer.Option(
         None,
         "--entry-id",
-        help="Stock entry to take the stock from, as `grocy stock entries` lists it.",
+        help="Optional stock entry to take the stock from, from stock_entries.",
     ),
 ) -> None:
-    """Transfer stock to a different location."""
+    """Move stock of a product to a different storage location.
+
+    Grocy needs the source location. Without --from-location, the single location that
+    currently holds stock is used; if the stock is spread over several locations the
+    error lists them, and --from-location must be given.
+
+    To move one particular entry (e.g. the pack that is due first), give its --entry-id
+    from stock_entries; its location is the source. Entry IDs change with every booking,
+    so list the entries right before.
+    """
 
     async def _inner():
         async with _client() as client:
@@ -572,13 +862,28 @@ def cmd_stock_transfer(
 
 @stock_app.command("inventory")
 def cmd_stock_inventory(
-    product: str = typer.Argument(..., help="Product name or ID."),
-    new_amount: float = typer.Argument(..., help="New total stock quantity."),
+    product: str = typer.Argument(..., help='Product name (e.g. "Milk") or numeric product ID.'),
+    new_amount: float = typer.Argument(..., help="The corrected total stock quantity."),
     opened_amount: float | None = typer.Option(
-        None, "--opened-amount", help="How many of the units should be opened."
+        None,
+        "--opened-amount",
+        help=("Optional number of units that should be opened, from 0 to NEW_AMOUNT."),
     ),
 ) -> None:
-    """Set stock amount for a product via inventory adjustment."""
+    """Correct the stock level for a product by setting an absolute quantity.
+
+    Use this when the actual count differs from what Grocy shows — e.g. after a manual
+    count. This replaces the current amount, not adds to it.
+
+    When the amount goes down Grocy chooses the units itself: opened ones first, then
+    the earliest best-before date, then the earliest purchase date, whatever their
+    location (a location cannot be given). The reply names the locations that lost
+    stock; to take stock from one specific location use stock_consume with from_location
+    instead. Give --opened-amount for the right split: 2 in all with 1 opened leaves one
+    unopened and one opened pack. The reply always shows the resulting unopened and
+    opened amounts. Grocy cannot un-open units: if more are open than --opened-amount,
+    the reply says so.
+    """
 
     async def _inner():
         async with _client() as client:
@@ -589,10 +894,14 @@ def cmd_stock_inventory(
 
 @stock_app.command("open")
 def cmd_stock_open(
-    product: str = typer.Argument(..., help="Product name or ID."),
-    amount: float = typer.Argument(1.0, help="Quantity to mark as opened."),
+    product: str = typer.Argument(..., help='Product name (e.g. "Milk") or numeric product ID.'),
+    amount: float = typer.Argument(1.0, help="Number of units to mark as opened (default 1)."),
 ) -> None:
-    """Mark stock as opened for a product."""
+    """Mark stock units as opened (e.g. an opened bottle of milk).
+
+    If there is not enough unopened stock, nothing is changed and the reply states the
+    unopened and opened amounts.
+    """
 
     async def _inner():
         async with _client() as client:
@@ -602,29 +911,50 @@ def cmd_stock_open(
 
 
 @stock_app.command("search", rich_help_panel="View")
-def cmd_stock_search(query: str = typer.Argument(..., help="Search query.")) -> None:
-    """Search for products by name or barcode."""
+def cmd_stock_search(
+    query: str = typer.Argument(
+        ..., help=("Search string to match against product names and barcodes.")
+    ),
+    include_userfields: bool = typer.Option(
+        False, "--include-userfields", help="Also match the query against userfield text."
+    ),
+) -> None:
+    """Search for products by name substring or barcode.
+
+    Returns matching product names and IDs. Use this when you are not sure of the exact
+    product name. For a direct barcode lookup with stock details, use stock_barcode
+    instead.
+
+    Product names are in English; household-language terms (e.g. Danish "hakket") live
+    in userfields such as ai_notes and the store link. With --include-userfields it
+    matches the query against those too (case-insensitive, URL-encoded text such as
+    %C3%B8 is decoded); matching products say which userfield matched.
+    """
     if _output_json:
 
         async def _inner_json():
             async with _client() as client:
-                return await _stock_search_json(client, query)
+                return await stock_search_data(client, query, include_userfields)
 
         _exec_json(_inner_json())
         return
 
     async def _inner():
         async with _client() as client:
-            return await stock_search(client, query)
+            return await stock_search(client, query, include_userfields)
 
     _exec(_inner())
 
 
 @stock_app.command("barcode", rich_help_panel="View")
-def cmd_stock_barcode_lookup(
-    barcode: str = typer.Argument(..., help="Barcode to look up."),
+def cmd_stock_barcode(
+    barcode: str = typer.Argument(..., help='The exact barcode string (e.g. "5000112637922").'),
 ) -> None:
-    """Look up stock information by barcode."""
+    """Look up a product and its current stock level by exact barcode.
+
+    Returns the product name and quantity in stock. For partial or name-based
+    searches, use stock_search instead.
+    """
     if _output_json:
 
         async def _inner_json():
@@ -636,19 +966,53 @@ def cmd_stock_barcode_lookup(
 
     async def _inner():
         async with _client() as client:
-            return await stock_barcode_lookup(client, barcode)
+            return await stock_barcode(client, barcode)
 
     _exec(_inner())
 
 
-# ------------------------------------------------------------------ Shopping
-
-
-@shopping_app.command("view")
-def cmd_shopping_view(
-    list_id: int = typer.Option(1, "--list-id", "-l", help="Shopping list ID."),
+@stock_app.command("journal", rich_help_panel="View")
+def cmd_stock_journal(
+    product: str | None = typer.Argument(None, help="Optional product name or ID to filter by."),
 ) -> None:
-    """View the shopping list."""
+    """View recent stock transaction history.
+
+    Shows the 50 most recent stock changes (purchases, consumption,
+    transfers, inventory corrections), newest first (bookings in the same second are
+    ordered by booking ID). Spoiled consumes are marked "(spoiled)". Optionally filter by
+    product. The number in brackets on each line is the booking ID that stock_undo
+    takes.
+    """
+    if _output_json:
+
+        async def _inner_json():
+            async with _client() as client:
+                return await _stock_journal_json(client, product)
+
+        _exec_json(_inner_json())
+        return
+
+    async def _inner():
+        async with _client() as client:
+            return await stock_journal(client, product)
+
+    _exec(_inner())
+
+
+# -------------------------------------------------------------- Shopping list
+
+
+@shopping_list_app.command("view")
+def cmd_shopping_list_view(
+    list_id: int = typer.Option(
+        1, "--list-id", "-l", help=("Shopping list ID (default 1, which is the primary list).")
+    ),
+) -> None:
+    """View all items on a shopping list.
+
+    Returns each item with its ID, product name, quantity, and optional note.
+    Item IDs are needed for update and remove operations.
+    """
     if _output_json:
 
         async def _inner():
@@ -665,19 +1029,36 @@ def cmd_shopping_view(
         _exec(_inner())
 
 
-@shopping_app.command("add")
-def cmd_shopping_add(
+@shopping_list_app.command("add")
+def cmd_shopping_list_add(
     product: str | None = typer.Argument(
-        None, help="Product name or ID (omit for a note-only line, with --note)."
+        None,
+        help=('Product name (e.g. "Butter") or numeric product ID. Optional when --note is given.'),
     ),
-    amount: float = typer.Option(1.0, "--amount", "-a", help="Quantity to add."),
-    list_id: int = typer.Option(1, "--list-id", "-l", help="Shopping list ID."),
-    note: str | None = typer.Option(None, "--note", "-n", help="Optional note."),
+    amount: float = typer.Option(1.0, "--amount", "-a", help="Quantity to buy (default 1)."),
+    list_id: int = typer.Option(1, "--list-id", "-l", help="Shopping list ID (default 1)."),
+    note: str | None = typer.Option(
+        None,
+        "--note",
+        "-n",
+        help=(
+            'Free-text note: a comment on a product ("salted"), or the whole line when there is no'
+            " product."
+        ),
+    ),
     skip_if_present: bool = typer.Option(
-        False, "--skip-if-present", help="Do nothing if the product or note is already listed."
+        False,
+        "--skip-if-present",
+        help=("Do nothing if the product (or identical note-only text) is already on this list."),
     ),
 ) -> None:
-    """Add a product, or a note-only line, to the shopping list."""
+    """Add a product, or a free-text note-only line, to the shopping list.
+
+    For things that have no Grocy product (e.g. "Spinat 300 g (Tue)") leave out
+    PRODUCT and give only --note. The reply contains the new item ID. With
+    --skip-if-present nothing is added when the product (or an identical note) is
+    already on the list, and the reply says which item matched.
+    """
 
     async def _inner():
         async with _client() as client:
@@ -686,13 +1067,24 @@ def cmd_shopping_add(
     _exec(_inner())
 
 
-@shopping_app.command("update")
-def cmd_shopping_update(
-    item_id: int = typer.Argument(..., help="Shopping list item ID."),
-    data: str = typer.Argument(..., help="JSON fields to update, e.g. '{\"amount\": 3}'."),
+@shopping_list_app.command("update")
+def cmd_shopping_list_update(
+    item_id: int = typer.Argument(
+        ..., help=("The shopping list item ID (from shopping_list_view output).")
+    ),
+    data: str = typer.Argument(
+        ...,
+        help=(
+            'JSON object with fields to update. Supported fields include "amount" (number), "note"'
+            ' (string), and "product_id" (integer). Example: \'{"amount": 3, "note": "unsalted"}\'.'
+        ),
+    ),
 ) -> None:
-    """Update a shopping list item."""
-    parsed = _parse_json(data, "--data")
+    """Update fields on an existing shopping list item.
+
+    Use shopping_list_view first to find the item_id.
+    """
+    parsed = _parse_json(data, "data")
 
     async def _inner():
         async with _client() as client:
@@ -701,11 +1093,14 @@ def cmd_shopping_update(
     _exec(_inner())
 
 
-@shopping_app.command("remove")
-def cmd_shopping_remove(
-    item_id: int = typer.Argument(..., help="Shopping list item ID to remove."),
+@shopping_list_app.command("remove")
+def cmd_shopping_list_remove(
+    item_id: int = typer.Argument(..., help="The shopping list item ID to remove."),
 ) -> None:
-    """Remove an item from the shopping list."""
+    """Remove a single item from the shopping list.
+
+    Use shopping_list_view first to find the item_id.
+    """
 
     async def _inner():
         async with _client() as client:
@@ -714,11 +1109,13 @@ def cmd_shopping_remove(
     _exec(_inner())
 
 
-@shopping_app.command("clear")
-def cmd_shopping_clear(
-    list_id: int = typer.Option(1, "--list-id", "-l", help="Shopping list ID to clear."),
+@shopping_list_app.command("clear")
+def cmd_shopping_list_clear(
+    list_id: int = typer.Option(
+        1, "--list-id", "-l", help="Shopping list ID to clear (default 1)."
+    ),
 ) -> None:
-    """Clear all items from the shopping list."""
+    """Remove ALL items from a shopping list. This cannot be undone."""
 
     async def _inner():
         async with _client() as client:
@@ -727,25 +1124,34 @@ def cmd_shopping_clear(
     _exec(_inner())
 
 
-@shopping_app.command("add-missing")
-def cmd_shopping_add_missing(
-    list_id: int = typer.Option(1, "--list-id", "-l", help="Shopping list ID."),
+@shopping_list_app.command("add-below-min-stock")
+def cmd_shopping_list_add_below_min_stock(
+    list_id: int = typer.Option(
+        1, "--list-id", "-l", help=("Shopping list ID to add them to (default 1).")
+    ),
 ) -> None:
-    """Add all below-minimum-stock products to the shopping list."""
+    """Add all products that are below their minimum stock level to the shopping list.
+
+    This is a bulk operation — it scans all products and adds any that are below their
+    configured minimum stock quantity.
+    """
 
     async def _inner():
         async with _client() as client:
-            return await shopping_list_add_missing(client, list_id)
+            return await shopping_list_add_below_min_stock(client, list_id)
 
     _exec(_inner())
 
 
-@shopping_app.command("set-amount")
-def cmd_shopping_set_amount(
-    item_id: int = typer.Argument(..., help="Shopping list item ID."),
+@shopping_list_app.command("set-amount")
+def cmd_shopping_list_set_amount(
+    item_id: int = typer.Argument(..., help="The shopping list item ID (from shopping_list_view)."),
     amount: float = typer.Argument(..., help="New quantity."),
 ) -> None:
-    """Set the quantity for a shopping list item."""
+    """Change the quantity for a shopping list item.
+
+    A simpler alternative to shopping_list_update when only the amount changes.
+    """
 
     async def _inner():
         async with _client() as client:
@@ -754,12 +1160,15 @@ def cmd_shopping_set_amount(
     _exec(_inner())
 
 
-@shopping_app.command("set-note")
-def cmd_shopping_set_note(
-    item_id: int = typer.Argument(..., help="Shopping list item ID."),
-    note: str = typer.Argument(..., help="New note text."),
+@shopping_list_app.command("set-note")
+def cmd_shopping_list_set_note(
+    item_id: int = typer.Argument(..., help="The shopping list item ID (from shopping_list_view)."),
+    note: str = typer.Argument(..., help='The new note text (e.g. "organic", "2 for 1 deal").'),
 ) -> None:
-    """Set or update the note on a shopping list item."""
+    """Set or update the note on a shopping list item.
+
+    A simpler alternative to shopping_list_update when only the note changes.
+    """
 
     async def _inner():
         async with _client() as client:
@@ -768,44 +1177,52 @@ def cmd_shopping_set_note(
     _exec(_inner())
 
 
-# ------------------------------------------------------------------- Recipes
+# --------------------------------------------------------------------- Recipe
 
 
-@recipes_app.command("list")
-def cmd_recipes_list(
+@recipe_app.command("list")
+def cmd_recipe_list(
     description_length: Annotated[
         str | None,
         typer.Option(
             "--description-length",
             metavar="N|full",
-            help="Most characters of each description shown, as one line of plain text "
-            "(0 leaves them out), or full for the whole description. Default: 100, and "
-            "Grocy's records unchanged with --json.",
+            help=(
+                "The most characters of each description, as one line of plain text (default 100; "
+                '0 leaves them out), or "full" for the whole description in --description-format. '
+                "With --json and without this option, Grocy's records are unchanged."
+            ),
         ),
     ] = None,
     description_format: Annotated[
         DescriptionFormat | None,
         typer.Option(
             "--description-format",
-            help="Show a whole description as plain, markdown or html (Grocy's own value). "
-            "Default: plain text, and html with --json.",
+            help=(
+                'How a whole description is shown: "markdown", "plain" or "html", Grocy\'s own '
+                "value; plain by default, Grocy's own value with --json."
+            ),
         ),
     ] = None,
 ) -> None:
-    """List all recipes, with the start of each description."""
+    """List all recipes as Grocy stores them, with the start of each description.
+
+    Use this to discover available recipes before checking fulfillment
+    or consuming ingredients.
+    """
     length = _description_length(description_length)
     if _output_json:
 
         async def _inner_json():
             async with _client() as client:
-                return await recipes_list_data(client, length, description_format)
+                return await recipe_list_data(client, length, description_format)
 
         _exec_json(_inner_json())
         return
 
     async def _inner():
         async with _client() as client:
-            return await recipes_list(
+            return await recipe_list(
                 client,
                 LIST_DESCRIPTION_LENGTH if length is None else length,
                 description_format or "plain",
@@ -814,19 +1231,30 @@ def cmd_recipes_list(
     _exec(_inner())
 
 
-@recipes_app.command("details")
+@recipe_app.command("details")
 def cmd_recipe_details(
-    recipe: str = typer.Argument(..., help="Recipe name or ID."),
+    recipe: str = typer.Argument(
+        ..., help=('Recipe name (e.g. "Spaghetti Bolognese") or numeric recipe ID.')
+    ),
     description_format: Annotated[
         DescriptionFormat | None,
         typer.Option(
             "--description-format",
-            help="Show the description as plain, markdown or html (Grocy's own value). "
-            "Default: plain text, and html with --json.",
+            help=(
+                'How the description is shown: "markdown", "plain" or "html", Grocy\'s own value; '
+                "plain by default, Grocy's own value with --json. Markdown and plain text are "
+                "converted from Grocy's HTML as far as they can say it: underline, colours, font "
+                "sizes and alignment become plain text, an embedded video a link."
+            ),
         ),
     ] = None,
 ) -> None:
-    """Show details and ingredients for a recipe."""
+    """Show full details for a recipe: servings, ingredients and description.
+
+    Each ingredient has its amount, unit, note and position ID, which
+    recipe_remove_ingredient takes. The description comes last, unindented, as
+    recipe_update takes it back.
+    """
     if _output_json:
 
         async def _inner_json():
@@ -845,9 +1273,17 @@ def cmd_recipe_details(
     _exec(_inner())
 
 
-@recipes_app.command("fulfillment")
-def cmd_recipe_fulfillment(recipe: str = typer.Argument(..., help="Recipe name or ID.")) -> None:
-    """Check if a recipe can be fulfilled with current stock."""
+@recipe_app.command("fulfillment")
+def cmd_recipe_fulfillment(
+    recipe: str = typer.Argument(
+        ..., help=('Recipe name (e.g. "Spaghetti Bolognese") or numeric recipe ID.')
+    ),
+) -> None:
+    """Check whether a recipe can be made with current stock.
+
+    Reports whether all ingredients are available; if not, lists each missing
+    product with its shortfall and says whether the shopping list covers it.
+    """
     if _output_json:
 
         async def _inner_json():
@@ -865,17 +1301,28 @@ def cmd_recipe_fulfillment(recipe: str = typer.Argument(..., help="Recipe name o
     _exec(_inner())
 
 
-@recipes_app.command("consume")
+@recipe_app.command("consume")
 def cmd_recipe_consume(
-    recipe: str = typer.Argument(..., help="Recipe name or ID."),
+    recipe: str = typer.Argument(
+        ..., help=('Recipe name (e.g. "Spaghetti Bolognese") or numeric recipe ID.')
+    ),
     allow_partial: bool = typer.Option(
         False,
         "--allow-partial",
-        help="Consume what is in stock even when ingredients are short. Without it, nothing is "
-        "consumed when an ingredient is short.",
+        help="Consume what is in stock even when ingredients are short.",
     ),
 ) -> None:
-    """Consume stock for all ingredients of a recipe."""
+    """Consume stock for all ingredients of a recipe, as when it was cooked.
+
+    When an ingredient is short, nothing is consumed and the shortfall is listed, unless
+    --allow-partial is set: Grocy itself deducts what is in stock of each ingredient and
+    skips the rest without an error. Grocy checks each ingredient against the whole
+    stock, so ingredients drawing on the same stock (one product in two rows, a parent
+    product and its child) can each pass and still be short together.
+    recipe_consume_preview shows what would be deducted. An ingredient set in Grocy not
+    to be checked for stock never refuses; the result names it. When the recipe produces
+    a product, Grocy books it, and the result says so.
+    """
 
     async def _inner():
         async with _client() as client:
@@ -884,38 +1331,52 @@ def cmd_recipe_consume(
     _exec(_inner())
 
 
-@recipes_app.command("add-to-shopping")
-def cmd_recipe_add_to_shopping(
-    recipe: str = typer.Argument(..., help="Recipe name or ID."),
+@recipe_app.command("add-to-shopping-list")
+def cmd_recipe_add_to_shopping_list(
+    recipe: str = typer.Argument(
+        ..., help=('Recipe name (e.g. "Spaghetti Bolognese") or numeric recipe ID.')
+    ),
 ) -> None:
-    """Add missing recipe ingredients to the shopping list."""
+    """Add only the missing ingredients for a recipe to the shopping list.
+
+    Does not add ingredients that are already sufficiently in stock.
+    """
 
     async def _inner():
         async with _client() as client:
-            return await recipe_add_to_shopping(client, recipe)
+            return await recipe_add_to_shopping_list(client, recipe)
 
     _exec(_inner())
 
 
-@recipes_app.command("create")
+@recipe_app.command("create")
 def cmd_recipe_create(
-    name: str = typer.Argument(..., help="Recipe name."),
-    description: str = typer.Option("", "--description", "-d", help="Recipe description."),
+    name: str = typer.Argument(..., help='Recipe name (e.g. "Banana Bread").'),
+    description: str = typer.Option(
+        "", "--description", "-d", help=("Optional description or instructions for the recipe.")
+    ),
     ingredients: str = typer.Option(
         "[]",
         "--ingredients",
         "-i",
-        help='JSON list of ingredients, e.g. \'[{"product_id": 1, "amount": 2}]\'.',
+        help=(
+            'JSON array of ingredient objects. Each object should have "product_id" (integer) and '
+            '"amount" (number). Use stock_search to find product IDs. Example: \'[{"product_id": 1,'
+            ' "amount": 2}, {"product_id": 5, "amount": 0.5}]\'.'
+        ),
     ),
     description_format: Annotated[
         DescriptionFormat,
         typer.Option(
             "--description-format",
-            help="The description is given as markdown, plain (line breaks kept) or html.",
+            help=(
+                'How the description is given: "markdown" (the default), "plain" (line breaks '
+                'kept) or "html", stored as it is. Grocy keeps HTML.'
+            ),
         ),
     ] = "markdown",
 ) -> None:
-    """Create a new recipe."""
+    """Create a new recipe in Grocy."""
     parsed = _parse_json(ingredients, "--ingredients")
 
     async def _inner():
@@ -927,16 +1388,72 @@ def cmd_recipe_create(
     _exec(_inner())
 
 
-@recipes_app.command("update")
-def cmd_recipe_update(
-    recipe: str = typer.Argument(..., help="Recipe name or ID."),
-    name: str | None = typer.Option(None, "--name", help="New name."),
-    description: str | None = typer.Option(None, "--description", "-d", help="New description."),
+@recipe_app.command("create-by-name")
+def cmd_recipe_create_by_name(
+    name: str = typer.Argument(..., help='Recipe name (e.g. "Banana Bread").'),
+    description: str = typer.Option(
+        "", "--description", "-d", help=("Optional description or instructions.")
+    ),
+    ingredients: str = typer.Option(
+        "[]",
+        "--ingredients",
+        "-i",
+        help=(
+            'JSON array of ingredient objects. Each should have "product" (name string) and '
+            '"amount" (number). Example: \'[{"product": "Flour", "amount": 2}, {"product": '
+            '"Banana", "amount": 3}]\'.'
+        ),
+    ),
     description_format: Annotated[
         DescriptionFormat,
         typer.Option(
             "--description-format",
-            help="The description is given as markdown, plain (line breaks kept) or html.",
+            help=(
+                'How the description is given: "markdown" (the default), "plain" (line breaks '
+                'kept) or "html", stored as it is. Grocy keeps HTML.'
+            ),
+        ),
+    ] = "markdown",
+) -> None:
+    """Create a recipe with ingredients specified by product name instead of ID.
+
+    This is the easier alternative to recipe_create: products are given by their exact
+    name or ID instead of only their ID. When one is not found, no recipe is created and the
+    error lists the closest names.
+    """
+    parsed = _parse_json(ingredients, "--ingredients")
+
+    async def _inner():
+        async with _client() as client:
+            return await recipe_create_by_name(
+                client, name, description, parsed or None, description_format
+            )
+
+    _exec(_inner())
+
+
+@recipe_app.command("update")
+def cmd_recipe_update(
+    recipe: str = typer.Argument(..., help="Current recipe name or ID to update."),
+    name: str | None = typer.Option(None, "--name", help="New name (omit to keep current)."),
+    description: str | None = typer.Option(
+        None,
+        "--description",
+        "-d",
+        help=(
+            "New description (omit to keep current). It replaces the whole description: to keep "
+            'formatting Markdown cannot say, read it with --description-format "html" and give it '
+            'back as "html".'
+        ),
+    ),
+    description_format: Annotated[
+        DescriptionFormat,
+        typer.Option(
+            "--description-format",
+            help=(
+                'How the description is given: "markdown" (the default), "plain" (line breaks '
+                'kept) or "html", stored as it is. Grocy keeps HTML.'
+            ),
         ),
     ] = "markdown",
 ) -> None:
@@ -949,13 +1466,17 @@ def cmd_recipe_update(
     _exec(_inner())
 
 
-@recipes_app.command("add-ingredient")
+@recipe_app.command("add-ingredient")
 def cmd_recipe_add_ingredient(
     recipe: str = typer.Argument(..., help="Recipe name or ID."),
-    product: str = typer.Argument(..., help="Product name."),
-    amount: float = typer.Option(1.0, "--amount", "-a", help="Quantity."),
+    product: str = typer.Argument(
+        ..., help=('Exact product name (e.g. "Flour") or numeric product ID.')
+    ),
+    amount: float = typer.Option(
+        1.0, "--amount", "-a", help=("Quantity needed for the recipe (default 1).")
+    ),
 ) -> None:
-    """Add an ingredient to an existing recipe by product name."""
+    """Add an ingredient to an existing recipe using the product name."""
 
     async def _inner():
         async with _client() as client:
@@ -964,11 +1485,14 @@ def cmd_recipe_add_ingredient(
     _exec(_inner())
 
 
-@recipes_app.command("remove-ingredient")
+@recipe_app.command("remove-ingredient")
 def cmd_recipe_remove_ingredient(
-    position_id: int = typer.Argument(..., help="Recipe ingredient position ID."),
+    position_id: int = typer.Argument(..., help="The recipe ingredient position ID to remove."),
 ) -> None:
-    """Remove an ingredient from a recipe."""
+    """Remove an ingredient from a recipe.
+
+    Use recipe_details to see ingredient position IDs.
+    """
 
     async def _inner():
         async with _client() as client:
@@ -977,11 +1501,15 @@ def cmd_recipe_remove_ingredient(
     _exec(_inner())
 
 
-@recipes_app.command("preview")
+@recipe_app.command("consume-preview")
 def cmd_recipe_consume_preview(
     recipe: str = typer.Argument(..., help="Recipe name or ID."),
 ) -> None:
-    """Preview what stock would be consumed without actually consuming."""
+    """Preview what stock would be consumed without actually consuming.
+
+    Shows each ingredient, the amount needed, and whether there is
+    enough in stock. Use this before recipe_consume to verify.
+    """
 
     async def _inner():
         async with _client() as client:
@@ -990,449 +1518,7 @@ def cmd_recipe_consume_preview(
     _exec(_inner())
 
 
-# -------------------------------------------------------------------- Chores
-
-
-@chores_app.command("list")
-def cmd_chores_list() -> None:
-    """List all chores."""
-    if _output_json:
-
-        async def _inner():
-            async with _client() as client:
-                return await client.get_chores()
-
-        _exec_json(_inner())
-    else:
-
-        async def _inner():
-            async with _client() as client:
-                return await chores_list(client)
-
-        _exec(_inner())
-
-
-@chores_app.command("overdue")
-def cmd_chores_overdue() -> None:
-    """Show overdue chores."""
-    if _output_json:
-
-        async def _inner_json():
-            async with _client() as client:
-                return await _chores_overdue_json(client)
-
-        _exec_json(_inner_json())
-        return
-
-    async def _inner():
-        async with _client() as client:
-            return await chores_overdue(client)
-
-    _exec(_inner())
-
-
-@chores_app.command("execute")
-def cmd_chore_execute(
-    chore: str = typer.Argument(..., help="Chore name or ID."),
-    done_by: int | None = typer.Option(None, "--done-by", help="User ID who completed the chore."),
-    tracked_time: str | None = typer.Option(
-        None,
-        "--tracked-time",
-        help="When it was done: a date, or a date and time in Grocy's local time or with Z or "
-        "an offset; now if unset.",
-    ),
-) -> None:
-    """Mark a chore as done."""
-
-    async def _inner():
-        async with _client() as client:
-            return await chore_execute(client, chore, done_by, tracked_time)
-
-    _exec(_inner())
-
-
-@chores_app.command("undo")
-def cmd_chore_undo(chore: str = typer.Argument(..., help="Chore name or ID.")) -> None:
-    """Undo the most recent execution of a chore."""
-
-    async def _inner():
-        async with _client() as client:
-            return await chore_undo(client, chore)
-
-    _exec(_inner())
-
-
-@chores_app.command("create")
-def cmd_chore_create(
-    name: str = typer.Argument(..., help="Chore name."),
-    period: str = typer.Option(
-        "manually",
-        "--period",
-        help="manually (no schedule), hourly, daily, weekly, monthly, yearly or adaptive.",
-    ),
-    interval: int = typer.Option(
-        1, "--interval", min=1, help="Every this many hours, days, weeks, months or years."
-    ),
-    weekday: Annotated[
-        list[str] | None,
-        typer.Option("--weekday", help="Day name for weekly chores; repeat for several days."),
-    ] = None,
-    day_of_month: int | None = typer.Option(
-        None, "--day-of-month", min=1, max=31, help="Day for monthly chores."
-    ),
-    start_date: str | None = typer.Option(
-        None, "--start-date", help="First due date (YYYY-MM-DD); now on the Grocy server if unset."
-    ),
-    description: str = typer.Option("", "--description", help="Description of the chore."),
-) -> None:
-    """Create a new chore, optionally on a schedule."""
-
-    async def _inner():
-        async with _client() as client:
-            return await chore_create(
-                client, name, period, interval, weekday, day_of_month, start_date, description
-            )
-
-    _exec(_inner())
-
-
-# ----------------------------------------------------------------- Locations
-
-
-@locations_app.command("list")
-def cmd_locations_list() -> None:
-    """List all storage locations."""
-    if _output_json:
-
-        async def _inner():
-            async with _client() as client:
-                return await client.get_objects("locations")
-
-        _exec_json(_inner())
-    else:
-
-        async def _inner():
-            async with _client() as client:
-                return await locations_list(client)
-
-        _exec(_inner())
-
-
-@locations_app.command("create")
-def cmd_location_create(
-    name: str = typer.Argument(..., help="Location name."),
-    freezer: bool = typer.Option(False, "--freezer", help="Mark as a freezer location."),
-    description: str = typer.Option("", "--description", "-d", help="Optional description."),
-) -> None:
-    """Create a new storage location."""
-
-    async def _inner():
-        async with _client() as client:
-            return await location_create(client, name, freezer, description)
-
-    _exec(_inner())
-
-
-# ------------------------------------------------------------- Stock Journal
-
-
-@stock_app.command("journal", rich_help_panel="View")
-def cmd_stock_journal(
-    product: str | None = typer.Argument(None, help="Optional product name or ID to filter by."),
-) -> None:
-    """View recent stock transaction history."""
-    if _output_json:
-
-        async def _inner_json():
-            async with _client() as client:
-                return await _stock_journal_json(client, product)
-
-        _exec_json(_inner_json())
-        return
-
-    async def _inner():
-        async with _client() as client:
-            return await stock_journal(client, product)
-
-    _exec(_inner())
-
-
-# -------------------------------------------------------------------- Tasks
-
-
-@tasks_app.command("list")
-def cmd_tasks_list(
-    show_done: bool = typer.Option(False, "--done", help="Include completed tasks."),
-) -> None:
-    """List tasks."""
-    if _output_json:
-
-        async def _inner():
-            async with _client() as client:
-                return await _tasks_list_json(client, show_done)
-
-        _exec_json(_inner())
-    else:
-
-        async def _inner():
-            async with _client() as client:
-                return await tasks_list(client, show_done)
-
-        _exec(_inner())
-
-
-@tasks_app.command("create")
-def cmd_task_create(
-    name: str = typer.Argument(..., help="Task name."),
-    due_date: str | None = typer.Option(None, "--due", help="Due date (YYYY-MM-DD)."),
-    assigned_to: int | None = typer.Option(None, "--assign", help="User ID to assign to."),
-    description: str = typer.Option("", "--description", "-d", help="Task description."),
-) -> None:
-    """Create a new task."""
-
-    async def _inner():
-        async with _client() as client:
-            return await task_create(client, name, due_date, assigned_to, description)
-
-    _exec(_inner())
-
-
-@tasks_app.command("complete")
-def cmd_task_complete(
-    task_id: int = typer.Argument(..., help="Task ID to complete."),
-    done_time: str | None = typer.Option(
-        None,
-        "--done-time",
-        help="When it was done, in Grocy's local time or with Z or an offset; now if unset.",
-    ),
-) -> None:
-    """Mark a task as done."""
-
-    async def _inner():
-        async with _client() as client:
-            return await task_complete(client, task_id, done_time)
-
-    _exec(_inner())
-
-
-@tasks_app.command("undo")
-def cmd_task_undo(
-    task_id: int = typer.Argument(..., help="Task ID to mark as not done."),
-) -> None:
-    """Mark a task as not done again."""
-
-    async def _inner():
-        async with _client() as client:
-            return await task_undo(client, task_id)
-
-    _exec(_inner())
-
-
-@tasks_app.command("delete")
-def cmd_task_delete(
-    task_id: int = typer.Argument(..., help="Task ID to delete."),
-) -> None:
-    """Delete a task."""
-
-    async def _inner():
-        async with _client() as client:
-            return await task_delete(client, task_id)
-
-    _exec(_inner())
-
-
-# --------------------------------------------------------------- Meal Plan
-
-
-@meal_plan_app.command("list")
-def cmd_meal_plan_list() -> None:
-    """List all meal plan entries."""
-    if _output_json:
-
-        async def _inner():
-            async with _client() as client:
-                return await client.get_objects("meal_plan")
-
-        _exec_json(_inner())
-    else:
-
-        async def _inner():
-            async with _client() as client:
-                return await meal_plan_list(client)
-
-        _exec(_inner())
-
-
-@meal_plan_app.command("add")
-def cmd_meal_plan_add(
-    day: str = typer.Argument(..., help="Date (YYYY-MM-DD)."),
-    recipe: str | None = typer.Option(None, "--recipe", "-r", help="Recipe name or ID."),
-    note: str = typer.Option("", "--note", "-n", help="Free-text note."),
-    meal_type: str = typer.Option("", "--type", help="Meal type (e.g. recipe, note)."),
-    servings: float | None = typer.Option(
-        None, "--servings", help="Servings to plan the recipe at; its base servings by default."
-    ),
-) -> None:
-    """Add an entry to the meal plan."""
-
-    async def _inner():
-        async with _client() as client:
-            return await meal_plan_add(client, day, recipe, note, meal_type, servings)
-
-    _exec(_inner())
-
-
-@meal_plan_app.command("remove")
-def cmd_meal_plan_remove(
-    entry_id: int = typer.Argument(..., help="Meal plan entry ID."),
-) -> None:
-    """Remove a meal plan entry."""
-
-    async def _inner():
-        async with _client() as client:
-            return await meal_plan_remove(client, entry_id)
-
-    _exec(_inner())
-
-
-@meal_plan_app.command("shopping")
-def cmd_meal_plan_shopping(
-    start_date: str | None = typer.Option(
-        None, "--from", help="First day (YYYY-MM-DD); today on the Grocy server, and no earlier."
-    ),
-    end_date: str | None = typer.Option(
-        None, "--to", help="Last day (YYYY-MM-DD); the end of the plan by default."
-    ),
-    list_id: int = typer.Option(1, "--list-id", help="Shopping list to put the amounts on."),
-) -> None:
-    """Put what the planned meals need beyond stock on a list, in one step.
-
-    `grocy workflow meal-plan-shopping-preview` shows the amounts first.
-    """
-
-    async def _inner():
-        async with _client() as client:
-            return await meal_plan_shopping(client, start_date, end_date, list_id)
-
-    _exec(_inner())
-
-
-@meal_plan_app.command("summary")
-def cmd_meal_plan_summary(
-    start_date: str | None = typer.Option(None, "--from", help="Start date (YYYY-MM-DD)."),
-    end_date: str | None = typer.Option(None, "--to", help="End date (YYYY-MM-DD)."),
-    section_id: int | None = typer.Option(
-        None, "--section-id", help="Optional meal-plan section ID."
-    ),
-) -> None:
-    """Summarize meal-plan entries across a date range, optionally filtered by section."""
-    if _output_json:
-
-        async def _inner_json():
-            async with _client() as client:
-                return await meal_plan_summary_data(client, start_date, end_date, section_id)
-
-        _exec_json(_inner_json())
-        return
-
-    async def _inner():
-        async with _client() as client:
-            return await meal_plan_summary(client, start_date, end_date, section_id)
-
-    _exec(_inner())
-
-
-# ------------------------------------------------------------------- Catalog
-
-
-@catalog_app.command("list")
-def cmd_catalog_list(
-    domain: str = typer.Argument(
-        ..., help="Catalog domain, e.g. shopping-lists or quantity-units."
-    ),
-    query: str | None = typer.Argument(None, help="Optional query filter."),
-    description_length: int = typer.Option(
-        LIST_DESCRIPTION_LENGTH,
-        "--description-length",
-        min=0,
-        help="Most characters of each description shown; 0 leaves them out.",
-    ),
-) -> None:
-    """List supported catalog and metadata entities."""
-    entity = _catalog_entity(domain)
-    if _output_json:
-
-        async def _inner_json():
-            async with _client() as client:
-                return await list_entity_records(client, entity, query)
-
-        _exec_json(_inner_json())
-        return
-
-    async def _inner():
-        async with _client() as client:
-            return await list_entity_view(client, entity, query, description_length)
-
-    _exec(_inner())
-
-
-@catalog_app.command("details")
-def cmd_catalog_details(
-    domain: str = typer.Argument(..., help="Catalog domain."),
-    obj_id: int = typer.Argument(..., help="Object ID."),
-) -> None:
-    """Show details for a supported catalog entity record."""
-    entity = _catalog_entity(domain)
-    if _output_json:
-
-        async def _inner_json():
-            async with _client() as client:
-                return await client.get_object(entity, obj_id)
-
-        _exec_json(_inner_json())
-        return
-
-    async def _inner():
-        async with _client() as client:
-            return await entity_details_view(client, entity, obj_id)
-
-    _exec(_inner())
-
-
-@catalog_app.command("create")
-def cmd_catalog_create(
-    domain: str = typer.Argument(..., help="Writable catalog domain."),
-    data: str = typer.Argument(..., help="JSON object for the new record."),
-) -> None:
-    """Create a supported catalog entity record."""
-    entity = _catalog_entity(domain)
-    parsed = _parse_json(data, "data")
-
-    async def _inner():
-        async with _client() as client:
-            return await entity_create_view(client, entity, parsed)
-
-    _exec(_inner())
-
-
-@catalog_app.command("update")
-def cmd_catalog_update(
-    domain: str = typer.Argument(..., help="Writable catalog domain."),
-    obj_id: int = typer.Argument(..., help="Object ID."),
-    data: str = typer.Argument(..., help="JSON object with updated fields."),
-) -> None:
-    """Update a supported catalog entity record."""
-    entity = _catalog_entity(domain)
-    parsed = _parse_json(data, "data")
-
-    async def _inner():
-        async with _client() as client:
-            return await entity_update_view(client, entity, obj_id, parsed)
-
-    _exec(_inner())
-
-
-# ----------------------------------------------------------------- Products
+# -------------------------------------------------------------------- Product
 
 
 def _name_values(values: list[str] | None, label: str) -> dict[str, str] | None:
@@ -1462,44 +1548,62 @@ def _field_text(record: dict, key: str) -> str | None:
     return json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else str(value)
 
 
-@products_app.command("list")
-def cmd_products_list(
+@product_app.command("list")
+def cmd_product_list(
     fields: Annotated[
         list[str] | None,
         typer.Option(
             "--field",
             "-f",
-            help="Key to show, repeatable, e.g. --field min_stock_amount --field userfields.notes.",
+            help=(
+                "Key to keep, repeatable, e.g. --field id --field userfields.bilkatogo_ids. All "
+                "keys are returned when none is given."
+            ),
         ),
     ] = None,
     userfields_set: Annotated[
         list[str] | None,
         typer.Option(
-            "--userfield-set", help="Only products with this userfield not empty; repeatable."
+            "--userfield-set",
+            help=(
+                "Userfield that must not be empty, repeatable: --userfield-set "
+                "bilkatogo_ids returns only products that have that value."
+            ),
         ),
     ] = None,
     userfields_match: Annotated[
         list[str] | None,
         typer.Option(
             "--userfield-match",
-            help="NAME=VALUE: VALUE is one of the userfield's comma-separated values; repeatable.",
+            help=(
+                "NAME=VALUE, repeatable: VALUE must equal one of the comma-separated tokens of the"
+                " userfield (whitespace trimmed, case-insensitive). bilkatogo_ids=19753 finds the "
+                'product with "19753,41377" or "19856, 19753" but not "119753".'
+            ),
         ),
     ] = None,
     userfields_contains: Annotated[
         list[str] | None,
         typer.Option(
             "--userfield-contains",
-            help="NAME=TEXT: the userfield holds TEXT, ignoring case; repeatable.",
+            help=(
+                "NAME=TEXT, repeatable: case-insensitive substring match (URL-encoded values are "
+                "decoded), e.g. ai_notes=hakket."
+            ),
         ),
     ] = None,
 ) -> None:
-    """List products, filtered by userfields; --json gives every key unless --field is given."""
+    """List products with all their fields and userfields, filtered by userfield if asked.
+
+    Each product has a 'userfields' object (e.g. ai_notes, bilkatogo_ids, high_churn,
+    mealieId). Read-only.
+    """
     match = _name_values(userfields_match, "--userfield-match")
     contains = _name_values(userfields_contains, "--userfield-contains")
 
     async def _records(keys: list[str] | None) -> list[dict]:
         async with _client() as client:
-            return await products_list_data(client, keys, userfields_set, match, contains)
+            return await product_list_data(client, keys, userfields_set, match, contains)
 
     if _output_json:
         _exec_json(_records(fields))
@@ -1520,29 +1624,46 @@ def cmd_products_list(
     _exec(_inner())
 
 
-@products_app.command("create")
-def cmd_products_create(
-    name: str = typer.Argument(..., help='Product name, generic first, e.g. "Milk, whole".'),
+@product_app.command("create")
+def cmd_product_create(
+    name: str = typer.Argument(..., help='Product name (generic-first, e.g. "Milk, whole").'),
     stock_unit: str = typer.Option(
-        ..., "--unit", help="Stock unit, name or ID; it cannot be changed once there is stock."
+        ...,
+        "--stock-unit",
+        help="Quantity unit name or ID used for stock, purchase, consume and price.",
     ),
-    location: str = typer.Option(..., "--location", help="Default location, name or ID."),
-    product_group: str | None = typer.Option(None, "--group", help="Product group, name or ID."),
-    best_before_days: int | None = typer.Option(
-        None, "--best-before-days", help="Default best-before days; -1 never expires."
+    location: str = typer.Option(..., "--location", help="Default location name or ID."),
+    product_group: str | None = typer.Option(
+        None, "--product-group", help="Optional product group name or ID."
     ),
-    min_stock: float | None = typer.Option(None, "--min-stock", help="Minimum stock amount."),
+    default_best_before_days: int | None = typer.Option(
+        None,
+        "--default-best-before-days",
+        help=("Optional default best-before days (-1 = never expires)."),
+    ),
+    min_stock_amount: float | None = typer.Option(
+        None, "--min-stock-amount", help="Optional minimum stock amount."
+    ),
     userfields: str | None = typer.Option(
-        None, "--userfields", help='JSON object of userfields, e.g. \'{"notes": "organic"}\'.'
+        None,
+        "--userfields",
+        help=(
+            'Optional {userfield: value}, e.g. {"bilkatogo_ids": "19753", "ai_notes": "...", '
+            '"high_churn": 1}. A null value means "not known" and is skipped.'
+        ),
     ),
     force: bool = typer.Option(
-        False, "--force", help="Create even if a product with a near-duplicate name exists."
+        False, "--force", help="Create even if a near-duplicate name exists."
     ),
 ) -> None:
-    """Create a complete product: unit, location and group checked, duplicates refused.
+    """Create a complete product in one call, checking unit, location and duplicates.
 
-    With a near-duplicate name nothing is created: the candidates are named and the command
-    fails; use one of them, or pass --force.
+    The stock unit cannot be changed once a product has had stock, so settle name, unit
+    and location first. Unit, location and product group are given by name or ID and
+    must exist (the error lists the valid values). Before creating, existing products
+    are searched for the same or a near-duplicate name (ignoring case and word order);
+    if any are found nothing is created and the candidates are returned: use one of
+    them, or set --force.
     """
     parsed = _parse_json(userfields, "--userfields") if userfields is not None else None
     if parsed is not None and not isinstance(parsed, dict):
@@ -1556,8 +1677,8 @@ def cmd_products_create(
                 stock_unit,
                 location,
                 product_group,
-                best_before_days,
-                min_stock,
+                default_best_before_days,
+                min_stock_amount,
                 parsed,
                 force,
             )
@@ -1585,17 +1706,20 @@ def cmd_products_create(
         raise typer.Exit(1)
 
 
-@products_app.command("copy")
-def cmd_products_copy(
-    product: str = typer.Argument(..., help="Product to copy, name or ID."),
+@product_app.command("copy")
+def cmd_product_copy(
+    product: str = typer.Argument(..., help="Product name or ID to copy."),
     name: str | None = typer.Option(
-        None, "--name", help='Name of the copy; Grocy\'s "Copy of ..." by default.'
+        None, "--name", help='Optional name for the copy (e.g. "Oat milk" when copying "Milk").'
     ),
 ) -> None:
     """Copy a product's definition into a new product. Requires Grocy 4.7.1 or newer.
 
-    The settings and the product's own unit conversions are copied; stock, barcodes and
-    userfields are not. If the rename fails, the copy is kept: rename it, do not copy again.
+    Copies the product's settings (group, locations, quantity units, best-before defaults,
+    parent product and the rest) and its product-specific unit conversions. Stock, barcodes
+    and userfields are not copied. Without a name, Grocy calls the copy "Copy of <name>" in
+    its own language. If renaming fails, the copy is kept and the reply has a rename_error
+    with its ID: rename it with entity_update instead of copying again.
     """
 
     async def _inner() -> dict:
@@ -1615,31 +1739,570 @@ def cmd_products_copy(
         raise typer.Exit(1)
 
 
-# ----------------------------------------------------------------- Batteries
+# ---------------------------------------------------------------------- Chore
 
 
-@batteries_app.command("list")
-def cmd_batteries_list() -> None:
-    """List batteries with next estimated charge time."""
+@chore_app.command("list")
+def cmd_chore_list() -> None:
+    """List all chores with their IDs and next scheduled execution time.
+
+    Use this to see what chores exist and when they are due next.
+    """
+    if _output_json:
+
+        async def _inner():
+            async with _client() as client:
+                return await client.get_chores()
+
+        _exec_json(_inner())
+    else:
+
+        async def _inner():
+            async with _client() as client:
+                return await chore_list(client)
+
+        _exec(_inner())
+
+
+@chore_app.command("overdue")
+def cmd_chore_overdue() -> None:
+    """List chores that are past their scheduled execution time.
+
+    Returns only chores where the next execution time is in the past.
+    """
     if _output_json:
 
         async def _inner_json():
             async with _client() as client:
-                return await batteries_list_data(client)
+                return await _chore_overdue_json(client)
 
         _exec_json(_inner_json())
         return
 
     async def _inner():
         async with _client() as client:
-            return await batteries_list(client)
+            return await chore_overdue(client)
 
     _exec(_inner())
 
 
-@batteries_app.command("details")
-def cmd_battery_details(battery: str = typer.Argument(..., help="Battery name or ID.")) -> None:
-    """Show detailed battery information."""
+@chore_app.command("execute")
+def cmd_chore_execute(
+    chore: str = typer.Argument(
+        ..., help=('Chore name (e.g. "Vacuum living room") or numeric chore ID.')
+    ),
+    done_by: int | None = typer.Option(
+        None, "--done-by", help=("Optional Grocy user ID of the person who did the chore.")
+    ),
+    tracked_time: str | None = typer.Option(
+        None,
+        "--tracked-time",
+        help=(
+            'When it was done, now when omitted. A date such as "2026-12-19", or a date and time '
+            'such as "2026-12-19 18:00" in Grocy\'s local time; one with Z or an offset such as '
+            '"2026-12-19T17:00:00Z" is converted to it. A chore Grocy tracks by date only keeps '
+            "the day."
+        ),
+    ),
+) -> None:
+    """Mark a chore as done.
+
+    This records an execution and advances the next scheduled time from it.
+    """
+
+    async def _inner():
+        async with _client() as client:
+            return await chore_execute(client, chore, done_by, tracked_time)
+
+    _exec(_inner())
+
+
+@chore_app.command("undo")
+def cmd_chore_undo(
+    chore: str = typer.Argument(
+        ..., help=('Chore name (e.g. "Vacuum living room") or numeric chore ID.')
+    ),
+) -> None:
+    """Undo the most recent execution of a chore.
+
+    Removes the last recorded execution and reverts the schedule.
+    """
+
+    async def _inner():
+        async with _client() as client:
+            return await chore_undo(client, chore)
+
+    _exec(_inner())
+
+
+@chore_app.command("create")
+def cmd_chore_create(
+    name: str = typer.Argument(..., help='Name for the chore (e.g. "Clean bathroom").'),
+    period_type: str = typer.Option(
+        "manually",
+        "--period-type",
+        help=(
+            '"manually" (no schedule), "hourly", "daily", "weekly", "monthly", "yearly" or '
+            '"adaptive" (from how often it was done before).'
+        ),
+    ),
+    period_interval: int = typer.Option(
+        1,
+        "--period-interval",
+        min=1,
+        help=("Repeat every this many hours, days, weeks, months or years."),
+    ),
+    weekday: Annotated[
+        list[str] | None,
+        typer.Option("--weekday", help='English day name, repeatable; required for "weekly".'),
+    ] = None,
+    day_of_month: int | None = typer.Option(
+        None, "--day-of-month", min=1, max=31, help='1 to 31; required for "monthly".'
+    ),
+    start_date: str | None = typer.Option(
+        None,
+        "--start-date",
+        help=("First due date (YYYY-MM-DD); now on the Grocy server when omitted."),
+    ),
+    description: str = typer.Option("", "--description", help="Optional description."),
+) -> None:
+    """Create a new chore in Grocy, optionally on a schedule.
+
+    Example, every other Monday: --period-type weekly, --period-interval 2, --weekday
+    monday.
+    """
+
+    async def _inner():
+        async with _client() as client:
+            return await chore_create(
+                client,
+                name,
+                period_type,
+                period_interval,
+                weekday,
+                day_of_month,
+                start_date,
+                description,
+            )
+
+    _exec(_inner())
+
+
+# ------------------------------------------------------------------- Location
+
+
+@location_app.command("list")
+def cmd_location_list() -> None:
+    """List all storage locations in Grocy.
+
+    Shows location names, IDs, and whether each is a freezer.
+    """
+    if _output_json:
+
+        async def _inner():
+            async with _client() as client:
+                return await client.get_objects("locations")
+
+        _exec_json(_inner())
+    else:
+
+        async def _inner():
+            async with _client() as client:
+                return await location_list(client)
+
+        _exec(_inner())
+
+
+@location_app.command("create")
+def cmd_location_create(
+    name: str = typer.Argument(..., help='Location name (e.g. "Pantry", "Garage fridge").'),
+    is_freezer: bool = typer.Option(
+        False, "--is-freezer", help=("Whether this location is a freezer (default false).")
+    ),
+    description: str = typer.Option("", "--description", "-d", help="Optional description."),
+) -> None:
+    """Create a new storage location."""
+
+    async def _inner():
+        async with _client() as client:
+            return await location_create(client, name, is_freezer, description)
+
+    _exec(_inner())
+
+
+# ----------------------------------------------------------------------- Task
+
+
+@task_app.command("list")
+def cmd_task_list(
+    show_done: bool = typer.Option(False, "--show-done", help="Also include completed tasks."),
+) -> None:
+    """List tasks (to-do items separate from chores).
+
+    By default shows only incomplete tasks.
+    """
+    if _output_json:
+
+        async def _inner():
+            async with _client() as client:
+                return await _task_list_json(client, show_done)
+
+        _exec_json(_inner())
+    else:
+
+        async def _inner():
+            async with _client() as client:
+                return await task_list(client, show_done)
+
+        _exec(_inner())
+
+
+@task_app.command("create")
+def cmd_task_create(
+    name: str = typer.Argument(..., help='Task description (e.g. "Buy birthday present").'),
+    due_date: str | None = typer.Option(
+        None, "--due-date", help=("Optional due date in YYYY-MM-DD format.")
+    ),
+    assigned_to: int | None = typer.Option(
+        None, "--assigned-to", help=("Optional ID of the Grocy user to assign the task to.")
+    ),
+    description: str = typer.Option(
+        "", "--description", "-d", help=("Optional longer description or notes.")
+    ),
+) -> None:
+    """Create a new task."""
+
+    async def _inner():
+        async with _client() as client:
+            return await task_create(client, name, due_date, assigned_to, description)
+
+    _exec(_inner())
+
+
+@task_app.command("complete")
+def cmd_task_complete(
+    task_id: int = typer.Argument(..., help="The task ID (from task_list output)."),
+    done_time: str | None = typer.Option(
+        None,
+        "--done-time",
+        help=(
+            'When it was done, now when omitted. A date and time such as "2026-12-19 18:00" is '
+            'Grocy\'s local time; one with Z or an offset such as "2026-12-19T17:00:00Z" is '
+            "converted to it."
+        ),
+    ),
+) -> None:
+    """Mark a task as done."""
+
+    async def _inner():
+        async with _client() as client:
+            return await task_complete(client, task_id, done_time)
+
+    _exec(_inner())
+
+
+@task_app.command("undo")
+def cmd_task_undo(
+    task_id: int = typer.Argument(..., help="The task ID to undo."),
+) -> None:
+    """Mark a task as not completed."""
+
+    async def _inner():
+        async with _client() as client:
+            return await task_undo(client, task_id)
+
+    _exec(_inner())
+
+
+@task_app.command("delete")
+def cmd_task_delete(
+    task_id: int = typer.Argument(..., help="The task ID to delete."),
+) -> None:
+    """Delete a task. This cannot be undone."""
+
+    async def _inner():
+        async with _client() as client:
+            return await task_delete(client, task_id)
+
+    _exec(_inner())
+
+
+# ------------------------------------------------------------------ Meal plan
+
+
+@meal_plan_app.command("list")
+def cmd_meal_plan_list() -> None:
+    """List all meal plan entries sorted by date.
+
+    Shows scheduled meals with their dates, recipe names, and notes.
+    """
+    if _output_json:
+
+        async def _inner():
+            async with _client() as client:
+                return await client.get_objects("meal_plan")
+
+        _exec_json(_inner())
+    else:
+
+        async def _inner():
+            async with _client() as client:
+                return await meal_plan_list(client)
+
+        _exec(_inner())
+
+
+@meal_plan_app.command("add")
+def cmd_meal_plan_add(
+    day: str = typer.Argument(..., help='Date in YYYY-MM-DD format (e.g. "2026-04-05").'),
+    recipe: str | None = typer.Option(
+        None, "--recipe", "-r", help=("Optional recipe name or ID to schedule.")
+    ),
+    note: str = typer.Option(
+        "", "--note", "-n", help=('Optional free-text note (e.g. "Eat out" or "Leftovers").')
+    ),
+    type: str = typer.Option(
+        "",
+        "--type",
+        help=('Optional entry type (e.g. "recipe", "note"); from what is given when omitted.'),
+    ),
+    servings: float | None = typer.Option(
+        None,
+        "--servings",
+        help=("Servings to plan the recipe at; the recipe's base servings when omitted."),
+    ),
+) -> None:
+    """Add an entry to the meal plan.
+
+    Either specify a recipe or a free-text note (or both). A recipe is planned at
+    --servings, or at its base servings, as Grocy's own form plans it.
+    """
+
+    async def _inner():
+        async with _client() as client:
+            return await meal_plan_add(client, day, recipe, note, type, servings)
+
+    _exec(_inner())
+
+
+@meal_plan_app.command("remove")
+def cmd_meal_plan_remove(
+    entry_id: int = typer.Argument(
+        ..., help="The meal plan entry ID (from meal_plan_list output)."
+    ),
+) -> None:
+    """Remove an entry from the meal plan."""
+
+    async def _inner():
+        async with _client() as client:
+            return await meal_plan_remove(client, entry_id)
+
+    _exec(_inner())
+
+
+@meal_plan_app.command("add-to-shopping-list")
+def cmd_meal_plan_add_to_shopping_list(
+    start_date: str | None = typer.Option(
+        None,
+        "--start-date",
+        help=(
+            "First day (YYYY-MM-DD); today on the Grocy server when omitted. Days before today are"
+            " left out."
+        ),
+    ),
+    end_date: str | None = typer.Option(
+        None, "--end-date", help="Last day (YYYY-MM-DD); the end of the plan when omitted."
+    ),
+    list_id: int = typer.Option(
+        1, "--list-id", help=("Shopping list to put the amounts on (default 1).")
+    ),
+) -> None:
+    """Put what the planned meals need beyond stock on a shopping list, in one step.
+
+    Writes at once; to show the amounts first and write exactly those, use
+    workflow_meal_plan_shopping_preview and workflow_meal_plan_shopping_apply.
+    Adds up what every meal in the window that is not done needs, at its servings,
+    planned products included, and nets it once against stock and all shopping lists, so
+    meals sharing a product are covered and a second run adds nothing. Grocy's own "put
+    missing products on shopping list" checks each ingredient alone and orders too little
+    when meals share a product. A parent product and its child are counted apart.
+    """
+
+    async def _inner():
+        async with _client() as client:
+            return await meal_plan_add_to_shopping_list(client, start_date, end_date, list_id)
+
+    _exec(_inner())
+
+
+@meal_plan_app.command("summary")
+def cmd_meal_plan_summary(
+    start_date: str | None = typer.Option(
+        None, "--start-date", help=("Optional start date filter in YYYY-MM-DD format.")
+    ),
+    end_date: str | None = typer.Option(
+        None, "--end-date", help=("Optional end date filter in YYYY-MM-DD format.")
+    ),
+    section_id: int | None = typer.Option(
+        None, "--section-id", help="Optional meal-plan section filter."
+    ),
+) -> None:
+    """Summarise the meal plan over a date range, with recipe and section names."""
+    if _output_json:
+
+        async def _inner_json():
+            async with _client() as client:
+                return await meal_plan_summary_data(client, start_date, end_date, section_id)
+
+        _exec_json(_inner_json())
+        return
+
+    async def _inner():
+        async with _client() as client:
+            return await meal_plan_summary(client, start_date, end_date, section_id)
+
+    _exec(_inner())
+
+
+# -------------------------------------------------------------------- Catalog
+
+
+@catalog_app.command("list")
+def cmd_catalog_list(
+    entity: str = typer.Argument(
+        ..., help="Catalog entity, as Grocy names it, e.g. shopping_lists."
+    ),
+    query: str | None = typer.Argument(
+        None, help=("Optional text a record must hold in one of its fields.")
+    ),
+    description_length: int = typer.Option(
+        LIST_DESCRIPTION_LENGTH,
+        "--description-length",
+        min=0,
+        help="Most characters of each description shown; 0 leaves them out.",
+    ),
+) -> None:
+    """List the records of a catalog entity: the shopping lists, stores, units and the like.
+
+    Catalog entities: shopping_lists, shopping_locations, quantity_units,
+    quantity_unit_conversions, product_groups, task_categories, meal_plan_sections,
+    products_last_purchased and products_average_price. Products, recipes, chores,
+    locations and tasks have tools and commands of their own.
+    """
+    if _output_json:
+
+        async def _inner_json():
+            async with _client() as client:
+                return await catalog_list_data(client, entity, query)
+
+        _exec_json(_inner_json())
+        return
+
+    async def _inner():
+        async with _client() as client:
+            return await catalog_list(client, entity, query, description_length)
+
+    _exec(_inner())
+
+
+@catalog_app.command("details")
+def cmd_catalog_details(
+    entity: str = typer.Argument(
+        ..., help=("Catalog entity, as Grocy names it, e.g. shopping_lists.")
+    ),
+    obj_id: int = typer.Argument(..., help="Record ID."),
+) -> None:
+    """Show one record of a catalog entity."""
+    if _output_json:
+
+        async def _inner_json():
+            async with _client() as client:
+                return await catalog_details_data(client, entity, obj_id)
+
+        _exec_json(_inner_json())
+        return
+
+    async def _inner():
+        async with _client() as client:
+            return await catalog_details(client, entity, obj_id)
+
+    _exec(_inner())
+
+
+@catalog_app.command("create")
+def cmd_catalog_create(
+    entity: str = typer.Argument(
+        ...,
+        help=(
+            "Catalog entity that can be written, e.g. product_groups; products_last_purchased and "
+            "products_average_price are read-only."
+        ),
+    ),
+    data: str = typer.Argument(
+        ..., help=('JSON object of the new record\'s fields, e.g. \'{"name": "Spices"}\'.')
+    ),
+) -> None:
+    """Create a record in a catalog entity, e.g. a product group or a unit."""
+    parsed = _parse_json(data, "data")
+
+    async def _inner():
+        async with _client() as client:
+            return await catalog_create(client, entity, parsed)
+
+    _exec(_inner())
+
+
+@catalog_app.command("update")
+def cmd_catalog_update(
+    entity: str = typer.Argument(
+        ...,
+        help=(
+            "Catalog entity that can be written, e.g. product_groups; products_last_purchased and "
+            "products_average_price are read-only."
+        ),
+    ),
+    obj_id: int = typer.Argument(..., help="Record ID."),
+    data: str = typer.Argument(
+        ..., help=('JSON object of the fields to change, e.g. \'{"name": "Herbs"}\'.')
+    ),
+) -> None:
+    """Update a record in a catalog entity; only the fields given change."""
+    parsed = _parse_json(data, "data")
+
+    async def _inner():
+        async with _client() as client:
+            return await catalog_update(client, entity, obj_id, parsed)
+
+    _exec(_inner())
+
+
+# -------------------------------------------------------------------- Battery
+
+
+@battery_app.command("list")
+def cmd_battery_list() -> None:
+    """List batteries with their next estimated charge time."""
+    if _output_json:
+
+        async def _inner_json():
+            async with _client() as client:
+                return await battery_list_data(client)
+
+        _exec_json(_inner_json())
+        return
+
+    async def _inner():
+        async with _client() as client:
+            return await battery_list(client)
+
+    _exec(_inner())
+
+
+@battery_app.command("details")
+def cmd_battery_details(
+    battery: str = typer.Argument(..., help=("Battery name or numeric battery ID.")),
+) -> None:
+    """Show a battery: when it was last charged, how often, and when it is due next."""
     if _output_json:
 
         async def _inner_json():
@@ -1656,53 +2319,57 @@ def cmd_battery_details(battery: str = typer.Argument(..., help="Battery name or
     _exec(_inner())
 
 
-@batteries_app.command("due")
-def cmd_batteries_due(
-    days: int = typer.Option(7, "--days", help="Include batteries due within this many days."),
+@battery_app.command("due")
+def cmd_battery_due(
+    days: int = typer.Option(7, "--days", help="Days ahead that count as due (default 7)."),
 ) -> None:
-    """Show batteries that are due soon."""
+    """List batteries due for charging within the next days."""
     if _output_json:
 
         async def _inner_json():
             async with _client() as client:
-                return await batteries_due_data(client, days)
+                return await battery_due_data(client, days)
 
         _exec_json(_inner_json())
         return
 
     async def _inner():
         async with _client() as client:
-            return await batteries_due(client, days)
+            return await battery_due(client, days)
 
     _exec(_inner())
 
 
-@batteries_app.command("overdue")
-def cmd_batteries_overdue() -> None:
-    """Show batteries that are already overdue."""
+@battery_app.command("overdue")
+def cmd_battery_overdue() -> None:
+    """List batteries that are already overdue for charging."""
     if _output_json:
 
         async def _inner_json():
             async with _client() as client:
-                return await batteries_overdue_data(client)
+                return await battery_overdue_data(client)
 
         _exec_json(_inner_json())
         return
 
     async def _inner():
         async with _client() as client:
-            return await batteries_overdue(client)
+            return await battery_overdue(client)
 
     _exec(_inner())
 
 
-@batteries_app.command("charge")
+@battery_app.command("charge")
 def cmd_battery_charge(
-    battery: str = typer.Argument(..., help="Battery name or ID."),
+    battery: str = typer.Argument(..., help="Battery name or numeric battery ID."),
     tracked_time: str | None = typer.Option(
         None,
         "--tracked-time",
-        help="When it was charged, in Grocy's local time or with Z or an offset; now if unset.",
+        help=(
+            'When it was charged, now when omitted. A date and time such as "2026-12-20 18:00" is '
+            'Grocy\'s local time; one with Z or an offset such as "2026-12-20T17:00:00Z" is '
+            "converted to it."
+        ),
     ),
 ) -> None:
     """Track a battery charge cycle."""
@@ -1714,30 +2381,32 @@ def cmd_battery_charge(
     _exec(_inner())
 
 
-@batteries_app.command("history")
-def cmd_battery_history(battery: str = typer.Argument(..., help="Battery name or ID.")) -> None:
-    """Show charge-cycle history for a battery."""
+@battery_app.command("history")
+def cmd_battery_history(
+    battery: str = typer.Argument(..., help=("Battery name or numeric battery ID.")),
+) -> None:
+    """List a battery's charge cycles, newest first."""
     if _output_json:
 
         async def _inner_json():
             async with _client() as client:
-                return await battery_cycle_history_data(client, battery)
+                return await battery_history_data(client, battery)
 
         _exec_json(_inner_json())
         return
 
     async def _inner():
         async with _client() as client:
-            return await battery_cycle_history(client, battery)
+            return await battery_history(client, battery)
 
     _exec(_inner())
 
 
-@batteries_app.command("undo-cycle")
+@battery_app.command("undo-cycle")
 def cmd_battery_undo_cycle(
-    cycle_id: int = typer.Argument(..., help="Battery charge-cycle ID."),
+    cycle_id: int = typer.Argument(..., help="Charge-cycle ID, as battery_history lists it."),
 ) -> None:
-    """Undo a battery charge cycle."""
+    """Undo a tracked battery charge cycle."""
 
     async def _inner():
         async with _client() as client:
@@ -1746,14 +2415,20 @@ def cmd_battery_undo_cycle(
     _exec(_inner())
 
 
-@batteries_app.command("create")
+@battery_app.command("create")
 def cmd_battery_create(
     name: str = typer.Argument(..., help="Battery name."),
-    used_in: str = typer.Option("", "--used-in", help="What this battery is used in."),
-    charge_interval_days: int = typer.Option(0, "--interval-days", help="Charge interval in days."),
+    used_in: str = typer.Option(
+        "", "--used-in", help=("Optional text saying what the battery is used in.")
+    ),
+    charge_interval_days: int = typer.Option(
+        0,
+        "--charge-interval-days",
+        help=("Days between charges; 0 (the default) tracks no interval."),
+    ),
     description: str = typer.Option("", "--description", "-d", help="Optional description."),
 ) -> None:
-    """Create a new battery."""
+    """Create a battery."""
 
     async def _inner():
         async with _client() as client:
@@ -1762,19 +2437,23 @@ def cmd_battery_create(
     _exec(_inner())
 
 
-@batteries_app.command("update")
+@battery_app.command("update")
 def cmd_battery_update(
-    battery: str = typer.Argument(..., help="Battery name or ID."),
-    name: str | None = typer.Option(None, "--name", help="New battery name."),
-    used_in: str | None = typer.Option(None, "--used-in", help="Updated usage text."),
+    battery: str = typer.Argument(..., help="Battery name or numeric battery ID."),
+    name: str | None = typer.Option(None, "--name", help="Optional new name."),
+    used_in: str | None = typer.Option(
+        None, "--used-in", help=("Optional new text saying what the battery is used in.")
+    ),
     charge_interval_days: int | None = typer.Option(
-        None, "--interval-days", help="Updated interval."
+        None,
+        "--charge-interval-days",
+        help=("Optional new number of days between charges; 0 tracks none."),
     ),
     description: str | None = typer.Option(
-        None, "--description", "-d", help="Updated description."
+        None, "--description", "-d", help="Optional new description."
     ),
 ) -> None:
-    """Update a battery."""
+    """Update a battery; only the fields given change."""
 
     async def _inner():
         async with _client() as client:
@@ -1785,7 +2464,7 @@ def cmd_battery_update(
     _exec(_inner())
 
 
-# ----------------------------------------------------------------- Equipment
+# ------------------------------------------------------------------ Equipment
 
 
 @equipment_app.command("list")
@@ -1795,21 +2474,25 @@ def cmd_equipment_list(
         typer.Option(
             "--description-length",
             metavar="N|full",
-            help="Most characters of each description shown, as one line of plain text "
-            "(0 leaves them out), or full for the whole description. Default: 100, and "
-            "Grocy's records unchanged with --json.",
+            help=(
+                "The most characters of each description, as one line of plain text (default 100; "
+                '0 leaves them out), or "full" for the whole description in --description-format. '
+                "With --json and without this option, Grocy's records are unchanged."
+            ),
         ),
     ] = None,
     description_format: Annotated[
         DescriptionFormat | None,
         typer.Option(
             "--description-format",
-            help="Show a whole description as plain, markdown or html (Grocy's own value). "
-            "Default: plain text, and html with --json.",
+            help=(
+                'How a whole description is shown: "markdown", "plain" or "html", Grocy\'s own '
+                "value; plain by default, Grocy's own value with --json."
+            ),
         ),
     ] = None,
 ) -> None:
-    """List equipment, with the start of each description."""
+    """List equipment as Grocy stores it, with the start of each description."""
     length = _description_length(description_length)
     if _output_json:
 
@@ -1833,17 +2516,21 @@ def cmd_equipment_list(
 
 @equipment_app.command("details")
 def cmd_equipment_details(
-    equipment: str = typer.Argument(..., help="Equipment name or ID."),
+    equipment: str = typer.Argument(..., help="Equipment name or numeric ID."),
     description_format: Annotated[
         DescriptionFormat | None,
         typer.Option(
             "--description-format",
-            help="Show the description as plain, markdown or html (Grocy's own value). "
-            "Default: plain text, and html with --json.",
+            help=(
+                'How the description is shown: "markdown", "plain" or "html", Grocy\'s own value; '
+                "plain by default, Grocy's own value with --json. Markdown and plain text are "
+                "converted from Grocy's HTML as far as they can say it: underline, colours, font "
+                "sizes and alignment become plain text, an embedded video a link."
+            ),
         ),
     ] = None,
 ) -> None:
-    """Show detailed equipment information."""
+    """Show an equipment item with its description."""
     if _output_json:
 
         async def _inner_json():
@@ -1862,17 +2549,20 @@ def cmd_equipment_details(
 
 @equipment_app.command("create")
 def cmd_equipment_create(
-    name: str = typer.Argument(..., help="Equipment name."),
+    name: str = typer.Argument(..., help="Equipment name, unique in Grocy."),
     description: str = typer.Option("", "--description", "-d", help="Optional description."),
     description_format: Annotated[
         DescriptionFormat,
         typer.Option(
             "--description-format",
-            help="The description is given as markdown, plain (line breaks kept) or html.",
+            help=(
+                'How the description is given: "markdown" (the default), "plain" (line breaks '
+                'kept) or "html", stored as it is. Grocy keeps HTML.'
+            ),
         ),
     ] = "markdown",
 ) -> None:
-    """Create a new equipment item."""
+    """Create an equipment item."""
 
     async def _inner():
         async with _client() as client:
@@ -1883,16 +2573,26 @@ def cmd_equipment_create(
 
 @equipment_app.command("update")
 def cmd_equipment_update(
-    equipment: str = typer.Argument(..., help="Equipment name or ID."),
-    name: str | None = typer.Option(None, "--name", help="Updated name."),
+    equipment: str = typer.Argument(..., help="Equipment name or numeric ID."),
+    name: str | None = typer.Option(None, "--name", help="Optional new name."),
     description: str | None = typer.Option(
-        None, "--description", "-d", help="Updated description."
+        None,
+        "--description",
+        "-d",
+        help=(
+            "Optional new description. It replaces the whole description: to keep formatting "
+            'Markdown cannot say, read it with --description-format "html" and give it back as '
+            '"html".'
+        ),
     ),
     description_format: Annotated[
         DescriptionFormat,
         typer.Option(
             "--description-format",
-            help="The description is given as markdown, plain (line breaks kept) or html.",
+            help=(
+                'How the description is given: "markdown" (the default), "plain" (line breaks '
+                'kept) or "html", stored as it is. Grocy keeps HTML.'
+            ),
         ),
     ] = "markdown",
 ) -> None:
@@ -1905,15 +2605,19 @@ def cmd_equipment_update(
     _exec(_inner())
 
 
-# ------------------------------------------------------------------ Calendar
+# ------------------------------------------------------------------- Calendar
 
 
 @calendar_app.command("summary")
 def cmd_calendar_summary(
-    start_date: str | None = typer.Option(None, "--from", help="Start date (YYYY-MM-DD)."),
-    end_date: str | None = typer.Option(None, "--to", help="End date (YYYY-MM-DD)."),
+    start_date: str | None = typer.Option(
+        None, "--start-date", help=("Optional start date filter (YYYY-MM-DD, inclusive).")
+    ),
+    end_date: str | None = typer.Option(
+        None, "--end-date", help=("Optional end date filter (YYYY-MM-DD, inclusive).")
+    ),
 ) -> None:
-    """Summarize chores, batteries, tasks, and meal-plan entries in one read-only view."""
+    """Show what is planned: tasks, chores, batteries and meals, in one read-only view."""
     if _output_json:
 
         async def _inner_json():
@@ -1932,26 +2636,26 @@ def cmd_calendar_summary(
 
 @calendar_app.command("ical")
 def cmd_calendar_ical() -> None:
-    """Return the raw iCal export for Grocy."""
+    """Show Grocy's calendar as raw iCal."""
     if _output_json:
 
         async def _inner_json():
             async with _client() as client:
-                return {"content": await calendar_ical_export(client)}
+                return {"content": await calendar_ical(client)}
 
         _exec_json(_inner_json())
         return
 
     async def _inner():
         async with _client() as client:
-            return await calendar_ical_export(client)
+            return await calendar_ical(client)
 
     _exec(_inner())
 
 
 @calendar_app.command("sharing-link")
 def cmd_calendar_sharing_link() -> None:
-    """Show the public iCal sharing link."""
+    """Show the public link to Grocy's iCal calendar."""
     if _output_json:
 
         async def _inner_json():
@@ -1968,26 +2672,37 @@ def cmd_calendar_sharing_link() -> None:
     _exec(_inner())
 
 
-# --------------------------------------------------------------------- Files
+# ----------------------------------------------------------------------- File
 
 
-@files_app.command("download")
-def cmd_files_download(
-    group: str = typer.Argument(..., help="Grocy file group."),
-    file_name: str = typer.Argument(..., help="Plain file name as shown by Grocy."),
+@file_app.command("download")
+def cmd_file_download(
+    group: str = typer.Argument(
+        ..., help=("Grocy file group, e.g. productpictures or recipepictures.")
+    ),
+    file_name: str = typer.Argument(..., help="File name as Grocy shows it."),
     output: str | None = typer.Option(None, "--output", "-o", help="Optional output path."),
-    picture: bool = typer.Option(False, "--picture", help="Force serve as picture."),
-    width: int | None = typer.Option(None, "--width", help="Best-fit width for picture downloads."),
-    height: int | None = typer.Option(
-        None, "--height", help="Best-fit height for picture downloads."
+    force_picture: bool = typer.Option(
+        False, "--force-picture", help=("Serve the file as a picture even if Grocy would not.")
+    ),
+    best_fit_width: int | None = typer.Option(
+        None, "--best-fit-width", help="Optional width to scale a picture down to."
+    ),
+    best_fit_height: int | None = typer.Option(
+        None, "--best-fit-height", help="Optional height to scale a picture down to."
     ),
 ) -> None:
-    """Download a file from a Grocy file group."""
+    """Download a file that Grocy stores, e.g. a product picture.
+
+    The tool returns the content base64-encoded; the command writes it to a file.
+    """
     try:
 
         async def _inner():
             async with _client() as client:
-                return await file_download_data(client, group, file_name, picture, width, height)
+                return await file_download_data(
+                    client, group, file_name, force_picture, best_fit_width, best_fit_height
+                )
 
         data = _run(_inner())
         if output:
@@ -2009,13 +2724,15 @@ def cmd_files_download(
         raise typer.Exit(1)
 
 
-@files_app.command("upload")
-def cmd_files_upload(
-    group: str = typer.Argument(..., help="Grocy file group."),
-    file_name: str = typer.Argument(..., help="File name to store in Grocy."),
+@file_app.command("upload")
+def cmd_file_upload(
+    group: str = typer.Argument(
+        ..., help=("Grocy file group, e.g. productpictures or recipepictures.")
+    ),
+    file_name: str = typer.Argument(..., help="File name to store it under."),
     path: str = typer.Argument(..., help="Local file path to upload."),
 ) -> None:
-    """Upload a file into a Grocy file group."""
+    """Upload a file for Grocy to store, e.g. a product picture."""
     content_base64 = _read_file_base64(path)
     if _output_json:
 
@@ -2033,12 +2750,14 @@ def cmd_files_upload(
     _exec(_inner())
 
 
-@files_app.command("delete")
-def cmd_files_delete(
-    group: str = typer.Argument(..., help="Grocy file group."),
-    file_name: str = typer.Argument(..., help="Plain file name."),
+@file_app.command("delete")
+def cmd_file_delete(
+    group: str = typer.Argument(
+        ..., help=("Grocy file group, e.g. productpictures or recipepictures.")
+    ),
+    file_name: str = typer.Argument(..., help="File name as Grocy shows it."),
 ) -> None:
-    """Delete a file from a Grocy file group."""
+    """Delete a file that Grocy stores."""
 
     async def _inner():
         async with _client() as client:
@@ -2047,14 +2766,14 @@ def cmd_files_delete(
     _exec(_inner())
 
 
-# --------------------------------------------------------------------- Print
+# ---------------------------------------------------------------------- Print
 
 
 @print_app.command("stock-entry-label")
 def cmd_print_stock_entry_label(
-    entry_id: int = typer.Argument(..., help="Stock entry ID."),
+    entry_id: int = typer.Argument(..., help="Stock entry ID, as stock_entries lists it."),
 ) -> None:
-    """Trigger printing of a stock-entry label."""
+    """Print the label of a stock entry on Grocy's label printer."""
 
     async def _inner():
         async with _client() as client:
@@ -2065,9 +2784,9 @@ def cmd_print_stock_entry_label(
 
 @print_app.command("product-label")
 def cmd_print_product_label(
-    product: str = typer.Argument(..., help="Product name or ID."),
+    product: str = typer.Argument(..., help="Product name or numeric product ID."),
 ) -> None:
-    """Trigger printing of a product label."""
+    """Print a product's label on Grocy's label printer."""
 
     async def _inner():
         async with _client() as client:
@@ -2078,9 +2797,9 @@ def cmd_print_product_label(
 
 @print_app.command("recipe-label")
 def cmd_print_recipe_label(
-    recipe: str = typer.Argument(..., help="Recipe name or ID."),
+    recipe: str = typer.Argument(..., help="Recipe name or numeric recipe ID."),
 ) -> None:
-    """Trigger printing of a recipe label."""
+    """Print a recipe's label on Grocy's label printer."""
 
     async def _inner():
         async with _client() as client:
@@ -2091,9 +2810,9 @@ def cmd_print_recipe_label(
 
 @print_app.command("chore-label")
 def cmd_print_chore_label(
-    chore: str = typer.Argument(..., help="Chore name or ID."),
+    chore: str = typer.Argument(..., help="Chore name or numeric chore ID."),
 ) -> None:
-    """Trigger printing of a chore label."""
+    """Print a chore's label on Grocy's label printer."""
 
     async def _inner():
         async with _client() as client:
@@ -2104,9 +2823,9 @@ def cmd_print_chore_label(
 
 @print_app.command("battery-label")
 def cmd_print_battery_label(
-    battery: str = typer.Argument(..., help="Battery name or ID."),
+    battery: str = typer.Argument(..., help="Battery name or numeric battery ID."),
 ) -> None:
-    """Trigger printing of a battery label."""
+    """Print a battery's label on Grocy's label printer."""
 
     async def _inner():
         async with _client() as client:
@@ -2117,7 +2836,7 @@ def cmd_print_battery_label(
 
 @print_app.command("shopping-list-thermal")
 def cmd_print_shopping_list_thermal() -> None:
-    """Trigger thermal printing of the shopping list."""
+    """Print the shopping list on Grocy's thermal printer."""
 
     async def _inner():
         async with _client() as client:
@@ -2126,28 +2845,42 @@ def cmd_print_shopping_list_thermal() -> None:
     _exec(_inner())
 
 
-# ------------------------------------------------------------------ Discover
+# ------------------------------------------------------------------- Discover
 
 
-@discover_app.command("search")
-def cmd_discover_search(
-    domain: str = typer.Argument(..., help="One of products, recipes, chores, locations, tasks."),
-    query: str = typer.Argument(..., help="Search query."),
-    limit: int = typer.Option(10, "--limit", help="Maximum candidates to return."),
+@discover_app.command("candidates")
+def cmd_discover_candidates(
+    entity: str = typer.Argument(
+        ...,
+        help=(
+            "Entity to search: products, recipes, chores, locations, tasks, equipment or a catalog"
+            " entity such as shopping_lists."
+        ),
+    ),
+    query: str = typer.Argument(..., help="Text to look for, by name first, then in any field."),
+    limit: int = typer.Option(10, "--limit", help="The most candidates returned."),
     description_length: int = typer.Option(
         LIST_DESCRIPTION_LENGTH,
         "--description-length",
         min=0,
-        help="Most characters of each description shown; 0 leaves them out.",
+        help=(
+            "The most characters of each description in a summary, as one line of plain text "
+            "(default 100); 0 leaves them out."
+        ),
     ),
 ) -> None:
-    """Search one of the high-value Grocy domains for candidate matches."""
-    entity = domain.strip().lower()
+    """Find products, recipes, chores, locations, tasks, equipment or catalog records by name.
+
+    Finds the exact names the other tools and commands take. Candidates are ranked by
+    name: the exact name first, then names that start with the query, names with a word
+    that starts with it, names that hold it, and names spelt nearly like it; then items
+    that hold it in another field. Each candidate's "match" says which.
+    """
     if _output_json:
 
         async def _inner_json():
             async with _client() as client:
-                return await search_entity_candidates_data(
+                return await discover_candidates_data(
                     client, entity, query, limit, description_length
                 )
 
@@ -2156,65 +2889,242 @@ def cmd_discover_search(
 
     async def _inner():
         async with _client() as client:
-            return await search_entity_candidates(client, entity, query, limit, description_length)
+            return await discover_candidates(client, entity, query, limit, description_length)
 
     _exec(_inner())
 
 
-@discover_app.command("describe-entity")
-def cmd_discover_describe_entity(
-    entity: str = typer.Argument(..., help="Grocy entity name."),
+@discover_app.command("describe")
+def cmd_discover_describe(
+    entity: str = typer.Argument(..., help="Grocy entity name, e.g. products or quantity_units."),
 ) -> None:
-    """Describe a Grocy entity and its discovered fields."""
+    """Describe a Grocy entity: whether it can be written, and the fields its records have."""
     if _output_json:
 
         async def _inner_json():
             async with _client() as client:
-                return await describe_entity_data(client, entity)
+                return await discover_describe_data(client, entity)
 
         _exec_json(_inner_json())
         return
 
     async def _inner():
         async with _client() as client:
-            return await describe_entity(client, entity)
+            return await discover_describe(client, entity)
 
     _exec(_inner())
 
 
 @discover_app.command("fields")
 def cmd_discover_fields(
-    entity: str = typer.Argument(..., help="Grocy entity name."),
+    entity: str = typer.Argument(..., help="Grocy entity name, e.g. products or quantity_units."),
 ) -> None:
-    """List discovered fields for a Grocy entity."""
+    """List the fields that the records of a Grocy entity have, with sample values."""
     if _output_json:
 
         async def _inner_json():
             async with _client() as client:
-                return await discover_entity_fields_data(client, entity)
+                return await discover_fields_data(client, entity)
 
         _exec_json(_inner_json())
         return
 
     async def _inner():
         async with _client() as client:
-            return await discover_entity_fields(client, entity)
+            return await discover_fields(client, entity)
 
     _exec(_inner())
 
 
-# ------------------------------------------------------------------ Workflow
+# --------------------------------------------------------------------- System
+
+
+@system_app.command("info")
+def cmd_system_info() -> None:
+    """Show Grocy server version, PHP version, SQLite version, time zone and local time.
+
+    Useful for verifying connectivity and checking compatibility. Grocy's times, as the
+    other tools and commands give them, are in this time zone without an offset; the
+    local time says what now, today and yesterday are for this Grocy.
+    """
+    if _output_json:
+
+        async def _inner():
+            async with _client() as client:
+                now = await client.get_system_time()
+                return {
+                    **await client.get_system_info(),
+                    "timezone": now.get("timezone"),
+                    "time_local": now.get("time_local"),
+                }
+
+        _exec_json(_inner())
+    else:
+
+        async def _inner():
+            async with _client() as client:
+                return await system_info(client)
+
+        _exec(_inner())
+
+
+# --------------------------------------------------------------------- Entity
+
+
+@entity_app.command("list")
+def cmd_entity_list(
+    entity: str = typer.Argument(
+        ...,
+        help=(
+            "Entity type name. Common values: 'products', 'locations', 'product_groups', "
+            "'quantity_units', 'shopping_list', 'recipes', 'chores', 'batteries', 'tasks'."
+        ),
+    ),
+) -> None:
+    """List all objects of a Grocy entity type.
+
+    Reads any Grocy data table. Some entities are read-only views and cannot be changed
+    with entity_create, entity_update or entity_delete: stock, stock_log,
+    stock_current_locations, chores_log, products_last_purchased,
+    products_average_price, quantity_unit_conversions_resolved, recipes_pos_resolved,
+    battery_charge_cycles, product_barcodes_view and permission_hierarchy. Change stock
+    with the stock_* tools (stock_add, stock_transfer, ...).
+    """
+    if _output_json:
+
+        async def _inner():
+            async with _client() as client:
+                return await client.get_objects(entity)
+
+        _exec_json(_inner())
+    else:
+
+        async def _inner():
+            async with _client() as client:
+                return await entity_list(client, entity)
+
+        _exec(_inner())
+
+
+@entity_app.command("create")
+def cmd_entity_create(
+    entity: str = typer.Argument(
+        ..., help=("Entity type name (e.g. 'products', 'locations', 'tasks').")
+    ),
+    data: str = typer.Argument(
+        ...,
+        help=(
+            "JSON object with fields for the new entity. Required fields vary by entity type. "
+            'Example for products: \'{"name": "Oat Milk"}\'. Example for locations: \'{"name": '
+            '"Pantry", "is_freezer": 0}\'.'
+        ),
+    ),
+) -> None:
+    """Create a new object of any Grocy entity type.
+
+    Prefer the create command of the entity's own group where there is one, such as
+    recipe_create or chore_create.
+    """
+    parsed = _parse_json(data, "data")
+
+    async def _inner():
+        async with _client() as client:
+            return await entity_create(client, entity, parsed or None)
+
+    _exec(_inner())
+
+
+@entity_app.command("update")
+def cmd_entity_update(
+    entity: str = typer.Argument(..., help="Entity type name (e.g. 'products', 'locations')."),
+    obj_id: int = typer.Argument(
+        ..., help="The object ID to update (use entity_list to find IDs)."
+    ),
+    data: str = typer.Argument(
+        ...,
+        help=(
+            'JSON object with fields to update. Example: \'{"name": "Updated Name", "description": '
+            '"New desc"}\'.'
+        ),
+    ),
+) -> None:
+    """Update an existing Grocy entity object by its ID.
+
+    Only the fields given in DATA change; other fields are left as-is. Read-only views
+    such as 'stock' (listed by entity_list) cannot be updated; use the stock_* tools for
+    stock. A 'userfields' key is rejected: use entity_set_userfields for userfields.
+    """
+    parsed = _parse_json(data, "data")
+
+    async def _inner():
+        async with _client() as client:
+            return await entity_update(client, entity, obj_id, parsed)
+
+    _exec(_inner())
+
+
+@entity_app.command("delete")
+def cmd_entity_delete(
+    entity: str = typer.Argument(..., help="Entity type name (e.g. 'products', 'locations')."),
+    obj_id: int = typer.Argument(
+        ..., help="The object ID to delete (use entity_list to find IDs)."
+    ),
+) -> None:
+    """Delete a Grocy entity object by its ID. This cannot be undone."""
+
+    async def _inner():
+        async with _client() as client:
+            return await entity_delete(client, entity, obj_id)
+
+    _exec(_inner())
+
+
+@entity_app.command("set-userfields")
+def cmd_entity_set_userfields(
+    entity: str = typer.Argument(..., help="Entity type name (e.g. 'products', 'locations')."),
+    obj_id: int = typer.Argument(
+        ..., help="The object ID to update (use entity_list to find IDs)."
+    ),
+    data: str = typer.Argument(
+        ...,
+        help=(
+            'JSON object of userfield name -> value. Example: \'{"ai_notes": "Prefer paprika '
+            "flavour\"}'."
+        ),
+    ),
+) -> None:
+    """Set userfield values on an existing Grocy entity object.
+
+    This is for custom userfields only (the ones configured under Manage master data >
+    Userfields in Grocy), not regular entity fields — use entity_update for those.
+    Userfield names are passed without any 'userfield_' prefix. Only the userfields
+    given in DATA change.
+    """
+    parsed = _parse_json(data, "data")
+
+    async def _inner():
+        async with _client() as client:
+            return await entity_set_userfields(client, entity, obj_id, parsed)
+
+    _exec(_inner())
+
+
+# ------------------------------------------------------------------- Workflow
 
 
 @workflow_app.command("match-products-preview")
 def cmd_workflow_match_products_preview(
     items: str = typer.Argument(
         ...,
-        help="JSON array of normalized input items, e.g. "
-        '\'[{"label": "whole milk", "quantity": 2, "barcode": "123"}]\'',
+        help="JSON array of normalized input items.",
     ),
 ) -> None:
-    """Preview product matches for chat- or vision-produced shopping items."""
+    """Preview product matches for normalized external items.
+
+    Use this when an LLM or another client has already converted a receipt,
+    chat message, or image into a normalized item list and you need Grocy
+    product IDs before applying stock changes.
+    """
     parsed_items = _parse_json(items, "items")
     if _output_json:
 
@@ -2236,10 +3146,14 @@ def cmd_workflow_match_products_preview(
 def cmd_workflow_stock_intake_preview(
     items: str = typer.Argument(
         ...,
-        help="JSON array of normalized input items before confirming Grocy product IDs.",
+        help="JSON array of normalized input items.",
     ),
 ) -> None:
-    """Preview how external items would map into Grocy stock additions."""
+    """Preview Grocy stock additions for normalized external items.
+
+    This uses the same matching contract as workflow_match_products_preview,
+    but is named for the common "I bought these groceries" workflow.
+    """
     parsed_items = _parse_json(items, "items")
     if _output_json:
 
@@ -2261,10 +3175,21 @@ def cmd_workflow_stock_intake_preview(
 def cmd_workflow_stock_intake_apply(
     items: str = typer.Argument(
         ...,
-        help='JSON array of confirmed items, e.g. \'[{"product_id": 12, "amount": 2}]\'',
+        help=(
+            "JSON array of confirmed apply items, each with product_id and amount, and optionally "
+            "price (per stock unit), best_before_date and purchased_date (YYYY-MM-DD), "
+            'location_id, shopping_location_id and note. Example: \'[{"product_id": 39, "amount": '
+            '1, "price": 15.5}]\'.'
+        ),
     ),
 ) -> None:
-    """Apply confirmed stock additions using explicit Grocy product IDs."""
+    """Apply confirmed stock additions using explicit Grocy product IDs.
+
+    Apply only confirmed IDs from a prior preview step. Names are not resolved. Items
+    are added in order; at the first that fails it stops, and its error names the items
+    already added, which must not be sent again, and the items not attempted (positions
+    counted from 0).
+    """
     parsed_items = _parse_json(items, "items")
     if _output_json:
 
@@ -2287,12 +3212,24 @@ def cmd_workflow_stock_apply(
     actions: str = typer.Argument(
         ...,
         help=(
-            "JSON array of stock actions, e.g. "
-            '\'[{"action": "consume", "product": "Milk", "amount": 1}]\''
+            'JSON array; each item has "action" and "product" (name or ID): {"action": "consume", '
+            '"product": "Milk", "amount": 1, "from_location": "Freezer", "spoiled": false}  (last '
+            'two optional) {"action": "open", "product": "Milk", "amount": 1}  (amount defaults to'
+            ' 1) {"action": "inventory", "product": "Milk", "new_amount": 2, "opened_amount": 1}  '
+            '(opened_amount optional) {"action": "transfer", "product": "Milk", "amount": 1, '
+            '"to_location": "Freezer", "from_location": "Fridge"}  (from_location optional) At '
+            "most 100 actions."
         ),
     ),
 ) -> None:
-    """Apply a batch of consume/open/inventory/transfer actions; failures do not abort the rest."""
+    """Apply several stock actions in one call: consume, open, inventory and transfer.
+
+    Use this after the user confirms a batch (e.g. a stock check-in) instead of calling
+    the single-product tools or commands one after another. Actions run in the order
+    given. A failing action does not abort the others: each gets its own result with ok
+    true/false and a message or error, and applied_count/failed_count say exactly what
+    was applied.
+    """
     parsed_actions = _parse_json(actions, "actions")
     if _output_json:
 
@@ -2314,11 +3251,17 @@ def cmd_workflow_stock_apply(
 def cmd_workflow_shopping_reconcile_preview(
     items: str = typer.Argument(
         ...,
-        help='JSON array of confirmed purchased items, e.g. \'[{"product_id": 12, "amount": 2}]\'',
+        help="JSON array of confirmed apply items, each with product_id and amount.",
     ),
-    list_id: int = typer.Option(1, "--list-id", "-l", help="Shopping list ID."),
+    list_id: int = typer.Option(
+        1, "--list-id", "-l", help="Shopping list ID to reconcile against."
+    ),
 ) -> None:
-    """Preview shopping-list removals and amount reductions after a purchase."""
+    """Preview shopping-list removals and amount updates after a purchase.
+
+    Given confirmed Grocy product IDs for what was purchased, it proposes explicit
+    shopping-item actions without applying them.
+    """
     parsed_items = _parse_json(items, "items")
     if _output_json:
 
@@ -2340,10 +3283,18 @@ def cmd_workflow_shopping_reconcile_preview(
 def cmd_workflow_shopping_reconcile_apply(
     actions: str = typer.Argument(
         ...,
-        help="JSON array of explicit shopping-list actions from the preview output.",
+        help=(
+            'JSON array of action objects from the "actions" lists returned by '
+            "workflow_shopping_reconcile_preview. They can be passed unchanged."
+        ),
     ),
 ) -> None:
-    """Apply explicit shopping-list reconciliation actions."""
+    """Apply explicit shopping-list reconciliation actions from a preview step.
+
+    Actions run in order; at the first that fails it stops, and its error names the
+    actions already applied, which must not be sent again, and the actions not attempted
+    (positions counted from 0).
+    """
     parsed_actions = _parse_json(actions, "actions")
     if _output_json:
 
@@ -2364,25 +3315,49 @@ def cmd_workflow_shopping_reconcile_apply(
 @workflow_app.command("meal-plan-shopping-preview")
 def cmd_workflow_meal_plan_shopping_preview(
     start_date: str | None = typer.Option(
-        None, "--from", help="First day (YYYY-MM-DD); today on the Grocy server, and no earlier."
+        None,
+        "--start-date",
+        help="First day (YYYY-MM-DD); today on the Grocy server when omitted.",
     ),
     end_date: str | None = typer.Option(
-        None, "--to", help="Last day (YYYY-MM-DD); the end of the plan by default."
+        None, "--end-date", help="Last day (YYYY-MM-DD); the end of the plan when omitted."
     ),
-    list_id: int = typer.Option(1, "--list-id", help="Shopping list the actions write to."),
+    list_id: int = typer.Option(
+        1,
+        "--list-id",
+        help=(
+            "Shopping list the actions write to (default 1). Returns: `actions` (add a line, or "
+            "raise an open line), `products` with each product's needed, in_stock, held_back, "
+            "on_lists and to_buy amounts in its stock unit, and `warnings`, such as meals planned "
+            "at 1 serving."
+        ),
+    ),
 ) -> None:
-    """Preview what the planned meals need beyond stock and the lists; writes nothing."""
+    """Preview what the planned meals need beyond stock and the shopping lists; writes nothing.
+
+    Adds up per product what every meal in the window that is not marked done needs, at its
+    servings, nested recipes and planned products included, and nets it once against stock
+    and what all shopping lists hold (ticked lines too). Stock and list lines that meals
+    before the window will use are held back; days before today are left out. Ingredients
+    set not to be checked for stock are left out; one that only needs some in stock is
+    ordered, in its recipe amount, only when nothing is left. A parent product and its child
+    are counted apart, and a recipe's "do not check against the shopping list" setting does
+    not apply. Show the actions to the user, then pass the confirmed ones to
+    workflow_meal_plan_shopping_apply.
+    """
 
     async def _preview():
         async with _client() as client:
-            return await meal_plan_shopping_preview_data(client, start_date, end_date, list_id)
+            return await workflow_meal_plan_shopping_preview_data(
+                client, start_date, end_date, list_id
+            )
 
     if _output_json:
         _exec_json(_preview())
         return
 
     async def _inner():
-        return meal_plan_shopping_preview_text(await _preview())
+        return workflow_meal_plan_shopping_preview_text(await _preview())
 
     _exec(_inner())
 
@@ -2390,15 +3365,26 @@ def cmd_workflow_meal_plan_shopping_preview(
 @workflow_app.command("meal-plan-shopping-apply")
 def cmd_workflow_meal_plan_shopping_apply(
     actions: str = typer.Argument(
-        ..., help="JSON array of the actions from the preview output, as confirmed."
+        ...,
+        help=(
+            'JSON array of action objects from the preview\'s "actions". They can be passed '
+            "unchanged."
+        ),
     ),
 ) -> None:
-    """Write the confirmed actions of a meal-plan shopping preview exactly."""
+    """Write the confirmed actions of workflow_meal_plan_shopping_preview exactly.
+
+    Nothing is worked out again; actions can be left out before they are passed. An
+    action whose line changed since the preview is refused, so preview again. Actions
+    run in order; at the first that fails it stops, and its error names the actions
+    already applied, which must not be sent again, and the actions not attempted
+    (positions counted from 0).
+    """
     parsed_actions = _parse_json(actions, "actions")
 
     async def _apply():
         async with _client() as client:
-            return await meal_plan_shopping_apply_data(client, parsed_actions)
+            return await workflow_meal_plan_shopping_apply_data(client, parsed_actions)
 
     if _output_json:
         _exec_json(_apply())
@@ -2407,74 +3393,6 @@ def cmd_workflow_meal_plan_shopping_apply(
     async def _inner():
         result = await _apply()
         return f"Meal-plan shopping applied for {result['applied_count']} action(s)."
-
-    _exec(_inner())
-
-
-# -------------------------------------------------------------------- System
-
-
-@system_app.command("info")
-def cmd_system_info() -> None:
-    """Show Grocy system information."""
-    if _output_json:
-
-        async def _inner():
-            async with _client() as client:
-                now = await client.get_system_time()
-                return {
-                    **await client.get_system_info(),
-                    "timezone": now.get("timezone"),
-                    "time_local": now.get("time_local"),
-                }
-
-        _exec_json(_inner())
-    else:
-
-        async def _inner():
-            async with _client() as client:
-                return await system_info(client)
-
-        _exec(_inner())
-
-
-# ------------------------------------------------------------------- Entity
-
-
-@entity_app.command("list")
-def cmd_entity_list(
-    entity: str = typer.Argument(..., help="Entity type (e.g. 'products')."),
-) -> None:
-    """List all objects of a Grocy entity type."""
-    if _output_json:
-
-        async def _inner():
-            async with _client() as client:
-                return await client.get_objects(entity)
-
-        _exec_json(_inner())
-    else:
-
-        async def _inner():
-            async with _client() as client:
-                return await entity_list(client, entity)
-
-        _exec(_inner())
-
-
-@entity_app.command("manage")
-def cmd_entity_manage(
-    entity: str = typer.Argument(..., help="Entity type (e.g. 'products')."),
-    action: str = typer.Argument(..., help="Action: create, update, or delete."),
-    obj_id: int | None = typer.Option(None, "--id", help="Object ID (required for update/delete)."),
-    data: str = typer.Option("{}", "--data", help='JSON fields, e.g. \'{"name": "Pantry"}\'.'),
-) -> None:
-    """Create, update, or delete a Grocy entity object."""
-    parsed = _parse_json(data, "--data")
-
-    async def _inner():
-        async with _client() as client:
-            return await entity_manage(client, entity, action, obj_id, parsed or None)
 
     _exec(_inner())
 

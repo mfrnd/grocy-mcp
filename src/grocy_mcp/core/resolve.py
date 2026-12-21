@@ -2,7 +2,7 @@
 
 A name resolves only when it is an item's exact name, ignoring case, spacing and Unicode form, or
 a numeric ID. Anything else is refused with the closest candidates, ranked the way
-`discover_candidates_tool` ranks them, so that no tool acts on a guess. The CLI's
+`discover_candidates` ranks them, so that no tool acts on a guess. The CLI's
 `--best-match` takes the one candidate that holds the name as whole words or is the name
 with a typo, and says which one it took.
 """

@@ -198,25 +198,25 @@ async def _receipt_stock_flow_mcp(
     shopping_list_id: int | None,
 ) -> tuple[dict, list[dict], list[dict]]:
     match_preview = await runner.call(
-        "workflow_match_products_preview_tool",
+        "workflow_match_products_preview",
         items=json_dumps(normalized_items),
     )
     apply_items, confirmation_actions = build_stock_apply_items(
         match_preview, normalized_items, confirmation, products_by_name
     )
-    await runner.call("workflow_stock_intake_apply_tool", items=json_dumps(apply_items))
+    await runner.call("workflow_stock_intake_apply", items=json_dumps(apply_items))
     if shopping_list_id is None:
         reconcile_preview = []
     else:
         reconcile_preview = await runner.call(
-            "workflow_shopping_reconcile_preview_tool",
+            "workflow_shopping_reconcile_preview",
             items=json_dumps(apply_items),
             list_id=shopping_list_id,
         )
     apply_actions = flatten_shopping_actions(reconcile_preview)
     if apply_actions:
         await runner.call(
-            "workflow_shopping_reconcile_apply_tool",
+            "workflow_shopping_reconcile_apply",
             actions=json_dumps(apply_actions),
         )
     return (
@@ -237,13 +237,13 @@ async def _pantry_audit_flow(
     if mcp_transport == "stdio":
         async with _StdioMcpRunner(config) as runner:
             preview = await runner.call(
-                "workflow_match_products_preview_tool",
+                "workflow_match_products_preview",
                 items=json_dumps(normalized_items),
             )
             return preview, [], []
     runner = _InProcessMcpRunner(config)
     preview = await runner.call(
-        "workflow_match_products_preview_tool",
+        "workflow_match_products_preview",
         items=json_dumps(normalized_items),
     )
     return preview, [], []
@@ -273,7 +273,7 @@ async def _recipe_url_shopping_flow(
         list_id = shopping_list_id
         for item in apply_items:
             args = [
-                "shopping",
+                "shopping-list",
                 "add",
                 str(item["product_id"]),
                 "--amount",
@@ -316,7 +316,7 @@ async def _recipe_url_shopping_flow_mcp(
     shopping_list_id: int | None,
 ) -> tuple[object, list[dict], list[dict]]:
     preview = await runner.call(
-        "workflow_match_products_preview_tool",
+        "workflow_match_products_preview",
         items=json_dumps(normalized_items),
     )
     apply_items, confirmation_actions = build_stock_apply_items(
@@ -327,7 +327,7 @@ async def _recipe_url_shopping_flow_mcp(
     list_id = shopping_list_id
     for item in apply_items:
         await runner.call(
-            "shopping_list_add_tool",
+            "shopping_list_add",
             product=str(item["product_id"]),
             amount=float(item["amount"]),
             list_id=list_id,
@@ -406,7 +406,7 @@ async def _meal_plan_shopping_flow(
                     str(meal["servings"]),
                 ],
             )
-        window = ["--to", last_day, "--list-id", str(shopping_list_id)]
+        window = ["--end-date", last_day, "--list-id", str(shopping_list_id)]
         preview = run_cli_json(config, ["workflow", "meal-plan-shopping-preview", *window])
         run_cli_json(
             config, ["workflow", "meal-plan-shopping-apply", json_dumps(preview["actions"])]
@@ -432,14 +432,12 @@ async def _meal_plan_shopping_mcp(
 ) -> tuple[object, list[dict], list[dict]]:
     for meal in meals:
         await runner.call(
-            "meal_plan_add_tool", day=meal["day"], recipe=meal["recipe"], servings=meal["servings"]
+            "meal_plan_add", day=meal["day"], recipe=meal["recipe"], servings=meal["servings"]
         )
     window = {"end_date": last_day, "list_id": shopping_list_id}
-    preview = await runner.call("workflow_meal_plan_shopping_preview_tool", **window)
-    await runner.call(
-        "workflow_meal_plan_shopping_apply_tool", actions=json_dumps(preview["actions"])
-    )
-    _nothing_more(await runner.call("workflow_meal_plan_shopping_preview_tool", **window))
+    preview = await runner.call("workflow_meal_plan_shopping_preview", **window)
+    await runner.call("workflow_meal_plan_shopping_apply", actions=json_dumps(preview["actions"]))
+    _nothing_more(await runner.call("workflow_meal_plan_shopping_preview", **window))
     return preview, [], preview["actions"]
 
 

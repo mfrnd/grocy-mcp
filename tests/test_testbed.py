@@ -310,7 +310,7 @@ async def test_stdio_runner_unwraps_fastmcp_call_tool_result():
 
     class FakeClient:
         async def call_tool(self, tool_name: str, arguments: dict[str, object]):
-            assert tool_name == "workflow_match_products_preview_tool"
+            assert tool_name == "workflow_match_products_preview"
             assert arguments == {"items": "[]"}
             return FastMcpCallToolResult(
                 content=[],
@@ -322,7 +322,7 @@ async def test_stdio_runner_unwraps_fastmcp_call_tool_result():
 
     runner.client = FakeClient()
 
-    result = await runner.call("workflow_match_products_preview_tool", items="[]")
+    result = await runner.call("workflow_match_products_preview", items="[]")
 
     assert result == [{"input_index": 0, "status": "matched"}]
 

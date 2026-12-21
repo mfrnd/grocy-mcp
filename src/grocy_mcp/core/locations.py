@@ -5,7 +5,7 @@ from __future__ import annotations
 from grocy_mcp.client import GrocyClient
 
 
-async def locations_list(client: GrocyClient) -> str:
+async def location_list(client: GrocyClient) -> str:
     """Return a formatted list of all storage locations."""
     locations = await client.get_objects("locations")
     if not locations:

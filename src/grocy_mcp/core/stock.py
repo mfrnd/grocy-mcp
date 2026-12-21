@@ -86,7 +86,7 @@ async def stock_expiring(client: GrocyClient, days: int | None = None) -> str:
         lines.append(f"  [{item.get('id', '?')}] {name} — {short} short")
 
     if not lines:
-        return "No expiring, expired, or missing products found."
+        return "No products due soon, overdue, expired or below minimum stock."
 
     return "\n".join(lines)
 
@@ -133,7 +133,7 @@ def _split_amounts(info: dict) -> tuple[float, float, float]:
     return total, opened, max(total - opened, 0.0)
 
 
-async def stock_product_info(client: GrocyClient, product: str) -> str:
+async def stock_info(client: GrocyClient, product: str) -> str:
     """Return detailed stock information for a specific product."""
     product_id = await resolve_product(client, product)
     info = await client.get_stock_product(product_id)
@@ -295,7 +295,7 @@ async def stock_transfer(
             if entry is None:
                 raise GrocyValidationError(
                     f"Stock entry {entry_id} is not stock of '{product}' any more: entry IDs "
-                    "change with every booking. List them again with stock_entries_tool."
+                    "change with every booking. List them again with stock_entries."
                 )
             from_location_id = int(entry["location_id"])
             if from_location is not None and (
@@ -388,7 +388,7 @@ def _removed_from(
         text += (
             " Grocy chose these units itself (opened first, then the earliest best-before date, "
             "then the earliest purchase date), not by location; to take stock from a specific "
-            "location use stock_consume_tool with from_location."
+            "location use stock_consume with from_location."
         )
     return text
 
@@ -470,7 +470,7 @@ async def stock_inventory_outcome(
                 message=(
                     f"Inventory for '{product}' was only partly applied: {', '.join(done)}, but "
                     f"a later step failed ({error}). Check the result with "
-                    "stock_product_info_tool."
+                    "stock_info."
                 ),
                 partial=True,
             )
@@ -677,13 +677,18 @@ async def stock_by_location_data(
     return result
 
 
-async def stock_search(client: GrocyClient, query: str, include_userfields: bool = False) -> str:
-    """Search for products by name or barcode, optionally also in their userfield text."""
+async def stock_search_data(
+    client: GrocyClient, query: str, include_userfields: bool = False
+) -> list[dict]:
+    """Products whose name or barcode holds the query, ignoring case, as Grocy stores them.
+
+    With `include_userfields`, also the products whose userfield text holds it; every product
+    whose userfields match lists them in `matched_userfields`.
+    """
     products = await client.get_objects("products")
     query_lower = query.lower()
     matches = [p for p in products if query_lower in p.get("name", "").lower()]
     matched_ids = {p["id"] for p in matches}  # constant-time membership, however many match
-    via: dict[int, list[str]] = {}
 
     barcodes = await client.get_objects("product_barcodes")
     barcode_ids = {b["product_id"] for b in barcodes if query_lower in b.get("barcode", "").lower()}
@@ -692,6 +697,7 @@ async def stock_search(client: GrocyClient, query: str, include_userfields: bool
             matches.append(p)
             matched_ids.add(p["id"])
 
+    via: dict[int, list[str]] = {}
     if include_userfields:
         for p in products:
             fields = [
@@ -705,17 +711,24 @@ async def stock_search(client: GrocyClient, query: str, include_userfields: bool
                     matches.append(p)
                     matched_ids.add(p["id"])
 
+    return [{**p, "matched_userfields": via[p["id"]]} if p["id"] in via else p for p in matches]
+
+
+async def stock_search(client: GrocyClient, query: str, include_userfields: bool = False) -> str:
+    """Search for products by name or barcode, optionally also in their userfield text."""
+    matches = await stock_search_data(client, query, include_userfields)
     if not matches:
         return f"No products found matching '{query}'."
 
     lines = [f"Products matching '{query}':"]
     for p in matches:
-        suffix = f" (userfield: {', '.join(via[p['id']])})" if p["id"] in via else ""
+        fields = p.get("matched_userfields")
+        suffix = f" (userfield: {', '.join(fields)})" if fields else ""
         lines.append(f"  [{p['id']}] {p.get('name', '?')}{suffix}")
     return "\n".join(lines)
 
 
-async def stock_barcode_lookup(client: GrocyClient, barcode: str) -> str:
+async def stock_barcode(client: GrocyClient, barcode: str) -> str:
     """Look up stock information by barcode."""
     info = await client.get_stock_by_barcode(barcode)
     product = info.get("product") or {}
@@ -751,7 +764,7 @@ async def stock_entries_data(
     return result
 
 
-async def stock_entry_edit(
+async def stock_edit_entry(
     client: GrocyClient,
     entry_id: int,
     amount: float | None = None,
@@ -773,7 +786,7 @@ async def stock_entry_edit(
         raise GrocyValidationError("Give at least one field to change.")
     if amount is not None and not (math.isfinite(amount) and amount > 0):
         raise GrocyValidationError(
-            "amount must be greater than 0 (use stock_consume_tool to remove stock)."
+            "amount must be greater than 0 (use stock_consume to remove stock)."
         )
     if price is not None and not (math.isfinite(price) and price >= 0):
         raise GrocyValidationError("price must be a finite number that is not negative.")
@@ -821,7 +834,7 @@ async def stock_entry_edit(
             raise GrocyValidationError(
                 f"Stock entry {entry_id} changed while it was being edited (by another tool or "
                 "in Grocy), so nothing was written. List the entries again with "
-                "stock_entries_tool and repeat the edit."
+                "stock_entries and repeat the edit."
             )
         await client.update_stock_entry(entry_id, payload)
 
@@ -848,7 +861,7 @@ async def stock_undo(client: GrocyClient, booking_id: int) -> str:
     except GrocyNotFoundError as e:
         raise GrocyValidationError(
             f"Could not undo booking {booking_id}: it does not exist. "
-            "Booking IDs are the numbers in brackets in stock_journal_tool."
+            "Booking IDs are the numbers in brackets in stock_journal."
         ) from e
     async with _product_lock(booking["product_id"]):
         try:

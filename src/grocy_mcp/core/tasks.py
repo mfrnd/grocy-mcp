@@ -6,7 +6,7 @@ from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.utils import grocy_time_input, require_dates
 
 
-async def tasks_list(client: GrocyClient, show_done: bool = False) -> str:
+async def task_list(client: GrocyClient, show_done: bool = False) -> str:
     """Return a formatted list of tasks."""
     tasks = await client.get_objects("tasks") if show_done else await client.get_tasks()
     if show_done:
@@ -35,7 +35,7 @@ async def task_create(
     client: GrocyClient,
     name: str,
     due_date: str | None = None,
-    assigned_to_user_id: int | None = None,
+    assigned_to: int | None = None,
     description: str = "",
 ) -> str:
     """Create a new task."""
@@ -43,8 +43,8 @@ async def task_create(
     data: dict = {"name": name}
     if due_date:
         data["due_date"] = due_date
-    if assigned_to_user_id is not None:
-        data["assigned_to_user_id"] = assigned_to_user_id
+    if assigned_to is not None:
+        data["assigned_to_user_id"] = assigned_to
     if description:
         data["description"] = description
 

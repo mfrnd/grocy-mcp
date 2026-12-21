@@ -7,15 +7,15 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from grocy_mcp.core.batteries import (
-    batteries_due_data,
-    batteries_overdue_data,
     battery_charge,
-    battery_cycle_history_data,
+    battery_due_data,
+    battery_history_data,
+    battery_overdue_data,
 )
 from grocy_mcp.exceptions import GrocyValidationError
 
 
-async def test_batteries_due_and_overdue_go_by_grocys_local_time():
+async def test_battery_due_and_overdue_go_by_grocys_local_time():
     client = AsyncMock()
     client.get_objects.return_value = [{"id": 1, "name": "Remote"}, {"id": 2, "name": "Scale"}]
     client.get_batteries.return_value = [
@@ -24,8 +24,8 @@ async def test_batteries_due_and_overdue_go_by_grocys_local_time():
     ]
     client.get_local_time.return_value = datetime(2026, 12, 19, 18, 30)
 
-    overdue = await batteries_overdue_data(client)
-    due = await batteries_due_data(client, days=1)
+    overdue = await battery_overdue_data(client)
+    due = await battery_due_data(client, days=1)
 
     assert [b["name"] for b in overdue] == ["Remote"]
     assert [(b["name"], b["next_estimated_charge_time"]) for b in due] == [
@@ -33,7 +33,7 @@ async def test_batteries_due_and_overdue_go_by_grocys_local_time():
     ]
 
 
-async def test_battery_cycle_history_data_filters_and_sorts():
+async def test_battery_history_data_filters_and_sorts():
     client = AsyncMock()
     client.get_objects.side_effect = [
         [{"id": 1, "name": "Remote battery"}],
@@ -44,7 +44,7 @@ async def test_battery_cycle_history_data_filters_and_sorts():
         ],
     ]
 
-    result = await battery_cycle_history_data(client, "Remote battery")
+    result = await battery_history_data(client, "Remote battery")
 
     assert [cycle["id"] for cycle in result] == [3, 2]
 

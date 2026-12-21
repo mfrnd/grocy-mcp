@@ -63,9 +63,9 @@ state in Grocy before repeating the action. Reads are retried on their own.
 **"No product is named '...'. Closest: ..."**
 Names are taken only when they are exact, ignoring case and spacing, so that nothing acts on the
 wrong item. The error lists the closest names with their IDs; give one of them, or the ID.
-`discover_candidates_tool` (`grocy discover search`) and `stock_search_tool` (`grocy stock
-search`) find names. On the command line, `--best-match` takes the one candidate that holds the
-name as whole words or is the name with a typo, and says which on stderr.
+`discover_candidates` (`grocy discover candidates`) and `stock_search` (`grocy stock search`) find
+names. On the command line, `--best-match` takes the one candidate that holds the name as whole
+words or is the name with a typo, and says which on stderr.
 
 **"... and no single candidate is closest"** or **"... no candidate is close enough to take"**
 With `--best-match`, more than one candidate could be meant, for example "cream" in "Ice cream"

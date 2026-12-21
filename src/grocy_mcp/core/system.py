@@ -15,8 +15,7 @@ _FOREIGN_KEY = "FOREIGN KEY constraint failed"
 
 
 _STOCK_HINT = (
-    "Change stock with stock_add_tool, stock_consume_tool, stock_transfer_tool, "
-    "stock_open_tool or stock_inventory_tool."
+    "Change stock with stock_add, stock_consume, stock_transfer, stock_open or stock_inventory."
 )
 
 
@@ -26,7 +25,7 @@ def _reject_read_only(entity: str, action: str) -> None:
     if entity in blocked:
         hint = f" {_STOCK_HINT}" if entity.startswith("stock") else ""
         raise GrocyValidationError(
-            f"Cannot {action} '{entity}': it is a read-only view that entity_list_tool can "
+            f"Cannot {action} '{entity}': it is a read-only view that entity_list can "
             f"read but not change.{hint}"
         )
 
@@ -37,7 +36,7 @@ def _friendly_constraint_error(entity: str, action: str, error: GrocyValidationE
     if match := _NOT_NULL.search(text):
         column = match.group(2)
         hint = (
-            " Use locations_list_tool or catalog_list_tool to find a valid ID."
+            " Use location_list or catalog_list to find a valid ID."
             if column.endswith("_id") or column.startswith("qu_id_")
             else ""
         )
@@ -109,52 +108,42 @@ async def entity_list(client: GrocyClient, entity: str) -> str:
     return "\n".join(lines)
 
 
-async def entity_manage(
-    client: GrocyClient,
-    entity: str,
-    action: str,
-    obj_id: int | None = None,
-    data: dict | None = None,
-) -> str:
-    """Perform create, update, or delete on any Grocy entity."""
-    match action:
-        case "create":
-            _reject_read_only(entity, "create")
-            payload = data or {}
-            try:
-                created_id = await client.create_object(entity, payload)
-            except GrocyValidationError as e:
-                raise _friendly_constraint_error(entity, "create", e) from e
-            return f"Created {entity} object with ID {created_id}."
-
-        case "update":
-            _reject_read_only(entity, "update")
-            if obj_id is None:
-                raise GrocyValidationError("Update requires an obj_id.")
-            payload = data or {}
-            if "userfields" in payload:
-                raise GrocyValidationError(
-                    "Use userfields_set_tool for userfields; entity updates cannot change them."
-                )
-            try:
-                await client.update_object(entity, obj_id, payload)
-            except GrocyValidationError as e:
-                raise _friendly_constraint_error(entity, "update", e) from e
-            return f"Updated {entity} object ID {obj_id}."
-
-        case "delete":
-            _reject_read_only(entity, "delete")
-            if obj_id is None:
-                raise GrocyValidationError("Delete requires an obj_id.")
-            await client.delete_object(entity, obj_id)
-            return f"Deleted {entity} object ID {obj_id}."
-
-    raise GrocyValidationError(f"Unknown action '{action}'. Valid actions: create, update, delete.")
+async def entity_create(client: GrocyClient, entity: str, data: dict | None = None) -> str:
+    """Create an object of any Grocy entity type from the fields given."""
+    _reject_read_only(entity, "create")
+    try:
+        created_id = await client.create_object(entity, data or {})
+    except GrocyValidationError as e:
+        raise _friendly_constraint_error(entity, "create", e) from e
+    return f"Created {entity} object with ID {created_id}."
 
 
-async def userfields_set(client: GrocyClient, entity: str, obj_id: int, data: dict) -> str:
+async def entity_update(client: GrocyClient, entity: str, obj_id: int, data: dict) -> str:
+    """Change the fields given on an object of any Grocy entity type; userfields are refused."""
+    _reject_read_only(entity, "update")
+    if "userfields" in data:
+        raise GrocyValidationError(
+            "Use entity_set_userfields for userfields; entity updates cannot change them."
+        )
+    try:
+        await client.update_object(entity, obj_id, data)
+    except GrocyValidationError as e:
+        raise _friendly_constraint_error(entity, "update", e) from e
+    return f"Updated {entity} object ID {obj_id}."
+
+
+async def entity_delete(client: GrocyClient, entity: str, obj_id: int) -> str:
+    """Delete an object of any Grocy entity type."""
+    _reject_read_only(entity, "delete")
+    await client.delete_object(entity, obj_id)
+    return f"Deleted {entity} object ID {obj_id}."
+
+
+async def entity_set_userfields(client: GrocyClient, entity: str, obj_id: int, data: dict) -> str:
     """Set userfield values on an existing Grocy entity object."""
     if not isinstance(data, dict) or not data:
-        raise GrocyValidationError("userfields_set requires a non-empty object of field values.")
+        raise GrocyValidationError(
+            "entity_set_userfields requires a non-empty object of field values."
+        )
     await client.update_userfields(entity, obj_id, data)
     return f"Updated userfields for {entity} object ID {obj_id}."

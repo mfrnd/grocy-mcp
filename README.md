@@ -31,10 +31,11 @@ rather than by Grocy's numeric IDs.
 - **Everything else in Grocy**: generic access to its entities, userfields, files, calendar and
   print actions
 
-Almost all of it is available twice, from one implementation: as about 100 MCP tools, and as the
-`grocy` command with a `--json` mode for scripts. Stock levels, stock by location, usage
-statistics, editing a stock entry, undoing a stock booking and creating a recipe from ingredient
-names are MCP tools only so far.
+All of it is available twice, from one implementation: as about 100 MCP tools, and as the `grocy`
+command with a `--json` mode for scripts. Each tool has a command of the same name and parameters:
+`stock_add` is `grocy stock add`, `shopping_list_view` is `grocy shopping-list view`. A file is a
+path on the command line, and an option given several times is the singular of the tool's list
+(`--field` for `fields`).
 
 ## Requirements
 
@@ -144,12 +145,14 @@ each agent its own Grocy user with only the rights it needs, and a key with an e
 > authenticates its callers, such as a reverse proxy, sits in front.
 
 All tools are offered unless `--toolsets` (or `GROCY_MCP_TOOLSETS`) names the sets to offer,
-comma-separated, for a client that copes badly with about 100 tools: `stock` (with locations and
-the stock journal), `shopping`, `recipes`, `meal-plan`, `chores`, `tasks`, `batteries`,
-`equipment`, `calendar`, `files` (with printing), `catalog`, `workflow` and `entity` (the generic
-entity tools and userfields). System information and the discover tools are always on. A kitchen
-agent might take `--toolsets stock,shopping,recipes,meal-plan,workflow`. An unknown name stops the
-server at start.
+comma-separated, for a client that copes badly with about 100 tools. There is one set per command
+group: `stock`, `product`, `location`, `shopping-list`, `recipe`, `meal-plan`, `chore`, `task`,
+`battery`, `equipment`, `calendar`, `file`, `print`, `catalog`, `workflow` and `entity` (the
+generic entity tools and userfields). A set also brings the tools of other groups that work on it:
+`stock` the product and location tools and the stock workflows, `shopping-list` what adds a recipe
+or the meal plan to it and the shopping workflows, `meal-plan` its workflow. System information
+and the discover tools are always on. A kitchen agent might take
+`--toolsets stock,shopping-list,recipe,meal-plan`. An unknown name stops the server at start.
 
 [Usage examples](./docs/usage.md) shows how an agent chains the tools for everyday tasks.
 
@@ -158,9 +161,9 @@ server at start.
 ```bash
 grocy stock overview
 grocy stock add Milk 2
-grocy shopping view
-grocy recipes list
-grocy chores overdue
+grocy shopping-list view
+grocy recipe list
+grocy chore overdue
 ```
 
 `--json` before the command group gives machine-readable output:
@@ -199,16 +202,17 @@ shared` and how the image is built.
 | [Container image](./docs/container.md) | Tags, default command, how the image is built |
 | [Troubleshooting](./docs/troubleshooting.md) | The common error messages and what to do about them |
 | [Changelog](./CHANGELOG.md) | What changed since the last release |
-| [Compatibility and versions](./docs/compatibility.md) | What is kept stable, versioning, supported Python and Grocy versions |
+| [Compatibility and versions](./docs/compatibility.md) | What may break before `1.0`, versioning, supported Python and Grocy versions |
 | [Getting help](./SUPPORT.md) | Where a bug, a question or an idea goes |
 | [Security policy](./SECURITY.md) | How to report a vulnerability |
 
 ## Status
 
-In active development and moving toward a stable `1.0`.
-[Compatibility and versions](./docs/compatibility.md) lists what is kept stable between releases,
-such as the tool names and the [workflow JSON contracts](./docs/workflows.md#json-contracts), and
-how the version number moves.
+In active development and moving toward a stable `1.0`. Until then a release may rename tools,
+commands and options, marked "Breaking" in the [changelog](./CHANGELOG.md).
+[Compatibility and versions](./docs/compatibility.md) lists what callers rely on, such as the tool
+names and the [workflow JSON contracts](./docs/workflows.md#json-contracts), and how the version
+number moves.
 
 ## Contributing
 

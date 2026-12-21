@@ -7,13 +7,13 @@ import pytest
 
 from grocy_mcp.core.stock import (
     stock_add,
-    stock_barcode_lookup,
+    stock_barcode,
     stock_consume,
     stock_expiring,
+    stock_info,
     stock_inventory,
     stock_open,
     stock_overview,
-    stock_product_info,
     stock_search,
     stock_transfer,
 )
@@ -131,12 +131,12 @@ async def test_stock_open(mock_client):
         assert result
 
 
-async def test_stock_barcode_lookup(mock_client):
+async def test_stock_barcode(mock_client):
     mock_client.get_stock_by_barcode.return_value = {
         "product": {"id": 1, "name": "Milk"},
         "stock_amount": 3,
     }
-    result = await stock_barcode_lookup(mock_client, "1234567890")
+    result = await stock_barcode(mock_client, "1234567890")
     mock_client.get_stock_by_barcode.assert_called_once_with("1234567890")
     assert "Milk" in result
 
@@ -185,7 +185,7 @@ def _info(stock, opened, name="Minced beef"):
     }
 
 
-async def test_stock_product_info_includes_unit_location_and_opened(mock_client):
+async def test_stock_info_includes_unit_location_and_opened(mock_client):
     mock_client.get_stock_product.return_value = _info(4, 1)
     mock_client.get_stock_locations.return_value = [
         {"location_name": "Freezer", "amount": 3},
@@ -193,7 +193,7 @@ async def test_stock_product_info_includes_unit_location_and_opened(mock_client)
         {"location_name": "Pantry", "amount": 4.4408920985006e-16},
     ]
     with patch("grocy_mcp.core.stock.resolve_product", return_value=7):
-        result = await stock_product_info(mock_client, "Minced beef")
+        result = await stock_info(mock_client, "Minced beef")
     assert "In stock: 4 Pack" in result
     assert "Unopened: 3" in result
     assert "Opened: 1" in result
@@ -207,13 +207,13 @@ async def test_stock_product_info_includes_unit_location_and_opened(mock_client)
     ("stock", "due", "shown"),
     [(2, "2999-12-31", "never"), (2, None, "unknown"), (0, "2026-12-01", "nothing in stock")],
 )
-async def test_stock_product_info_next_due_date_in_words(mock_client, stock, due, shown):
+async def test_stock_info_next_due_date_in_words(mock_client, stock, due, shown):
     info = _info(stock, 0)
     info["next_due_date"] = due
     mock_client.get_stock_product.return_value = info
     mock_client.get_stock_locations.return_value = []
     with patch("grocy_mcp.core.stock.resolve_product", return_value=7):
-        result = await stock_product_info(mock_client, "Minced beef")
+        result = await stock_info(mock_client, "Minced beef")
     assert result.endswith(f"Next best before: {shown}")
 
 
@@ -661,14 +661,14 @@ async def test_stock_levels_rounds_amounts(mock_client):
     assert rows[0]["amount_aggregated"] == 1.0
 
 
-async def test_stock_product_info_does_not_cut_significant_digits(mock_client):
+async def test_stock_info_does_not_cut_significant_digits(mock_client):
     mock_client.get_stock_product.return_value = {
         "product": {"name": "Flour"},
         "stock_amount": 1234567.0,
         "stock_amount_opened": 0,
     }
     with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
-        result = await stock_product_info(mock_client, "Flour")
+        result = await stock_info(mock_client, "Flour")
     assert "In stock: 1234567 " in result
     assert "e+" not in result
 
@@ -826,13 +826,13 @@ def _entry(**over):
     return entry
 
 
-async def test_stock_entry_edit_sends_full_entry_with_changes(mock_client):
-    from grocy_mcp.core.stock import stock_entry_edit
+async def test_stock_edit_entry_sends_full_entry_with_changes(mock_client):
+    from grocy_mcp.core.stock import stock_edit_entry
 
     mock_client.get_stock_entry.return_value = _entry(shopping_location_id=2, note="from market")
     mock_client.get_objects.return_value = [{"id": 4, "name": "Freezer"}]
     with patch("grocy_mcp.core.stock.resolve_location", return_value=4):
-        result = await stock_entry_edit(
+        result = await stock_edit_entry(
             mock_client, 24, price=15.5, best_before_date="2027-01-31", location="Freezer"
         )
     mock_client.update_stock_entry.assert_called_once_with(
@@ -852,11 +852,11 @@ async def test_stock_entry_edit_sends_full_entry_with_changes(mock_client):
     assert "best_before_date 2026-11-07 -> 2027-01-31" in result
 
 
-async def test_stock_entry_edit_open_flag(mock_client):
-    from grocy_mcp.core.stock import stock_entry_edit
+async def test_stock_edit_entry_open_flag(mock_client):
+    from grocy_mcp.core.stock import stock_edit_entry
 
     mock_client.get_stock_entry.return_value = _entry()
-    await stock_entry_edit(mock_client, 24, open=True)
+    await stock_edit_entry(mock_client, 24, open=True)
     assert mock_client.update_stock_entry.call_args.args[1]["open"] == 1
 
 
@@ -872,12 +872,12 @@ async def test_stock_entry_edit_open_flag(mock_client):
         ({"purchased_date": "tomorrow"}, "purchased_date"),
     ],
 )
-async def test_stock_entry_edit_validates_before_any_request(mock_client, kwargs, message):
-    from grocy_mcp.core.stock import stock_entry_edit
+async def test_stock_edit_entry_validates_before_any_request(mock_client, kwargs, message):
+    from grocy_mcp.core.stock import stock_edit_entry
     from grocy_mcp.exceptions import GrocyValidationError
 
     with pytest.raises(GrocyValidationError, match=message):
-        await stock_entry_edit(mock_client, 24, **kwargs)
+        await stock_edit_entry(mock_client, 24, **kwargs)
     mock_client.get_stock_entry.assert_not_called()
     mock_client.update_stock_entry.assert_not_called()
 
@@ -1018,13 +1018,13 @@ class _FakeEntryClient:
         self.entry = {**self.entry, **payload}
 
 
-async def test_stock_entry_edit_overlapping_edits_do_not_overwrite_each_other():
-    from grocy_mcp.core.stock import stock_entry_edit
+async def test_stock_edit_entry_overlapping_edits_do_not_overwrite_each_other():
+    from grocy_mcp.core.stock import stock_edit_entry
 
     client = _FakeEntryClient()
     await asyncio.gather(
-        stock_entry_edit(client, 24, amount=5),
-        stock_entry_edit(client, 24, price=9.5),
+        stock_edit_entry(client, 24, amount=5),
+        stock_edit_entry(client, 24, price=9.5),
     )
     assert client.entry["amount"] == 5 and client.entry["price"] == 9.5
 
@@ -1066,7 +1066,7 @@ async def test_stock_consume_error_hides_noise_rows_but_lists_real_ones(mock_cli
 
 
 async def test_entries_and_edit_reject_unknown_numeric_locations(mock_client):
-    from grocy_mcp.core.stock import stock_entries_data, stock_entry_edit
+    from grocy_mcp.core.stock import stock_edit_entry, stock_entries_data
     from grocy_mcp.exceptions import GrocyValidationError
 
     async def get_objects(entity, query=None):
@@ -1080,7 +1080,7 @@ async def test_entries_and_edit_reject_unknown_numeric_locations(mock_client):
     ):
         await stock_entries_data(mock_client, "Beef", location="999")
     with pytest.raises(GrocyValidationError, match=r"Unknown location '999'"):
-        await stock_entry_edit(mock_client, 24, location="999")
+        await stock_edit_entry(mock_client, 24, location="999")
     mock_client.update_stock_entry.assert_not_called()
 
 
@@ -1108,7 +1108,7 @@ class _FakeProductClient:
 
 
 async def test_consume_overlapping_a_price_only_edit_is_not_undone():
-    from grocy_mcp.core.stock import stock_entry_edit
+    from grocy_mcp.core.stock import stock_edit_entry
 
     client = _FakeProductClient(amount=2)
     with (
@@ -1116,7 +1116,7 @@ async def test_consume_overlapping_a_price_only_edit_is_not_undone():
         patch("grocy_mcp.core.stock.resolve_location", return_value=2),
     ):
         await asyncio.gather(
-            stock_entry_edit(client, 24, price=9.5),
+            stock_edit_entry(client, 24, price=9.5),
             stock_consume(client, "Beef", 1.0, from_location="Fridge"),
         )
     assert client.entry["amount"] == 1  # the consumed unit stays consumed
@@ -1124,7 +1124,7 @@ async def test_consume_overlapping_a_price_only_edit_is_not_undone():
 
 
 async def test_edit_started_first_still_sees_the_consume_that_ran_before_its_write():
-    from grocy_mcp.core.stock import stock_entry_edit
+    from grocy_mcp.core.stock import stock_edit_entry
 
     client = _FakeProductClient(amount=2)
     with (
@@ -1133,7 +1133,7 @@ async def test_edit_started_first_still_sees_the_consume_that_ran_before_its_wri
     ):
         await asyncio.gather(
             stock_consume(client, "Beef", 1.0, from_location="Fridge"),
-            stock_entry_edit(client, 24, price=9.5),
+            stock_edit_entry(client, 24, price=9.5),
         )
     assert client.entry["amount"] == 1 and client.entry["price"] == 9.5
 
@@ -1151,11 +1151,11 @@ class _FakeUndoClient(_FakeProductClient):
 
 
 async def test_undo_overlapping_an_edit_is_not_overwritten():
-    from grocy_mcp.core.stock import stock_entry_edit, stock_undo
+    from grocy_mcp.core.stock import stock_edit_entry, stock_undo
 
     client = _FakeUndoClient(amount=1)
     await asyncio.gather(
-        stock_entry_edit(client, 24, price=9.5),
+        stock_edit_entry(client, 24, price=9.5),
         stock_undo(client, 17),
     )
     assert client.entry["amount"] == 2 and client.entry["price"] == 9.5
@@ -1191,13 +1191,13 @@ class _FakeOpenClient(_FakeProductClient):
 
 
 async def test_opening_overlapping_a_price_only_edit_is_not_silently_undone():
-    from grocy_mcp.core.stock import stock_entry_edit, stock_open
+    from grocy_mcp.core.stock import stock_edit_entry, stock_open
 
     for first in ("edit", "open"):
         client = _FakeOpenClient(amount=1)
         with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
             calls = {
-                "edit": stock_entry_edit(client, 24, price=9.5),
+                "edit": stock_edit_entry(client, 24, price=9.5),
                 "open": stock_open(client, "Beef", 1.0),
             }
             order = ["edit", "open"] if first == "edit" else ["open", "edit"]
@@ -1206,15 +1206,15 @@ async def test_opening_overlapping_a_price_only_edit_is_not_silently_undone():
         assert client.entry["price"] == 9.5
 
 
-async def test_entry_edit_refuses_to_write_when_the_entry_changed_since_it_was_read(mock_client):
-    from grocy_mcp.core.stock import stock_entry_edit
+async def test_stock_edit_entry_refuses_to_write_an_entry_changed_since_it_was_read(mock_client):
+    from grocy_mcp.core.stock import stock_edit_entry
     from grocy_mcp.exceptions import GrocyValidationError
 
     # reads: the product lookup, the read under the lock, then the check just before writing;
     # e.g. a recipe consumption lowered the entry after the read under the lock
     mock_client.get_stock_entry.side_effect = [_entry(amount=2), _entry(amount=2), _entry(amount=1)]
     with pytest.raises(GrocyValidationError, match="changed while it was being edited"):
-        await stock_entry_edit(mock_client, 24, price=9.5)
+        await stock_edit_entry(mock_client, 24, price=9.5)
     mock_client.update_stock_entry.assert_not_called()
 
 
@@ -1278,7 +1278,7 @@ async def test_inventory_decrease_across_locations_names_where_stock_was_removed
     assert "Stock removed from: Fridge 1." in result
     assert "Grocy chose these units itself" in result
     assert "opened first, then the earliest best-before date" in result
-    assert "stock_consume_tool with from_location" in result
+    assert "stock_consume with from_location" in result
 
 
 async def test_inventory_decrease_within_one_location_names_it_without_the_long_hint(mock_client):
