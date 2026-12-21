@@ -109,8 +109,8 @@ async def meal_plan_remove(client: GrocyClient, entry_id: int) -> str:
 
 
 @dataclass
-class _Need:
-    """What the planned meals need of one product, in its stock unit."""
+class Need:
+    """What meals or a recipe need of one product, in its stock unit."""
 
     name: str
     amount: float = 0.0
@@ -133,7 +133,7 @@ def _meals(entries: list[dict], first: str, last: str | None) -> list[dict]:
     ]
 
 
-class _Household:
+class Household:
     """What Grocy holds that the needs are worked out from, each read once."""
 
     def __init__(self, client: GrocyClient, recipes: dict[int, dict], products: dict[int, dict]):
@@ -186,13 +186,13 @@ class _Household:
             }
         return amount * self._factors[product_id].get((unit, stock_unit), 1.0)
 
-    async def add_needs(self, needs: dict[int, _Need], meals: list[dict]) -> None:
+    async def add_needs(self, needs: dict[int, Need], meals: list[dict]) -> None:
         """Add what `meals` need, at each meal's servings, to `needs`."""
         for meal in meals:
             if meal.get("type") == "product":
                 product_id = int(meal.get("product_id") or 0)
                 if product_id:
-                    need = needs.setdefault(product_id, _Need(self._product_name(product_id)))
+                    need = needs.setdefault(product_id, Need(self._product_name(product_id)))
                     need.amount += tidy_amount(meal.get("product_amount")) or 0.0
                 continue
             recipe_id = int(meal.get("recipe_id") or 0)
@@ -209,7 +209,7 @@ class _Household:
                 product_id = int(row["product_id"])
                 need = needs.setdefault(
                     product_id,
-                    _Need(str(row.get("product_name") or self._product_name(product_id))),
+                    Need(str(row.get("product_name") or self._product_name(product_id))),
                 )
                 if row.get("only_check_single_unit_in_stock"):
                     need.some = max(need.some, await self.in_stock_unit(row) * factor)
@@ -231,77 +231,30 @@ def _day_before(day: str) -> str:
     return (date.fromisoformat(day) - timedelta(days=1)).isoformat()
 
 
-async def workflow_meal_plan_shopping_preview_data(
-    client: GrocyClient,
-    start_date: str | None = None,
-    end_date: str | None = None,
-    list_id: int = 1,
-) -> dict:
-    """Work out what the planned meals need beyond stock and the lists; write nothing.
-
-    The needs of every meal from `start_date` to `end_date` that is not done yet are added up
-    per product, at each meal's servings, and netted once against stock and against what all
-    shopping lists hold, so meals that share a product do not each count on the same stock and
-    a second run adds nothing. Stock and list lines that the meals planned from today up to the
-    day before the window will use do not count. Days before today are left out: a past meal
-    not marked done was most likely eaten. Grocy's own "put missing products on shopping list"
-    checks each ingredient against the whole stock instead (its issue "Cumulative missing
-    amounts (from multiple recipes) on shopping list").
-
-    Ingredients set not to be checked for stock are left out. One that only needs some in
-    stock is never deducted by Grocy, so it is ordered, in its recipe amount as Grocy orders
-    it, only when nothing is left once the amounts are used. A parent product and its child
-    are counted apart, though their stock overlaps. A recipe's "do not check against the
-    shopping list" setting does not apply: the lists are always netted once.
-
-    Returns:
-        `actions` to pass to `workflow_meal_plan_shopping_apply_data` as they are, `products`
-        with how each product's amount came about, and `warnings`.
-    """
-    require_dates(start_date=start_date or None, end_date=end_date or None)
-    today = (await client.get_local_time()).date().isoformat()
-    if start_date and end_date and end_date < start_date:
-        raise GrocyValidationError(f"end_date {end_date} is before start_date {start_date}.")
+async def require_shopping_list(client: GrocyClient, list_id: int) -> None:
+    """Refuse a shopping list ID that Grocy does not have."""
     lists = {int(row["id"]) for row in await client.get_objects("shopping_lists")}
     if list_id not in lists:
         raise GrocyValidationError(f"There is no shopping list with ID {list_id}.")
-    first = max(start_date or today, today)
-    result: dict = {
-        "start_date": first,
-        "end_date": end_date,
-        "list_id": list_id,
-        "actions": [],
-        "products": [],
-        "warnings": [],
-    }
-    if start_date and start_date < today:
-        result["warnings"].append(
-            f"Days before today ({today}) are left out: their meals are cooked or past."
-        )
 
-    entries = await client.get_objects("meal_plan")
-    meals = _meals(entries, first, end_date)
-    if not meals:
-        return result
-    earlier = _meals(entries, today, _day_before(first)) if today < first else []
 
-    recipes = {int(row["id"]): row for row in await client.get_objects("recipes")}
-    products = {int(row["id"]): row for row in await client.get_objects("products")}
-    household = _Household(client, recipes, products)
-    needs: dict[int, _Need] = {}
-    await household.add_needs(needs, meals)
-    earlier_needs: dict[int, _Need] = {}
-    await household.add_needs(earlier_needs, earlier)
+async def shopping_actions(
+    client: GrocyClient,
+    result: dict,
+    needs: dict[int, Need],
+    earlier_needs: dict[int, Need],
+    products: dict[int, dict],
+    list_id: int,
+    count_lists: bool = True,
+) -> None:
+    """Net `needs` once against stock and the shopping lists, into `result`'s actions.
 
-    for meal in meals:
-        recipe = recipes.get(int(meal.get("recipe_id") or 0))
-        base = float((recipe or {}).get("base_servings") or 1)
-        if recipe and float(meal.get("recipe_servings") or 1) == 1 and base > 1:
-            result["warnings"].append(
-                f"'{recipe.get('name')}' on {str(meal.get('day'))[:10]} (entry {meal.get('id')}) "
-                f"is planned at 1 serving, the recipe at {format_amount(base)}: check the servings."
-            )
-
+    Stock and list lines that `earlier_needs` will use do not count. Each product gets an entry
+    in `result["products"]` saying how its amount came about; one to buy gets an action that
+    adds it to list `list_id`, or raises its open line there. Without `count_lists` what the
+    lists hold is not netted, as for a recipe set in Grocy not to check against the shopping
+    list.
+    """
     stock = {
         int(row["product_id"]): tidy_amount(row.get("amount_aggregated", row.get("amount"))) or 0.0
         for row in await client.get_stock()
@@ -338,7 +291,11 @@ async def workflow_meal_plan_shopping_preview_data(
         in_stock = stock.get(product_id, 0.0)
         available = max(0.0, in_stock - held)
         # what the earlier meals need beyond stock is what the lines on a list are for first
-        listed = max(0.0, on_lists.get(product_id, 0.0) - max(0.0, held - in_stock))
+        listed = (
+            max(0.0, on_lists.get(product_id, 0.0) - max(0.0, held - in_stock))
+            if count_lists
+            else 0.0
+        )
         amount = need.amount - available - listed
         if need.some and round(available + listed - need.amount, 6) <= 0:
             amount = max(amount, 0.0) + need.some
@@ -394,6 +351,78 @@ async def workflow_meal_plan_shopping_preview_data(
             if product.get("qu_id_purchase"):
                 action["qu_id"] = int(product["qu_id_purchase"])
             result["actions"].append(action)
+
+
+async def workflow_meal_plan_shopping_preview_data(
+    client: GrocyClient,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    list_id: int = 1,
+) -> dict:
+    """Work out what the planned meals need beyond stock and the lists; write nothing.
+
+    The needs of every meal from `start_date` to `end_date` that is not done yet are added up
+    per product, at each meal's servings, and netted once against stock and against what all
+    shopping lists hold, so meals that share a product do not each count on the same stock and
+    a second run adds nothing. Stock and list lines that the meals planned from today up to the
+    day before the window will use do not count. Days before today are left out: a past meal
+    not marked done was most likely eaten. Grocy's own "put missing products on shopping list"
+    checks each ingredient against the whole stock instead (its issue "Cumulative missing
+    amounts (from multiple recipes) on shopping list").
+
+    Ingredients set not to be checked for stock are left out. One that only needs some in
+    stock is never deducted by Grocy, so it is ordered, in its recipe amount as Grocy orders
+    it, only when nothing is left once the amounts are used. A parent product and its child
+    are counted apart, though their stock overlaps. A recipe's "do not check against the
+    shopping list" setting does not apply: the lists are always netted once.
+
+    Returns:
+        `actions` to pass to `workflow_meal_plan_shopping_apply_data` as they are, `products`
+        with how each product's amount came about, and `warnings`.
+    """
+    require_dates(start_date=start_date or None, end_date=end_date or None)
+    today = (await client.get_local_time()).date().isoformat()
+    if start_date and end_date and end_date < start_date:
+        raise GrocyValidationError(f"end_date {end_date} is before start_date {start_date}.")
+    await require_shopping_list(client, list_id)
+    first = max(start_date or today, today)
+    result: dict = {
+        "start_date": first,
+        "end_date": end_date,
+        "list_id": list_id,
+        "actions": [],
+        "products": [],
+        "warnings": [],
+    }
+    if start_date and start_date < today:
+        result["warnings"].append(
+            f"Days before today ({today}) are left out: their meals are cooked or past."
+        )
+
+    entries = await client.get_objects("meal_plan")
+    meals = _meals(entries, first, end_date)
+    if not meals:
+        return result
+    earlier = _meals(entries, today, _day_before(first)) if today < first else []
+
+    recipes = {int(row["id"]): row for row in await client.get_objects("recipes")}
+    products = {int(row["id"]): row for row in await client.get_objects("products")}
+    household = Household(client, recipes, products)
+    needs: dict[int, Need] = {}
+    await household.add_needs(needs, meals)
+    earlier_needs: dict[int, Need] = {}
+    await household.add_needs(earlier_needs, earlier)
+
+    for meal in meals:
+        recipe = recipes.get(int(meal.get("recipe_id") or 0))
+        base = float((recipe or {}).get("base_servings") or 1)
+        if recipe and float(meal.get("recipe_servings") or 1) == 1 and base > 1:
+            result["warnings"].append(
+                f"'{recipe.get('name')}' on {str(meal.get('day'))[:10]} (entry {meal.get('id')}) "
+                f"is planned at 1 serving, the recipe at {format_amount(base)}: check the servings."
+            )
+
+    await shopping_actions(client, result, needs, earlier_needs, products, list_id)
     return result
 
 

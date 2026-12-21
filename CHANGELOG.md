@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The rest on the command line**: `grocy recipe create-by-name` takes the ingredients by product
   name, and `grocy entity set-userfields ENTITY OBJ_ID DATA` sets userfield values, as the tools of
   the same names do. Every tool now has a command of the same name
+- **Previewing a recipe's shopping**: `recipe_add_to_shopping_list_preview` (and
+  `grocy recipe add-to-shopping-list-preview`) shows what `recipe_add_to_shopping_list` would put
+  on a list, with how each product's amount came about, and writes nothing; its actions can go to
+  `workflow_meal_plan_shopping_apply`, all or some
 
 ### Changed
 
@@ -77,6 +81,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   CLI did; products, recipes, chores, locations and tasks have tools of their own. An unknown
   entity is refused with the list of catalog entities, by `catalog_details` too, which passed any
   name to Grocy
+- **Breaking: a recipe's shopping is worked out here and goes to any list**:
+  `recipe_add_to_shopping_list` (and `grocy recipe add-to-shopping-list`) takes `list_id`
+  (`--list-id`, default 1). It no longer calls Grocy's "put missing products on shopping list",
+  which puts new lines on list 1 only and checks each ingredient row alone. The ingredients are
+  added up per product at the recipe's desired servings, nested recipes included, and netted once
+  against stock and all shopping lists, as `meal_plan_add_to_shopping_list` does: a product in two
+  rows is ordered once for both, an open line on the list is raised instead of a second one added,
+  and a second run adds nothing. A recipe set in Grocy not to check against the shopping list
+  orders its whole shortfall each run, as before. The amounts can differ from those of Grocy's
+  button
 
 ## [0.3.0] - 2026-12-20
 

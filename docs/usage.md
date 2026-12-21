@@ -17,7 +17,9 @@ from a loose name first looks it up with `discover_candidates` or `stock_search`
 2. `recipe_fulfillment("Spaghetti Bolognese")` — check if ingredients are in stock
 3. If fulfillable: `recipe_consume("Spaghetti Bolognese")` — deduct ingredients; with an ingredient
    short it consumes nothing and lists the shortfall, unless `allow_partial` is set
-4. If not: `recipe_add_to_shopping_list("Spaghetti Bolognese")` — add missing items to shopping list
+4. If not: `recipe_add_to_shopping_list_preview("Spaghetti Bolognese")` — see what is missing
+   beyond stock and the shopping lists, then `recipe_add_to_shopping_list("Spaghetti Bolognese",
+   list_id=2)` — put it on shopping list 2
 
 ### "Shop for next week's meals"
 
@@ -184,7 +186,7 @@ grocy product list --userfield-set shop_ids --field userfields.shop_ids
 # Recipes and chores
 grocy recipe list
 grocy recipe details "Spaghetti Bolognese"
-grocy recipe add-to-shopping-list "Spaghetti Bolognese"
+grocy recipe add-to-shopping-list "Spaghetti Bolognese" --list-id 2
 grocy recipe create-by-name "Banana Bread" --ingredients '[{"product":"Flour","amount":2}]'
 grocy chore overdue
 grocy chore execute "Vacuum living room"

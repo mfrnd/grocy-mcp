@@ -1,6 +1,5 @@
 """Tests for the meal plan core module."""
 
-from datetime import datetime
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -16,6 +15,19 @@ from grocy_mcp.core.meal_plan import (
     workflow_meal_plan_shopping_preview_text,
 )
 from grocy_mcp.exceptions import GrocyValidationError
+from tests.shopping_fakes import (
+    EGGS,
+    FLOUR,
+    GRAM,
+    MILK,
+    PACK,
+    SALT,
+    TODAY,
+    fake_grocy,
+    planned_meal,
+    recipe_row,
+    to_buy,
+)
 
 
 async def test_meal_plan_list():
@@ -115,97 +127,11 @@ async def test_a_day_that_is_not_a_date_is_refused_before_grocy_is_asked(call):
 
 # --- meal-plan shopping against a small Grocy ---
 
-TODAY = "2026-12-21"
-EGGS, FLOUR, MILK, SALT = 1, 2, 3, 4
-NAMES = {EGGS: "Eggs", FLOUR: "Flour", MILK: "Milk", SALT: "Salt"}
-PIECE, GRAM, PACK = 1, 2, 3
-
-
-def _meal(entry_id: int, day: str, recipe_id: int = 7, servings: float = 1, **fields) -> dict:
-    return {
-        "id": entry_id,
-        "day": day,
-        "type": "recipe",
-        "recipe_id": recipe_id,
-        "recipe_servings": servings,
-        "done": 0,
-        **fields,
-    }
-
-
-def _row(recipe_id: int, product_id: int, amount: float, **fields) -> dict:
-    """A `recipes_pos_resolved` row of a real recipe, at the recipe's desired servings."""
-    return {
-        "recipe_id": recipe_id,
-        "recipe_pos_id": 100 * recipe_id + product_id,
-        "product_id": product_id,
-        "product_name": NAMES[product_id],
-        "recipe_amount": amount,
-        "qu_id": PIECE,
-        "only_check_single_unit_in_stock": 0,
-        **fields,
-    }
-
-
-def _grocy(meals, rows, stock=None, shopping=None, unchecked=(), recipes=None, conversions=()):
-    """A client whose Grocy holds `meals`; recipe 7 is for 1 serving unless `recipes` says."""
-    client = AsyncMock()
-    client.get_local_time.return_value = datetime.fromisoformat(f"{TODAY} 18:00:00")
-    lines = list(shopping or [])
-    objects = {
-        "meal_plan": meals,
-        "recipes": recipes
-        or [{"id": 7, "name": "Pancakes", "base_servings": 1, "desired_servings": 1}],
-        "recipes_pos": [{"id": row_id} for row_id in unchecked],
-        "products": [
-            {
-                "id": pid,
-                "name": name,
-                "qu_id_stock": GRAM if pid == SALT else PIECE,
-                "qu_id_purchase": PACK,
-            }
-            for pid, name in NAMES.items()
-        ],
-        "quantity_units": [
-            {"id": PIECE, "name": "piece", "name_plural": "pieces"},
-            {"id": GRAM, "name": "gram", "name_plural": "grams"},
-            {"id": PACK, "name": "pack", "name_plural": "packs"},
-        ],
-        "shopping_list": lines,
-        "shopping_lists": [{"id": 1}, {"id": 2}],
-    }
-
-    def get_objects(entity, query=None):
-        if entity == "recipes_pos_resolved":
-            # Grocy filters by the query; the code must ask for one recipe at a time
-            recipe_id = int(query.removeprefix("recipe_id="))
-            return [row for row in rows if row["recipe_id"] == recipe_id]
-        if entity == "quantity_unit_conversions_resolved":
-            product_id = int(query.removeprefix("product_id="))
-            return [c for c in conversions if c["product_id"] == product_id]
-        return objects[entity]
-
-    client.get_objects.side_effect = get_objects
-    client.get_object.side_effect = lambda entity, obj_id: next(
-        line for line in lines if line["id"] == obj_id
-    )
-    client.get_shopping_list.side_effect = lambda list_id: [
-        line for line in lines if line.get("shopping_list_id") == list_id
-    ]
-    client.get_stock.return_value = [
-        {"product_id": pid, "amount_aggregated": amount} for pid, amount in (stock or {}).items()
-    ]
-    return client
-
-
-def _to_buy(preview: dict) -> dict[str, float]:
-    return {action["product_name"]: action["amount"] for action in preview["actions"]}
-
 
 async def test_meals_that_share_a_product_are_netted_once_against_stock():
     # two meals each need 3 eggs, 5 are in stock: Grocy's own button orders none
-    meals = [_meal(1, "2026-12-22"), _meal(2, "2026-12-23")]
-    client = _grocy(meals, [_row(7, EGGS, 3)], stock={EGGS: 5})
+    meals = [planned_meal(1, "2026-12-22"), planned_meal(2, "2026-12-23")]
+    client = fake_grocy(meals, [recipe_row(7, EGGS, 3)], stock={EGGS: 5})
 
     preview = await workflow_meal_plan_shopping_preview_data(client)
 
@@ -231,34 +157,36 @@ async def test_a_meal_counts_at_its_servings_and_a_nested_recipe_at_its_own_base
         {"id": 8, "name": "Sauce", "base_servings": 2, "desired_servings": 1},
     ]
     # rows of Lasagne at 1 of 4 servings: own 400 g flour / 4, sauce milk 2 / 4 / 2
-    rows = [_row(7, FLOUR, 100), _row(7, MILK, 0.25)]
-    client = _grocy([_meal(1, "2026-12-22", servings=4)], rows, recipes=recipes)
+    rows = [recipe_row(7, FLOUR, 100), recipe_row(7, MILK, 0.25)]
+    client = fake_grocy([planned_meal(1, "2026-12-22", servings=4)], rows, recipes=recipes)
 
     preview = await workflow_meal_plan_shopping_preview_data(client)
 
-    assert _to_buy(preview) == {"Flour": 400, "Milk": 1}
+    assert to_buy(preview) == {"Flour": 400, "Milk": 1}
 
 
 async def test_planned_products_count_and_done_meals_and_past_days_do_not():
     meals = [
-        _meal(1, "2026-12-20"),  # yesterday, not done: in the past
-        _meal(2, "2026-12-22", done=1),  # cooked already
-        _meal(3, "2026-12-22", type="product", recipe_id=None, product_id=MILK, product_amount=2),
+        planned_meal(1, "2026-12-20"),  # yesterday, not done: in the past
+        planned_meal(2, "2026-12-22", done=1),  # cooked already
+        planned_meal(
+            3, "2026-12-22", type="product", recipe_id=None, product_id=MILK, product_amount=2
+        ),
     ]
-    client = _grocy(meals, [_row(7, EGGS, 3)])
+    client = fake_grocy(meals, [recipe_row(7, EGGS, 3)])
 
-    assert _to_buy(await workflow_meal_plan_shopping_preview_data(client)) == {"Milk": 2}
+    assert to_buy(await workflow_meal_plan_shopping_preview_data(client)) == {"Milk": 2}
 
 
 async def test_every_line_counts_once_so_a_second_run_adds_nothing():
-    meals = [_meal(1, "2026-12-22"), _meal(2, "2026-12-23")]
+    meals = [planned_meal(1, "2026-12-22"), planned_meal(2, "2026-12-23")]
     shopping = [
         # ticked off: bought, not yet booked into stock
         {"id": 50, "product_id": EGGS, "amount": 1, "shopping_list_id": 2, "done": 1},
         {"id": 51, "product_id": EGGS, "amount": 1, "shopping_list_id": 1},
         {"id": 52, "product_id": None, "note": "Candles", "amount": 1, "shopping_list_id": 1},
     ]
-    client = _grocy(meals, [_row(7, EGGS, 3)], {EGGS: 4}, shopping)
+    client = fake_grocy(meals, [recipe_row(7, EGGS, 3)], {EGGS: 4}, shopping)
 
     preview = await workflow_meal_plan_shopping_preview_data(client)
 
@@ -277,12 +205,12 @@ async def test_every_line_counts_once_so_a_second_run_adds_nothing():
 
 
 async def test_an_open_line_on_the_list_is_raised_and_a_ticked_one_is_not():
-    meals = [_meal(1, "2026-12-22")]
+    meals = [planned_meal(1, "2026-12-22")]
     shopping = [
         {"id": 50, "product_id": EGGS, "amount": 1, "shopping_list_id": 2, "done": 1},
         {"id": 51, "product_id": EGGS, "amount": 1, "shopping_list_id": 2},
     ]
-    client = _grocy(meals, [_row(7, EGGS, 4)], shopping=shopping)
+    client = fake_grocy(meals, [recipe_row(7, EGGS, 4)], shopping=shopping)
 
     preview = await workflow_meal_plan_shopping_preview_data(client, list_id=2)
 
@@ -303,7 +231,9 @@ async def test_an_open_line_on_the_list_is_raised_and_a_ticked_one_is_not():
 async def test_a_raise_covers_the_whole_shortfall_so_a_second_preview_adds_nothing():
     # an open line with three decimals, as Grocy's own adding or a unit conversion leaves it
     shopping = [{"id": 51, "product_id": EGGS, "amount": 1.005, "shopping_list_id": 1}]
-    client = _grocy([_meal(1, "2026-12-22")], [_row(7, EGGS, 2.005)], shopping=shopping)
+    client = fake_grocy(
+        [planned_meal(1, "2026-12-22")], [recipe_row(7, EGGS, 2.005)], shopping=shopping
+    )
 
     action = (await workflow_meal_plan_shopping_preview_data(client))["actions"][0]
     await workflow_meal_plan_shopping_apply_data(client, [action])
@@ -322,7 +252,7 @@ async def test_a_raise_covers_the_whole_shortfall_so_a_second_preview_adds_nothi
     ],
 )
 async def test_the_apply_refuses_a_raise_that_does_not_add_up(change, message):
-    client = _grocy([], [])
+    client = fake_grocy([], [])
     action = {
         "action": "raise",
         "product_id": EGGS,
@@ -340,7 +270,9 @@ async def test_the_apply_refuses_a_raise_that_does_not_add_up(change, message):
 
 
 async def test_a_parent_and_its_child_needed_together_are_named():
-    client = _grocy([_meal(1, "2026-12-22")], [_row(7, EGGS, 1), _row(7, MILK, 1)])
+    client = fake_grocy(
+        [planned_meal(1, "2026-12-22")], [recipe_row(7, EGGS, 1), recipe_row(7, MILK, 1)]
+    )
     products = client.get_objects.side_effect("products")
     products[MILK - 1]["parent_product_id"] = EGGS
 
@@ -356,44 +288,46 @@ async def test_a_parent_and_its_child_needed_together_are_named():
 
 async def test_meals_before_the_window_use_stock_and_then_list_lines_first():
     # this week's meal needs 3 eggs: 2 in stock, 1 on the list for it
-    meals = [_meal(1, "2026-12-22"), _meal(2, "2026-12-28")]
+    meals = [planned_meal(1, "2026-12-22"), planned_meal(2, "2026-12-28")]
     shopping = [{"id": 50, "product_id": EGGS, "amount": 1, "shopping_list_id": 1}]
-    client = _grocy(meals, [_row(7, EGGS, 3)], stock={EGGS: 2}, shopping=shopping)
+    client = fake_grocy(meals, [recipe_row(7, EGGS, 3)], stock={EGGS: 2}, shopping=shopping)
 
     preview = await workflow_meal_plan_shopping_preview_data(client, start_date="2026-12-28")
 
-    assert _to_buy(preview) == {"Eggs": 3}
+    assert to_buy(preview) == {"Eggs": 3}
     assert preview["products"][0]["held_back"] == 3
 
 
 async def test_unchecked_ingredients_are_left_out():
-    rows = [_row(7, FLOUR, 500), _row(7, EGGS, 2)]
-    client = _grocy([_meal(1, "2026-12-22")], rows, unchecked=(rows[0]["recipe_pos_id"],))
+    rows = [recipe_row(7, FLOUR, 500), recipe_row(7, EGGS, 2)]
+    client = fake_grocy(
+        [planned_meal(1, "2026-12-22")], rows, unchecked=(rows[0]["recipe_pos_id"],)
+    )
 
-    assert _to_buy(await workflow_meal_plan_shopping_preview_data(client)) == {"Eggs": 2}
+    assert to_buy(await workflow_meal_plan_shopping_preview_data(client)) == {"Eggs": 2}
 
 
 async def test_any_amount_is_ordered_in_its_recipe_amount_when_nothing_is_left():
     # salt is kept in grams; the recipe asks for "1 pack, any amount will do"
-    meals = [_meal(1, "2026-12-22"), _meal(2, "2026-12-23", recipe_id=8)]
+    meals = [planned_meal(1, "2026-12-22"), planned_meal(2, "2026-12-23", recipe_id=8)]
     recipes = [
         {"id": 7, "name": "Brine", "base_servings": 1, "desired_servings": 1},
         {"id": 8, "name": "Soup", "base_servings": 1, "desired_servings": 1},
     ]
     rows = [
-        _row(7, SALT, 300, qu_id=GRAM),
-        _row(8, SALT, 1, qu_id=PACK, only_check_single_unit_in_stock=1),
+        recipe_row(7, SALT, 300, qu_id=GRAM),
+        recipe_row(8, SALT, 1, qu_id=PACK, only_check_single_unit_in_stock=1),
     ]
     conversions = [{"product_id": SALT, "from_qu_id": PACK, "to_qu_id": GRAM, "factor": 500}]
-    client = _grocy(meals, rows, stock={SALT: 300}, recipes=recipes, conversions=conversions)
+    client = fake_grocy(meals, rows, stock={SALT: 300}, recipes=recipes, conversions=conversions)
 
     # the brine uses up the 300 g, so the soup's pack is ordered, converted to grams
-    assert _to_buy(await workflow_meal_plan_shopping_preview_data(client)) == {"Salt": 500}
+    assert to_buy(await workflow_meal_plan_shopping_preview_data(client)) == {"Salt": 500}
 
 
 async def test_a_meal_planned_at_one_serving_of_a_bigger_recipe_is_named():
     recipes = [{"id": 7, "name": "Lasagne", "base_servings": 4, "desired_servings": 1}]
-    client = _grocy([_meal(5, "2026-12-22")], [_row(7, EGGS, 1)], recipes=recipes)
+    client = fake_grocy([planned_meal(5, "2026-12-22")], [recipe_row(7, EGGS, 1)], recipes=recipes)
 
     preview = await workflow_meal_plan_shopping_preview_data(client)
 
@@ -406,13 +340,13 @@ async def test_a_meal_planned_at_one_serving_of_a_bigger_recipe_is_named():
 
 
 async def test_a_start_in_the_past_leaves_the_days_before_today_out():
-    meals = [_meal(1, "2026-12-20"), _meal(2, "2026-12-22")]
-    client = _grocy(meals, [_row(7, EGGS, 2)])
+    meals = [planned_meal(1, "2026-12-20"), planned_meal(2, "2026-12-22")]
+    client = fake_grocy(meals, [recipe_row(7, EGGS, 2)])
 
     preview = await workflow_meal_plan_shopping_preview_data(client, start_date="2026-12-14")
 
     assert preview["start_date"] == TODAY
-    assert _to_buy(preview) == {"Eggs": 2}
+    assert to_buy(preview) == {"Eggs": 2}
     assert preview["warnings"] == [
         "Days before today (2026-12-21) are left out: their meals are cooked or past."
     ]
@@ -426,7 +360,7 @@ async def test_a_start_in_the_past_leaves_the_days_before_today_out():
     ],
 )
 async def test_an_unknown_list_or_an_end_before_the_start_is_refused(kwargs, message):
-    client = _grocy([_meal(1, "2026-12-22")], [_row(7, EGGS, 3)])
+    client = fake_grocy([planned_meal(1, "2026-12-22")], [recipe_row(7, EGGS, 3)])
 
     with pytest.raises(GrocyValidationError, match=message):
         await workflow_meal_plan_shopping_preview_data(client, **kwargs)
@@ -434,7 +368,7 @@ async def test_an_unknown_list_or_an_end_before_the_start_is_refused(kwargs, mes
 
 async def test_the_apply_writes_the_previewed_actions_exactly():
     shopping = [{"id": 51, "product_id": EGGS, "amount": 1, "shopping_list_id": 1}]
-    client = _grocy([], [], shopping=shopping)
+    client = fake_grocy([], [], shopping=shopping)
     actions = [
         {
             "action": "raise",
@@ -472,7 +406,7 @@ async def test_the_apply_writes_the_previewed_actions_exactly():
     ],
 )
 async def test_the_apply_refuses_a_line_that_changed_since_the_preview(line):
-    client = _grocy([], [], shopping=[line])
+    client = fake_grocy([], [], shopping=[line])
     action = {
         "action": "raise",
         "product_id": EGGS,
@@ -490,7 +424,7 @@ async def test_the_apply_refuses_a_line_that_changed_since_the_preview(line):
 
 async def test_the_apply_refuses_to_add_a_product_that_got_an_open_line():
     shopping = [{"id": 60, "product_id": MILK, "amount": 1, "shopping_list_id": 1}]
-    client = _grocy([], [], shopping=shopping)
+    client = fake_grocy([], [], shopping=shopping)
     actions = [
         {"action": "add", "product_id": EGGS, "list_id": 1, "amount": 1},
         {"action": "add", "product_id": MILK, "list_id": 1, "amount": 2},
@@ -505,7 +439,7 @@ async def test_the_apply_refuses_to_add_a_product_that_got_an_open_line():
 
 
 async def test_the_one_step_tool_writes_what_the_preview_shows():
-    client = _grocy([_meal(1, "2026-12-22")], [_row(7, EGGS, 3)], stock={EGGS: 1})
+    client = fake_grocy([planned_meal(1, "2026-12-22")], [recipe_row(7, EGGS, 3)], stock={EGGS: 1})
 
     result = await meal_plan_add_to_shopping_list(client)
 

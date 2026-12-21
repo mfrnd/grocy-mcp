@@ -75,6 +75,7 @@ from grocy_mcp.core.products import product_copy_data, product_create_data, prod
 from grocy_mcp.core.recipes import (
     recipe_add_ingredient,
     recipe_add_to_shopping_list,
+    recipe_add_to_shopping_list_preview_data,
     recipe_consume,
     recipe_consume_preview,
     recipe_create,
@@ -923,16 +924,39 @@ def create_mcp_server(
             return await recipe_consume(client, recipe, allow_partial)
 
     @tool("shopping-list")
-    async def recipe_add_to_shopping_list_tool(recipe: str) -> str:
-        """Add only the missing ingredients for a recipe to the shopping list.
+    async def recipe_add_to_shopping_list_tool(recipe: str, list_id: int = 1) -> str:
+        """Put what a recipe needs beyond stock and the shopping lists on a list, in one step.
 
-        Does not add ingredients that are already sufficiently in stock.
+        Writes at once; recipe_add_to_shopping_list_preview shows the amounts first. The
+        ingredients are added up per product at the recipe's desired servings, nested recipes
+        included, and netted once against stock and all shopping lists, so a product in two
+        rows is ordered once and a second run adds nothing. Grocy's own "put missing products on
+        shopping list" checks each row alone and puts new lines on list 1 only. A recipe set in
+        Grocy not to check against the shopping list orders its whole shortfall, whatever the
+        lists hold, as Grocy does, so each run adds it again.
 
         Args:
             recipe: Recipe name (e.g. "Spaghetti Bolognese") or numeric recipe ID.
+            list_id: Shopping list to put the amounts on (default 1).
         """
         async with _get_client() as client:
-            return await recipe_add_to_shopping_list(client, recipe)
+            return await recipe_add_to_shopping_list(client, recipe, list_id)
+
+    @tool("shopping-list")
+    async def recipe_add_to_shopping_list_preview_tool(recipe: str, list_id: int = 1) -> dict:
+        """Preview what recipe_add_to_shopping_list would put on a list; writes nothing.
+
+        Returns the actions it would write, each product with how its amount came about
+        (needed, in stock, on the lists, to buy), the servings, whether the lists were counted,
+        and warnings, worked out as recipe_add_to_shopping_list describes. Show the actions to
+        the user, then pass the confirmed ones to workflow_meal_plan_shopping_apply.
+
+        Args:
+            recipe: Recipe name (e.g. "Spaghetti Bolognese") or numeric recipe ID.
+            list_id: Shopping list the actions write to (default 1).
+        """
+        async with _get_client() as client:
+            return await recipe_add_to_shopping_list_preview_data(client, recipe, list_id)
 
     @tool()
     async def recipe_create_tool(

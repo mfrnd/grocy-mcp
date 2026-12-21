@@ -7,6 +7,7 @@ import pytest
 from grocy_mcp.core.recipes import (
     recipe_add_ingredient,
     recipe_add_to_shopping_list,
+    recipe_add_to_shopping_list_preview_data,
     recipe_consume,
     recipe_consume_preview,
     recipe_create,
@@ -18,6 +19,7 @@ from grocy_mcp.core.recipes import (
     recipe_update,
 )
 from grocy_mcp.exceptions import GrocyResolveError, GrocyServerError, GrocyValidationError
+from tests.shopping_fakes import EGGS, FLOUR, PACK, fake_grocy, recipe_row, to_buy
 
 # Rows of Grocy's `recipes_pos_resolved` view, shaped as Grocy 4.7 sends them
 RESOLVED = [
@@ -73,7 +75,6 @@ def mock_client():
     client.get_objects.return_value = []
     client.create_object.return_value = 10
     client.consume_recipe.return_value = None
-    client.add_recipe_to_shopping_list.return_value = None
     return client
 
 
@@ -220,13 +221,6 @@ async def test_recipe_consume_says_grocy_booked_the_product_it_produces(mock_cli
         "Grocy booked 4 of 'Pancake', which it produces.",
     ]
     mock_client.get_object.assert_awaited_once_with("products", 9)
-
-
-async def test_recipe_add_to_shopping(mock_client):
-    with patch("grocy_mcp.core.recipes.resolve_recipe", return_value=1):
-        result = await recipe_add_to_shopping_list(mock_client, "Pancakes")
-        mock_client.add_recipe_to_shopping_list.assert_called_once_with(1)
-        assert result
 
 
 async def test_recipe_create(mock_client):
@@ -433,3 +427,88 @@ async def test_recipe_consume_preview(mock_client):
             "in stock and skips the rest."
         ),
     ]
+
+
+# Adding a recipe to a shopping list: worked out as for the meal plan, at desired servings
+
+
+def _recipe(**fields) -> list[dict]:
+    return [{"id": 7, "name": "Pancakes", "base_servings": 1, "desired_servings": 1, **fields}]
+
+
+async def test_a_product_in_two_rows_is_netted_once_against_stock():
+    # 2 + 1 eggs and 2 in stock: Grocy's own button checks each row alone and orders none
+    client = fake_grocy(
+        [], [recipe_row(7, EGGS, 2), recipe_row(7, EGGS, 1, recipe_pos_id=799)], {EGGS: 2}
+    )
+
+    preview = await recipe_add_to_shopping_list_preview_data(client, "7")
+
+    assert to_buy(preview) == {"Eggs": 1.0}
+    client.add_shopping_list_item.assert_not_called()
+
+
+async def test_the_amounts_go_to_the_list_asked_for_and_raise_its_open_line():
+    lines = [{"id": 40, "product_id": FLOUR, "amount": 1, "shopping_list_id": 2, "done": 0}]
+    rows = [recipe_row(7, EGGS, 3), recipe_row(7, FLOUR, 4)]
+    client = fake_grocy([], rows, stock={FLOUR: 1}, shopping=lines)
+
+    result = await recipe_add_to_shopping_list(client, "7", list_id=2)
+
+    assert result.splitlines() == [
+        "Put on shopping list 2 for 'Pancakes' at 1 serving:",
+        "  Eggs: 3 pieces",
+        "  Flour: 2 pieces",
+    ]
+    client.add_shopping_list_item.assert_awaited_once_with(EGGS, 3.0, 2, qu_id=PACK)
+    client.update_shopping_list_item.assert_awaited_once_with(40, {"amount": 3.0})
+
+
+@pytest.mark.parametrize(
+    ("setting", "first", "second"), [(0, {}, {}), (1, {"Eggs": 2.0}, {"Eggs": 2.0})]
+)
+async def test_a_recipe_not_checked_against_the_list_orders_its_shortfall_each_run(
+    setting, first, second
+):
+    # 3 eggs needed, 1 in stock, 2 on the list: counted, they cover it; not counted, each run
+    # raises the line by the shortfall again, as Grocy's own button does
+    lines = [{"id": 40, "product_id": EGGS, "amount": 2, "shopping_list_id": 1, "done": 0}]
+    client = fake_grocy(
+        [],
+        [recipe_row(7, EGGS, 3)],
+        {EGGS: 1},
+        lines,
+        recipes=_recipe(not_check_shoppinglist=setting),
+    )
+    client.update_shopping_list_item.side_effect = lambda item_id, data: lines[0].update(data)
+
+    preview = await recipe_add_to_shopping_list_preview_data(client, "7")
+    await recipe_add_to_shopping_list(client, "7")
+
+    assert to_buy(preview) == first
+    assert preview["lists_counted"] is not bool(setting)
+    assert bool(preview["warnings"]) is bool(setting)
+    assert to_buy(await recipe_add_to_shopping_list_preview_data(client, "7")) == second
+
+
+async def test_the_rows_count_at_the_recipes_desired_servings():
+    # Grocy resolves the rows at the desired servings already: nothing is scaled again
+    client = fake_grocy(
+        [], [recipe_row(7, EGGS, 6)], recipes=_recipe(base_servings=2, desired_servings=4)
+    )
+
+    preview = await recipe_add_to_shopping_list_preview_data(client, "7")
+
+    assert to_buy(preview) == {"Eggs": 6.0}
+
+
+@pytest.mark.parametrize(
+    ("recipe", "list_id", "message"),
+    [("7", 9, "no shopping list with ID 9"), ("8", 1, "no recipe with ID 8")],
+)
+async def test_an_unknown_list_or_recipe_is_refused(recipe, list_id, message):
+    client = fake_grocy([], [recipe_row(7, EGGS, 3)])
+
+    with pytest.raises(GrocyValidationError, match=message):
+        await recipe_add_to_shopping_list(client, recipe, list_id)
+    client.add_shopping_list_item.assert_not_called()

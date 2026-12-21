@@ -1,0 +1,16 @@
+{
+  "new_recipes": [
+    {
+      "name": "Breakfast Scramble",
+      "base_servings": 1,
+      "ingredients": [
+        {"product": "Eggs", "amount": 4},
+        {"product": "Eggs", "amount": 3},
+        {"product": "Tomatoes", "amount": 6},
+        {"product": "Butter", "amount": 1}
+      ],
+      "includes": [{"recipe": "Fluffy Pancakes", "servings": 1}]
+    }
+  ],
+  "recipe": "Breakfast Scramble"
+}
