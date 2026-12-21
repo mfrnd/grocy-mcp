@@ -92,6 +92,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   orders its whole shortfall each run, as before. The amounts can differ from those of Grocy's
   button
 
+### Fixed
+
+- **The version is reported**: MCP clients were told FastMCP's version as the server's, since
+  none was given. They now get the version of grocy-mcp-ng, which `grocy --version` and
+  `grocy-mcp --version` print as well, as the bug report template asks
+
 ## [0.3.0] - 2026-12-20
 
 Breaking changes, in short: the project is published as `grocy-mcp-ng`, on PyPI and as the image

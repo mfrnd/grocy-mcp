@@ -1,9 +1,11 @@
 """Tests for the MCP server."""
 
 from contextlib import asynccontextmanager
+from importlib import metadata
 from unittest.mock import MagicMock
 
 import pytest
+from fastmcp import Client
 
 from grocy_mcp.mcp.server import create_mcp_server, main
 
@@ -412,3 +414,18 @@ def test_main_refuses_an_unknown_toolset(monkeypatch):
 
     with pytest.raises(SystemExit, match="Unknown toolset 'pantry'. Toolsets: stock, product"):
         main()
+
+
+@pytest.mark.parametrize("mode", ["auto", "legacy"])
+async def test_clients_are_told_the_version_of_the_installed_package(mode):
+    """FastMCP, given no version, reports its own; the MCP protocol eras carry it apart."""
+    async with Client(create_mcp_server(), mode=mode) as client:
+        assert client.server_info.version == metadata.version("grocy-mcp-ng")
+
+
+def test_the_server_prints_its_version(monkeypatch, capsys):
+    monkeypatch.setattr("sys.argv", ["grocy-mcp", "--version"])
+    with pytest.raises(SystemExit) as stopped:
+        main()
+    assert stopped.value.code == 0
+    assert capsys.readouterr().out == f"grocy-mcp-ng {metadata.version('grocy-mcp-ng')}\n"

@@ -2,6 +2,7 @@
 
 import json
 from datetime import datetime
+from importlib import metadata
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -902,3 +903,10 @@ def test_stock_edit_entry_changes_the_opened_state_only_when_asked(flags, opened
 
     _client, entry_id, amount, *_, open_ = edit.await_args.args
     assert (entry_id, amount, open_) == (24, None, opened)
+
+
+def test_the_cli_prints_its_version_without_a_command():
+    result = runner.invoke(app, ["--version"])
+
+    assert result.exit_code == 0
+    assert result.stdout == f"grocy-mcp-ng {metadata.version('grocy-mcp-ng')}\n"
