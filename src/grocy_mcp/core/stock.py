@@ -86,7 +86,7 @@ async def stock_expiring(client: GrocyClient, days: int | None = None) -> str:
         lines.append(f"  [{item.get('id', '?')}] {name} — {short} short")
 
     if not lines:
-        return "No expiring, expired, or missing products found."
+        return "No products due soon, overdue, expired or below minimum stock."
 
     return "\n".join(lines)
 

@@ -398,11 +398,11 @@ def create_mcp_server(
 
     @tool()
     async def stock_info_tool(product: str) -> str:
-        """Get detailed stock information for a single product.
+        """Show detailed stock information for a product.
 
         Returns current amount with stock unit, unopened and opened amounts, the locations
-        that hold the stock, the default location (where new stock goes, not necessarily where
-        it is) and the next best-before date.
+        that hold the stock, the default location (where new stock goes, not necessarily
+        where it is) and the next best-before date.
 
         Args:
             product: Product name (e.g. "Milk") or numeric product ID.
@@ -427,17 +427,17 @@ def create_mcp_server(
         Args:
             product: Product name (e.g. "Milk") or numeric product ID.
             amount: Quantity to add (e.g. 2.0 for two units).
-            price: Optional price paid per stock unit. Stock rows cannot be edited afterwards,
-                   so pass it when adding if it is known.
+            price: Optional price paid per stock unit; stock_edit_entry can correct it
+                later.
             best_before_date: Optional best-before date, YYYY-MM-DD.
-            location_id: Optional location ID to add the stock to (e.g. the freezer), instead
-                         of the product's default location.
-            location: Optional location name or numeric ID, as an alternative to location_id
-                      (do not pass both).
+            location_id: Optional location ID to add the stock to (e.g. the freezer),
+                instead of the product's default location.
+            location: Optional location name or numeric ID, instead of `location_id`
+                (not both).
             purchased_date: Optional purchase date, YYYY-MM-DD.
             shopping_location_id: Optional store (shopping location) ID.
-            note: Optional note stored on the new stock entry (e.g. "from the market"); it
-                  shows in Grocy's stock entries and in stock_entries.
+            note: Optional note stored on the new stock entry (e.g. "from the market");
+                it shows in Grocy's stock entries and in stock_entries.
         """
         async with _get_client() as client:
             return await stock_add(
@@ -462,17 +462,18 @@ def create_mcp_server(
     ) -> str:
         """Consume stock for a product (reduces the quantity on hand).
 
-        Without from_location Grocy picks the entry itself (opened first, then earliest due),
-        which may not be the one actually used. Pass from_location to take from a specific
-        location, e.g. the freezer; if that location holds less than amount, nothing is
-        consumed and the error says where the stock is.
+        Without `from_location` Grocy picks the entry itself (opened first, then earliest
+        due), which may not be the one actually used. Give `from_location` to take from a
+        specific location, e.g. the freezer; if that location holds less than `amount`,
+        nothing is consumed and the error says where the stock is.
 
         Args:
             product: Product name (e.g. "Milk") or numeric product ID.
             amount: Quantity to consume.
-            from_location: Optional location name (e.g. "Freezer") or numeric ID to consume from.
+            from_location: Optional location name (e.g. "Freezer") or numeric ID to
+                consume from.
             spoiled: Mark the consumption as spoiled/wasted, so waste does not look like
-                     normal use in the usage history.
+                normal use in the usage history.
         """
         async with _get_client() as client:
             return await stock_consume(client, product, amount, from_location, spoiled)
@@ -510,8 +511,8 @@ def create_mcp_server(
 
         Args:
             product_group: Optional product group name or numeric ID to filter on.
-            high_churn: Optional; True keeps only products whose high_churn userfield is
-                        set, False only those where it is not.
+            high_churn: Optional: true keeps only products whose high_churn userfield is set,
+                        false only those where it is not.
             location: Optional location name or ID; keeps only products with stock there and
                       adds amount_in_location (their stock at that location).
         """
@@ -538,14 +539,15 @@ def create_mcp_server(
 
     @tool()
     async def stock_usage_stats_tool(product: str, days: int = 90) -> dict:
-        """Summarise a product's usage over a window, so you need not read raw journal lines.
+        """Summarise a product's purchases, consumption and opens over a window of days.
 
-        Returns purchases (count, total amount, dates, total spent and average unit price over the
-        purchases that have a price, with unpriced_purchases and total_spent_is_complete),
-        consumes (count, amount, plus spoiled kept apart), opens, average daily use, the median
-        and last gap in days between consume/open/purchase events, days since the last
-        movement and the current stock. Undone bookings and float-noise rows are ignored.
-        Unlike stock_journal this is not limited to the 50 most recent entries.
+        Returns purchases (count, total amount, dates, total spent and average unit price
+        over the purchases that have a price, with unpriced_purchases and
+        total_spent_is_complete), consumes (count, amount, plus spoiled kept apart), opens,
+        average daily use, the median and last gap in days between consume/open/purchase
+        events, days since the last movement and the current stock. Undone bookings and
+        float-noise rows are ignored. Unlike stock_journal this is not limited to the 50
+        most recent entries.
 
         Args:
             product: Product name or numeric product ID.
@@ -565,15 +567,16 @@ def create_mcp_server(
         open: bool | None = None,
     ) -> str:
         """Correct one stock entry: amount, best-before date, price, purchase date, location
+
         or opened state. This rewrites stock history, so confirm with the user before using it.
 
-        Only the fields you pass change. Find entry IDs with stock_entries. To remove
-        stock use stock_consume; to reverse a booking use stock_undo. The edit is
-        coordinated with this server's other stock tools; if the entry was changed by something
-        else (a recipe consumption, the Grocy UI) between reading and writing, nothing is
-        written and you are asked to list the entries and retry. Entry IDs are not stable (any
-        booking, including undo and inventory, can replace or split entries), so take the ID
-        from a fresh stock_entries call.
+        Only the fields given change. Find entry IDs with stock_entries. To remove stock use
+        stock_consume; to reverse a booking use stock_undo. In the MCP server the edit is
+        coordinated with the other stock tools; if the entry was changed by something else
+        (a recipe consumption, the Grocy UI) between reading and writing, nothing is written
+        and the error asks to list the entries again and retry. Entry IDs are not stable
+        (any booking, including undo and inventory, can replace or split entries), so take
+        the ID from a fresh stock_entries call.
 
         Args:
             entry_id: Stock entry ID (from stock_entries).
@@ -614,18 +617,19 @@ def create_mcp_server(
     ) -> str:
         """Move stock of a product to a different storage location.
 
-        Grocy needs the source location. If from_location is omitted, the single location
-        that currently holds stock is used; if the stock is spread over several locations the
-        tool returns an error listing them, and from_location must be given.
+        Grocy needs the source location. Without `from_location`, the single location that
+        currently holds stock is used; if the stock is spread over several locations the
+        error lists them, and `from_location` must be given.
 
-        To move one particular entry (e.g. the pack that is due first), pass its entry_id from
-        stock_entries; its location is the source. Entry IDs change with every booking, so
-        list the entries right before.
+        To move one particular entry (e.g. the pack that is due first), give its `entry_id`
+        from stock_entries; its location is the source. Entry IDs change with every booking,
+        so list the entries right before.
 
         Args:
             product: Product name (e.g. "Milk") or numeric product ID.
             amount: Quantity to transfer.
-            to_location: Destination location name (e.g. "Fridge") or numeric location ID.
+            to_location: Destination location name (e.g. "Fridge") or numeric location
+                ID.
             from_location: Optional source location name or numeric ID.
             entry_id: Optional stock entry to take the stock from, from stock_entries.
         """
@@ -640,22 +644,23 @@ def create_mcp_server(
     ) -> str:
         """Correct the stock level for a product by setting an absolute quantity.
 
-        Use this when the actual count differs from what Grocy shows — e.g. after
-        a manual count. This replaces the current amount, not adds to it.
+        Use this when the actual count differs from what Grocy shows — e.g. after a manual
+        count. This replaces the current amount, not adds to it.
 
-        When the amount goes down Grocy chooses the units itself: opened ones first, then the
-        earliest best-before date, then the earliest purchase date, whatever their location (a
-        location cannot be given). The reply names the locations that lost stock; to take stock
-        from one specific location use stock_consume with from_location instead. Pass
-        opened_amount to end up with the right split (e.g. new_amount=2, opened_amount=1 for
-        one unopened and one opened pack). The reply always shows the resulting unopened and
-        opened amounts. Grocy cannot un-open units: if more are open than opened_amount, the
-        reply says so.
+        When the amount goes down Grocy chooses the units itself: opened ones first, then
+        the earliest best-before date, then the earliest purchase date, whatever their
+        location (a location cannot be given). The reply names the locations that lost
+        stock; to take stock from one specific location use stock_consume with from_location
+        instead. Give `opened_amount` for the right split: 2 in all with 1 opened leaves one
+        unopened and one opened pack. The reply always shows the resulting unopened and
+        opened amounts. Grocy cannot un-open units: if more are open than `opened_amount`,
+        the reply says so.
 
         Args:
             product: Product name (e.g. "Milk") or numeric product ID.
             new_amount: The corrected total stock quantity.
-            opened_amount: Optional number of units that should be opened (0 to new_amount).
+            opened_amount: Optional number of units that should be opened, from 0 to
+                `new_amount`.
         """
         async with _get_client() as client:
             return await stock_inventory(client, product, new_amount, opened_amount)
@@ -678,14 +683,14 @@ def create_mcp_server(
     async def stock_search_tool(query: str, include_userfields: bool = False) -> str:
         """Search for products by name substring or barcode.
 
-        Returns matching product names and IDs. Use this when you are not sure
-        of the exact product name. For a direct barcode lookup with stock details,
-        use stock_barcode instead.
+        Returns matching product names and IDs. Use this when you are not sure of the exact
+        product name. For a direct barcode lookup with stock details, use stock_barcode
+        instead.
 
-        Product names are in English; household-language terms (e.g. Danish "hakket") live in
-        userfields such as ai_notes and the store link. Set include_userfields to match the
-        query against those too (case-insensitive, URL-encoded text such as %C3%B8 is decoded);
-        matching products say which userfield matched.
+        Product names are in English; household-language terms (e.g. Danish "hakket") live
+        in userfields such as ai_notes and the store link. With `include_userfields` it
+        matches the query against those too (case-insensitive, URL-encoded text such as
+        %C3%B8 is decoded); matching products say which userfield matched.
 
         Args:
             query: Search string to match against product names and barcodes.
@@ -748,20 +753,20 @@ def create_mcp_server(
     ) -> str:
         """Add a product, or a free-text note-only line, to the shopping list.
 
-        For things that have no Grocy product (e.g. "Spinat 300 g (Tue)") leave product out and
-        pass only note. The reply contains the new item ID. With skip_if_present nothing is
-        added when the product (or an identical note) is already on the list, and the reply
-        says which item matched.
+        For things that have no Grocy product (e.g. "Spinat 300 g (Tue)") leave out
+        `product` and give only `note`. The reply contains the new item ID. With
+        `skip_if_present` nothing is added when the product (or an identical note) is
+        already on the list, and the reply says which item matched.
 
         Args:
-            product: Product name (e.g. "Butter") or numeric product ID. Optional when note is
-                     given.
+            product: Product name (e.g. "Butter") or numeric product ID. Optional when
+                `note` is given.
             amount: Quantity to buy (default 1).
             list_id: Shopping list ID (default 1).
-            note: Free-text note: a comment on a product ("salted"), or the whole line when
-                  there is no product.
-            skip_if_present: Do nothing if the product (or identical note-only text) is already
-                             on this list.
+            note: Free-text note: a comment on a product ("salted"), or the whole line
+                when there is no product.
+            skip_if_present: Do nothing if the product (or identical note-only text) is
+                already on this list.
         """
         async with _get_client() as client:
             return await shopping_list_add(client, product, amount, list_id, note, skip_if_present)
@@ -807,11 +812,11 @@ def create_mcp_server(
     async def shopping_list_add_below_min_stock_tool(list_id: int = 1) -> str:
         """Add all products that are below their minimum stock level to the shopping list.
 
-        This is a bulk operation — it scans all products and adds any that are
-        below their configured minimum stock quantity.
+        This is a bulk operation — it scans all products and adds any that are below their
+        configured minimum stock quantity.
 
         Args:
-            list_id: Shopping list ID to add missing products to (default 1).
+            list_id: Shopping list ID to add them to (default 1).
         """
         async with _get_client() as client:
             return await shopping_list_add_below_min_stock(client, list_id)
@@ -820,8 +825,7 @@ def create_mcp_server(
     async def shopping_list_set_amount_tool(item_id: int, amount: float) -> str:
         """Change the quantity for a shopping list item.
 
-        A simpler alternative to shopping_list_update when you only
-        need to change the amount.
+        A simpler alternative to shopping_list_update when only the amount changes.
 
         Args:
             item_id: The shopping list item ID (from shopping_list_view).
@@ -834,8 +838,7 @@ def create_mcp_server(
     async def shopping_list_set_note_tool(item_id: int, note: str) -> str:
         """Set or update the note on a shopping list item.
 
-        A simpler alternative to shopping_list_update when you only
-        need to change the note.
+        A simpler alternative to shopping_list_update when only the note changes.
 
         Args:
             item_id: The shopping list item ID (from shopping_list_view).
@@ -904,13 +907,13 @@ def create_mcp_server(
         """Consume stock for all ingredients of a recipe, as when it was cooked.
 
         When an ingredient is short, nothing is consumed and the shortfall is listed, unless
-        allow_partial is set: Grocy itself deducts what is in stock of each ingredient and skips
-        the rest without an error. Grocy checks each ingredient against the whole stock, so
-        ingredients drawing on the same stock (one product in two rows, a parent product and its
-        child) can each pass and still be short together. recipe_consume_preview shows what
-        would be deducted. An ingredient set in Grocy not to be checked for stock never refuses;
-        the result names it. When the recipe produces a product, Grocy books it, and the result
-        says so.
+        `allow_partial` is set: Grocy itself deducts what is in stock of each ingredient and
+        skips the rest without an error. Grocy checks each ingredient against the whole
+        stock, so ingredients drawing on the same stock (one product in two rows, a parent
+        product and its child) can each pass and still be short together.
+        recipe_consume_preview shows what would be deducted. An ingredient set in Grocy not
+        to be checked for stock never refuses; the result names it. When the recipe produces
+        a product, Grocy books it, and the result says so.
 
         Args:
             recipe: Recipe name (e.g. "Spaghetti Bolognese") or numeric recipe ID.
@@ -998,7 +1001,7 @@ def create_mcp_server(
             name: New name (omit to keep current).
             description: New description (omit to keep current). It replaces the whole
                 description: to keep formatting Markdown cannot say, read it with
-                description_format "html" and give it back as "html".
+                `description_format` "html" and give it back as "html".
             description_format: How the description is given: "markdown" (the default),
                 "plain" (line breaks kept) or "html", stored as it is. Grocy keeps HTML.
         """
@@ -1051,22 +1054,22 @@ def create_mcp_server(
         userfields_match: dict[str, str] | None = None,
         userfields_contains: dict[str, str] | None = None,
     ) -> list[dict]:
-        """List all products as full JSON including their userfields, in one request.
+        """List products with all their fields and userfields, filtered by userfield if asked.
 
         Each product has a 'userfields' object (e.g. ai_notes, bilkatogo_ids, high_churn,
         mealieId). Read-only.
 
         Args:
-            fields: Optional keys to keep, e.g. ["id", "name", "userfields.bilkatogo_ids"].
-                    All keys are returned when omitted.
+            fields: Optional keys to keep, e.g. ["id", "name",
+                "userfields.bilkatogo_ids"]. All keys are returned when omitted.
             userfields_set: Optional userfield names that must be non-empty, e.g.
-                            ["bilkatogo_ids"] returns only products that have that value.
-            userfields_match: Optional {userfield: value}; the value must equal one of the
-                              comma-separated tokens of the userfield (whitespace trimmed,
-                              case-insensitive). {"bilkatogo_ids": "19753"} finds the product
-                              with "19753,41377" or "19856, 19753" but not "119753".
-            userfields_contains: Optional {userfield: text}; case-insensitive substring match
-                                 (URL-encoded values are decoded), e.g. {"ai_notes": "hakket"}.
+                ["bilkatogo_ids"] returns only products that have that value.
+            userfields_match: Optional {userfield: value}; the value must equal one of
+                the comma-separated tokens of the userfield (whitespace trimmed,
+                case-insensitive). {"bilkatogo_ids": "19753"} finds the product with
+                "19753,41377" or "19856, 19753" but not "119753".
+            userfields_contains: Optional {userfield: text}; case-insensitive substring
+                match (URL-encoded values are decoded), e.g. {"ai_notes": "hakket"}.
         """
         async with _get_client() as client:
             return await product_list_data(
@@ -1086,22 +1089,25 @@ def create_mcp_server(
     ) -> dict:
         """Create a complete product in one call, checking unit, location and duplicates.
 
-        The stock unit cannot be changed once a product has had stock, so settle name, unit and
-        location first. Unit, location and product group are given by name or ID and must exist
-        (the error lists the valid values). Before creating, existing products are searched for
-        the same or a near-duplicate name (ignoring case and word order); if any are found
-        nothing is created and the candidates are returned: use one of them, or pass force=true.
+        The stock unit cannot be changed once a product has had stock, so settle name, unit
+        and location first. Unit, location and product group are given by name or ID and
+        must exist (the error lists the valid values). Before creating, existing products
+        are searched for the same or a near-duplicate name (ignoring case and word order);
+        if any are found nothing is created and the candidates are returned: use one of
+        them, or set `force`.
 
         Args:
             name: Product name (generic-first, e.g. "Milk, whole").
-            stock_unit: Quantity unit name or ID used for stock, purchase, consume and price.
+            stock_unit: Quantity unit name or ID used for stock, purchase, consume and
+                price.
             location: Default location name or ID.
             product_group: Optional product group name or ID.
-            default_best_before_days: Optional default best-before days (-1 = never expires).
+            default_best_before_days: Optional default best-before days (-1 = never
+                expires).
             min_stock_amount: Optional minimum stock amount.
             userfields: Optional {userfield: value}, e.g. {"bilkatogo_ids": "19753",
-                        "ai_notes": "...", "high_churn": 1}. A null value means "not known"
-                        and is skipped.
+                "ai_notes": "...", "high_churn": 1}. A null value means "not known" and
+                is skipped.
             force: Create even if a near-duplicate name exists.
         """
         async with _get_client() as client:
@@ -1197,17 +1203,18 @@ def create_mcp_server(
     ) -> str:
         """Create a new chore in Grocy, optionally on a schedule.
 
-        Example, every other Monday: period_type "weekly", period_interval 2,
-        weekdays ["monday"].
+        Example, every other Monday: `period_type` weekly, `period_interval` 2, `weekdays`
+        monday.
 
         Args:
             name: Name for the chore (e.g. "Clean bathroom").
-            period_type: "manually" (no schedule), "hourly", "daily", "weekly", "monthly",
-                         "yearly" or "adaptive" (from how often it was done before).
+            period_type: "manually" (no schedule), "hourly", "daily", "weekly",
+                "monthly", "yearly" or "adaptive" (from how often it was done before).
             period_interval: Repeat every this many hours, days, weeks, months or years.
             weekdays: English day names; required for "weekly".
             day_of_month: 1 to 31; required for "monthly".
-            start_date: First due date (YYYY-MM-DD); now on the Grocy server when omitted.
+            start_date: First due date (YYYY-MM-DD); now on the Grocy server when
+                omitted.
             description: Optional description.
         """
         async with _get_client() as client:
@@ -1256,7 +1263,7 @@ def create_mcp_server(
         By default shows only incomplete tasks.
 
         Args:
-            show_done: If true, also include completed tasks.
+            show_done: Also include completed tasks.
         """
         async with _get_client() as client:
             return await task_list(client, show_done)
@@ -1333,16 +1340,17 @@ def create_mcp_server(
     ) -> str:
         """Add an entry to the meal plan.
 
-        Either specify a recipe or a free-text note (or both). A recipe is planned at servings,
-        or at its base servings, as Grocy's own form plans it.
+        Either specify a recipe or a free-text note (or both). A recipe is planned at
+        `servings`, or at its base servings, as Grocy's own form plans it.
 
         Args:
             day: Date in YYYY-MM-DD format (e.g. "2026-04-05").
             recipe: Optional recipe name or ID to schedule.
             note: Optional free-text note (e.g. "Eat out" or "Leftovers").
             type: Optional entry type (e.g. "recipe", "note"); from what is given when
-                  omitted.
-            servings: Servings to plan the recipe at; the recipe's base servings when omitted.
+                omitted.
+            servings: Servings to plan the recipe at; the recipe's base servings when
+                omitted.
         """
         async with _get_client() as client:
             return await meal_plan_add(client, day, recipe, note, type, servings)
@@ -1388,7 +1396,7 @@ def create_mcp_server(
         end_date: str | None = None,
         section_id: int | None = None,
     ) -> dict:
-        """Return a structured meal-plan summary with recipe and section names.
+        """Summarise the meal plan over a date range, with recipe and section names.
 
         Args:
             start_date: Optional start date filter in YYYY-MM-DD format.
@@ -1402,32 +1410,54 @@ def create_mcp_server(
 
     @tool()
     async def catalog_list_tool(entity: str, query: str | None = None) -> list[dict]:
-        """List first-class catalog and metadata entities.
+        """List the records of a catalog entity: the shopping lists, stores, units and the like.
 
-        Supported entities include shopping_lists, shopping_locations,
-        quantity_units, quantity_unit_conversions, product_groups,
-        task_categories, meal_plan_sections, products_last_purchased,
-        and products_average_price.
+        Catalog entities: shopping_lists, shopping_locations, quantity_units,
+        quantity_unit_conversions, product_groups, task_categories, meal_plan_sections,
+        products_last_purchased and products_average_price. Products, recipes, chores,
+        locations and tasks have tools and commands of their own.
+
+        Args:
+            entity: Catalog entity, as Grocy names it, e.g. shopping_lists.
+            query: Optional text a record must hold in one of its fields.
         """
         async with _get_client() as client:
             return await catalog_list_data(client, entity, query)
 
     @tool()
     async def catalog_details_tool(entity: str, obj_id: int) -> dict:
-        """Return details for a first-class catalog entity record."""
+        """Show one record of a catalog entity.
+
+        Args:
+            entity: Catalog entity, as Grocy names it, e.g. shopping_lists.
+            obj_id: Record ID.
+        """
         async with _get_client() as client:
             return await catalog_details_data(client, entity, obj_id)
 
     @tool()
     async def catalog_create_tool(entity: str, data: str) -> str:
-        """Create a record in a writable first-class catalog entity."""
+        """Create a record in a catalog entity, e.g. a product group or a unit.
+
+        Args:
+            entity: Catalog entity that can be written, e.g. product_groups;
+                products_last_purchased and products_average_price are read-only.
+            data: JSON object of the new record's fields, e.g. '{"name": "Spices"}'.
+        """
         parsed_data = _parse_json_arg(data, "data")
         async with _get_client() as client:
             return await catalog_create(client, entity, parsed_data)
 
     @tool()
     async def catalog_update_tool(entity: str, obj_id: int, data: str) -> str:
-        """Update a record in a writable first-class catalog entity."""
+        """Update a record in a catalog entity; only the fields given change.
+
+        Args:
+            entity: Catalog entity that can be written, e.g. product_groups;
+                products_last_purchased and products_average_price are read-only.
+            obj_id: Record ID.
+            data: JSON object of the fields to change, e.g. '{"name": "Herbs"}'.
+        """
         parsed_data = _parse_json_arg(data, "data")
         async with _get_client() as client:
             return await catalog_update(client, entity, obj_id, parsed_data)
@@ -1436,25 +1466,33 @@ def create_mcp_server(
 
     @tool()
     async def battery_list_tool() -> list[dict]:
-        """List batteries with next estimated charge times."""
+        """List batteries with their next estimated charge time."""
         async with _get_client() as client:
             return await battery_list_data(client)
 
     @tool()
     async def battery_details_tool(battery: str) -> dict:
-        """Return detailed information for a battery by name or ID."""
+        """Show a battery: when it was last charged, how often, and when it is due next.
+
+        Args:
+            battery: Battery name or numeric battery ID.
+        """
         async with _get_client() as client:
             return await battery_details_data(client, battery)
 
     @tool()
     async def battery_due_tool(days: int = 7) -> list[dict]:
-        """Return batteries due within the next given number of days."""
+        """List batteries due for charging within the next days.
+
+        Args:
+            days: Days ahead that count as due (default 7).
+        """
         async with _get_client() as client:
             return await battery_due_data(client, days)
 
     @tool()
     async def battery_overdue_tool() -> list[dict]:
-        """Return batteries that are already overdue for charging."""
+        """List batteries that are already overdue for charging."""
         async with _get_client() as client:
             return await battery_overdue_data(client)
 
@@ -1473,13 +1511,21 @@ def create_mcp_server(
 
     @tool()
     async def battery_history_tool(battery: str) -> list[dict]:
-        """Return charge-cycle history for a battery."""
+        """List a battery's charge cycles, newest first.
+
+        Args:
+            battery: Battery name or numeric battery ID.
+        """
         async with _get_client() as client:
             return await battery_history_data(client, battery)
 
     @tool()
     async def battery_undo_cycle_tool(cycle_id: int) -> str:
-        """Undo a tracked battery charge cycle."""
+        """Undo a tracked battery charge cycle.
+
+        Args:
+            cycle_id: Charge-cycle ID, as battery_history lists it.
+        """
         async with _get_client() as client:
             return await battery_undo_cycle(client, cycle_id)
 
@@ -1490,7 +1536,14 @@ def create_mcp_server(
         charge_interval_days: int = 0,
         description: str = "",
     ) -> str:
-        """Create a battery object."""
+        """Create a battery.
+
+        Args:
+            name: Battery name.
+            used_in: Optional text saying what the battery is used in.
+            charge_interval_days: Days between charges; 0 (the default) tracks no interval.
+            description: Optional description.
+        """
         async with _get_client() as client:
             return await battery_create(client, name, used_in, charge_interval_days, description)
 
@@ -1502,7 +1555,15 @@ def create_mcp_server(
         charge_interval_days: int | None = None,
         description: str | None = None,
     ) -> str:
-        """Update a battery object."""
+        """Update a battery; only the fields given change.
+
+        Args:
+            battery: Battery name or numeric battery ID.
+            name: Optional new name.
+            used_in: Optional new text saying what the battery is used in.
+            charge_interval_days: Optional new number of days between charges; 0 tracks none.
+            description: Optional new description.
+        """
         async with _get_client() as client:
             return await battery_update(
                 client, battery, name, used_in, charge_interval_days, description
@@ -1531,14 +1592,15 @@ def create_mcp_server(
     async def equipment_details_tool(
         equipment: str, description_format: DescriptionFormat = "markdown"
     ) -> dict:
-        """Return details for an equipment item by name or ID.
+        """Show an equipment item with its description.
 
         Args:
             equipment: Equipment name or numeric ID.
             description_format: How the description is shown: "markdown" (the default),
-                "plain" or "html", Grocy's own value. Markdown and plain text are converted
-                from Grocy's HTML as far as they can say it: underline, colours, font sizes and
-                alignment become plain text, an embedded video a link.
+                "plain" or "html", Grocy's own value. Markdown and plain text are
+                converted from Grocy's HTML as far as they can say it: underline,
+                colours, font sizes and alignment become plain text, an embedded video a
+                link.
         """
         async with _get_client() as client:
             return await equipment_details_data(client, equipment, description_format)
@@ -1572,9 +1634,9 @@ def create_mcp_server(
         Args:
             equipment: Equipment name or numeric ID.
             name: Optional new name.
-            description: Optional new description. It replaces the whole
-                description: to keep formatting Markdown cannot say, read it with
-                description_format "html" and give it back as "html".
+            description: Optional new description. It replaces the whole description: to
+                keep formatting Markdown cannot say, read it with `description_format`
+                "html" and give it back as "html".
             description_format: How the description is given: "markdown" (the default),
                 "plain" (line breaks kept) or "html", stored as it is. Grocy keeps HTML.
         """
@@ -1588,7 +1650,7 @@ def create_mcp_server(
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> dict:
-        """Return a read-only planning summary across tasks, chores, batteries, and meal plan.
+        """Show what is planned: tasks, chores, batteries and meals, in one read-only view.
 
         Args:
             start_date: Optional start date filter (YYYY-MM-DD, inclusive).
@@ -1599,13 +1661,13 @@ def create_mcp_server(
 
     @tool()
     async def calendar_ical_tool() -> dict:
-        """Return the raw Grocy iCal export."""
+        """Show Grocy's calendar as raw iCal."""
         async with _get_client() as client:
             return {"content": await calendar_ical(client)}
 
     @tool()
     async def calendar_sharing_link_tool() -> dict:
-        """Return the public Grocy iCal sharing link."""
+        """Show the public link to Grocy's iCal calendar."""
         async with _get_client() as client:
             return await client.get_calendar_sharing_link()
 
@@ -1619,7 +1681,17 @@ def create_mcp_server(
         best_fit_width: int | None = None,
         best_fit_height: int | None = None,
     ) -> dict:
-        """Download a Grocy-managed file as base64 content."""
+        """Download a file that Grocy stores, e.g. a product picture.
+
+        The tool returns the content base64-encoded; the command writes it to a file.
+
+        Args:
+            group: Grocy file group, e.g. productpictures or recipepictures.
+            file_name: File name as Grocy shows it.
+            force_picture: Serve the file as a picture even if Grocy would not.
+            best_fit_width: Optional width to scale a picture down to.
+            best_fit_height: Optional height to scale a picture down to.
+        """
         async with _get_client() as client:
             return await file_download_data(
                 client, group, file_name, force_picture, best_fit_width, best_fit_height
@@ -1627,13 +1699,24 @@ def create_mcp_server(
 
     @tool()
     async def file_upload_tool(group: str, file_name: str, content_base64: str) -> dict:
-        """Upload a Grocy-managed file from base64 content."""
+        """Upload a file for Grocy to store, e.g. a product picture.
+
+        Args:
+            group: Grocy file group, e.g. productpictures or recipepictures.
+            file_name: File name to store it under.
+            content_base64: The file's content, base64-encoded.
+        """
         async with _get_client() as client:
             return await file_upload_data(client, group, file_name, content_base64)
 
     @tool()
     async def file_delete_tool(group: str, file_name: str) -> str:
-        """Delete a Grocy-managed file."""
+        """Delete a file that Grocy stores.
+
+        Args:
+            group: Grocy file group, e.g. productpictures or recipepictures.
+            file_name: File name as Grocy shows it.
+        """
         async with _get_client() as client:
             return await file_delete(client, group, file_name)
 
@@ -1641,37 +1724,57 @@ def create_mcp_server(
 
     @tool()
     async def print_stock_entry_label_tool(entry_id: int) -> str:
-        """Trigger printing of a stock-entry label."""
+        """Print the label of a stock entry on Grocy's label printer.
+
+        Args:
+            entry_id: Stock entry ID, as stock_entries lists it.
+        """
         async with _get_client() as client:
             return await print_stock_entry_label(client, entry_id)
 
     @tool()
     async def print_product_label_tool(product: str) -> str:
-        """Trigger printing of a product label."""
+        """Print a product's label on Grocy's label printer.
+
+        Args:
+            product: Product name or numeric product ID.
+        """
         async with _get_client() as client:
             return await print_product_label(client, product)
 
     @tool()
     async def print_recipe_label_tool(recipe: str) -> str:
-        """Trigger printing of a recipe label."""
+        """Print a recipe's label on Grocy's label printer.
+
+        Args:
+            recipe: Recipe name or numeric recipe ID.
+        """
         async with _get_client() as client:
             return await print_recipe_label(client, recipe)
 
     @tool()
     async def print_chore_label_tool(chore: str) -> str:
-        """Trigger printing of a chore label."""
+        """Print a chore's label on Grocy's label printer.
+
+        Args:
+            chore: Chore name or numeric chore ID.
+        """
         async with _get_client() as client:
             return await print_chore_label(client, chore)
 
     @tool()
     async def print_battery_label_tool(battery: str) -> str:
-        """Trigger printing of a battery label."""
+        """Print a battery's label on Grocy's label printer.
+
+        Args:
+            battery: Battery name or numeric battery ID.
+        """
         async with _get_client() as client:
             return await print_battery_label(client, battery)
 
     @tool()
     async def print_shopping_list_thermal_tool() -> str:
-        """Trigger thermal printing of the shopping list."""
+        """Print the shopping list on Grocy's thermal printer."""
         async with _get_client() as client:
             return await print_shopping_list_thermal(client)
 
@@ -1684,32 +1787,41 @@ def create_mcp_server(
         limit: int = 10,
         description_length: int = LIST_DESCRIPTION_LENGTH,
     ) -> list[dict]:
-        """Search products, recipes, chores, locations, tasks, or supported metadata domains.
+        """Find products, recipes, chores, locations, tasks, equipment or catalog records by name.
 
-        Finds the exact names the other tools take. Candidates are ranked by name: the exact
-        name first, then names that start with the query, names with a word that starts with
-        it, names that hold it, and names spelt nearly like it; then items that hold it in
-        another field. Each candidate's "match" says which.
+        Finds the exact names the other tools and commands take. Candidates are ranked by
+        name: the exact name first, then names that start with the query, names with a word
+        that starts with it, names that hold it, and names spelt nearly like it; then items
+        that hold it in another field. Each candidate's "match" says which.
 
         Args:
-            entity: The domain to search, e.g. products or recipes.
+            entity: Entity to search: products, recipes, chores, locations, tasks,
+                equipment or a catalog entity such as shopping_lists.
             query: Text to look for, by name first, then in any field.
             limit: The most candidates returned.
-            description_length: The most characters of each description in a summary, as one line
-                of plain text (default 100); 0 leaves them out.
+            description_length: The most characters of each description in a summary, as
+                one line of plain text (default 100); 0 leaves them out.
         """
         async with _get_client() as client:
             return await discover_candidates_data(client, entity, query, limit, description_length)
 
     @tool()
     async def discover_describe_tool(entity: str) -> dict:
-        """Describe a Grocy entity and its discovered fields."""
+        """Describe a Grocy entity: whether it can be written, and the fields its records have.
+
+        Args:
+            entity: Grocy entity name, e.g. products or quantity_units.
+        """
         async with _get_client() as client:
             return await discover_describe_data(client, entity)
 
     @tool()
     async def discover_fields_tool(entity: str) -> dict:
-        """Return discovered sample fields for a Grocy entity."""
+        """List the fields that the records of a Grocy entity have, with sample values.
+
+        Args:
+            entity: Grocy entity name, e.g. products or quantity_units.
+        """
         async with _get_client() as client:
             return await discover_fields_data(client, entity)
 
@@ -1719,9 +1831,9 @@ def create_mcp_server(
     async def system_info_tool() -> str:
         """Show Grocy server version, PHP version, SQLite version, time zone and local time.
 
-        Useful for verifying connectivity and checking compatibility. Grocy's times, as the other
-        tools return them, are in this time zone without an offset; the local time says what now,
-        today and yesterday are for this Grocy.
+        Useful for verifying connectivity and checking compatibility. Grocy's times, as the
+        other tools and commands give them, are in this time zone without an offset; the
+        local time says what now, today and yesterday are for this Grocy.
         """
         async with _get_client() as client:
             return await system_info(client)
@@ -1732,17 +1844,17 @@ def create_mcp_server(
     async def entity_list_tool(entity: str) -> str:
         """List all objects of a Grocy entity type.
 
-        This is a generic tool for browsing any Grocy data table. Some entities are
-        read-only views and cannot be changed with the entity create/update/delete tools:
-        stock, stock_log, stock_current_locations, chores_log, products_last_purchased,
+        Reads any Grocy data table. Some entities are read-only views and cannot be changed
+        with entity_create, entity_update or entity_delete: stock, stock_log,
+        stock_current_locations, chores_log, products_last_purchased,
         products_average_price, quantity_unit_conversions_resolved, recipes_pos_resolved,
         battery_charge_cycles, product_barcodes_view and permission_hierarchy. Change stock
         with the stock_* tools (stock_add, stock_transfer, ...).
 
         Args:
             entity: Entity type name. Common values: 'products', 'locations',
-                    'product_groups', 'quantity_units', 'shopping_list',
-                    'recipes', 'chores', 'batteries', 'tasks'.
+                'product_groups', 'quantity_units', 'shopping_list', 'recipes',
+                'chores', 'batteries', 'tasks'.
         """
         async with _get_client() as client:
             return await entity_list(client, entity)
@@ -1751,14 +1863,14 @@ def create_mcp_server(
     async def entity_create_tool(entity: str, data: str) -> str:
         """Create a new object of any Grocy entity type.
 
-        This is a low-level tool — prefer the domain-specific create tools
-        (recipe_create, chore_create) when available.
+        Prefer the create command of the entity's own group where there is one, such as
+        recipe_create or chore_create.
 
         Args:
             entity: Entity type name (e.g. 'products', 'locations', 'tasks').
-            data: JSON object with fields for the new entity. Required fields vary
-                  by entity type. Example for products: '{"name": "Oat Milk"}'.
-                  Example for locations: '{"name": "Pantry", "is_freezer": 0}'.
+            data: JSON object with fields for the new entity. Required fields vary by
+                entity type. Example for products: '{"name": "Oat Milk"}'. Example for
+                locations: '{"name": "Pantry", "is_freezer": 0}'.
         """
         parsed_data = _parse_json_arg(data, "data")
         async with _get_client() as client:
@@ -1768,16 +1880,15 @@ def create_mcp_server(
     async def entity_update_tool(entity: str, obj_id: int, data: str) -> str:
         """Update an existing Grocy entity object by its ID.
 
-        Only the fields provided in data are changed; other fields are left as-is.
-        Read-only views such as 'stock' (listed by entity_list) cannot be updated;
-        use the stock_* tools for stock. A 'userfields' key is rejected: use
-        entity_set_userfields for userfields.
+        Only the fields given in `data` change; other fields are left as-is. Read-only views
+        such as 'stock' (listed by entity_list) cannot be updated; use the stock_* tools for
+        stock. A 'userfields' key is rejected: use entity_set_userfields for userfields.
 
         Args:
             entity: Entity type name (e.g. 'products', 'locations').
             obj_id: The object ID to update (use entity_list to find IDs).
-            data: JSON object with fields to update.
-                  Example: '{"name": "Updated Name", "description": "New desc"}'.
+            data: JSON object with fields to update. Example: '{"name": "Updated Name",
+                "description": "New desc"}'.
         """
         parsed_data = _parse_json_arg(data, "data")
         async with _get_client() as client:
@@ -1798,16 +1909,16 @@ def create_mcp_server(
     async def entity_set_userfields_tool(entity: str, obj_id: int, data: str) -> str:
         """Set userfield values on an existing Grocy entity object.
 
-        This is for custom userfields only (the ones configured under
-        Manage master data > Userfields in Grocy), not regular entity fields —
-        use entity_update for those. Userfield names are passed without
-        any 'userfield_' prefix. Only the fields provided in data are changed.
+        This is for custom userfields only (the ones configured under Manage master data >
+        Userfields in Grocy), not regular entity fields — use entity_update for those.
+        Userfield names are passed without any 'userfield_' prefix. Only the userfields
+        given in `data` change.
 
         Args:
             entity: Entity type name (e.g. 'products', 'locations').
             obj_id: The object ID to update (use entity_list to find IDs).
-            data: JSON object of userfield name -> value.
-                  Example: '{"ai_notes": "Prefer paprika flavour"}'.
+            data: JSON object of userfield name -> value. Example: '{"ai_notes": "Prefer
+                paprika flavour"}'.
         """
         parsed_data = _parse_json_arg(data, "data")
         if not isinstance(parsed_data, dict) or not parsed_data:
@@ -1852,16 +1963,16 @@ def create_mcp_server(
     async def workflow_stock_intake_apply_tool(items: str) -> dict:
         """Apply confirmed stock additions using explicit Grocy product IDs.
 
-        Apply only confirmed IDs from a prior preview step. This tool does not
-        resolve names implicitly. Items are added in order; at the first that fails the tool
-        stops, and its error names the items already added, which must not be sent again, and
-        the items not attempted (positions counted from 0).
+        Apply only confirmed IDs from a prior preview step. Names are not resolved. Items
+        are added in order; at the first that fails it stops, and its error names the items
+        already added, which must not be sent again, and the items not attempted (positions
+        counted from 0).
 
         Args:
-            items: JSON array of confirmed apply items, each with product_id and amount, and
-                optionally price (per stock unit), best_before_date and
-                purchased_date (YYYY-MM-DD), location_id, shopping_location_id and note. Example:
-                '[{"product_id": 39, "amount": 1, "price": 15.5}]'.
+            items: JSON array of confirmed apply items, each with product_id and amount,
+                and optionally price (per stock unit), best_before_date and
+                purchased_date (YYYY-MM-DD), location_id, shopping_location_id and note.
+                Example: '[{"product_id": 39, "amount": 1, "price": 15.5}]'.
         """
         parsed_items = _parse_json_arg(items, "items")
         async with _get_client() as client:
@@ -1871,10 +1982,11 @@ def create_mcp_server(
     async def workflow_stock_apply_tool(actions: str) -> dict:
         """Apply several stock actions in one call: consume, open, inventory and transfer.
 
-        Use this after the user confirms a batch (e.g. a stock check-in) instead of calling the
-        single-product tools one after another. Actions run in the order given. A failing
-        action does not abort the others: each gets its own result with ok true/false and a
-        message or error, and applied_count/failed_count say exactly what was applied.
+        Use this after the user confirms a batch (e.g. a stock check-in) instead of calling
+        the single-product tools or commands one after another. Actions run in the order
+        given. A failing action does not abort the others: each gets its own result with ok
+        true/false and a message or error, and applied_count/failed_count say exactly what
+        was applied.
 
         Args:
             actions: JSON array; each item has "action" and "product" (name or ID):
@@ -1884,7 +1996,7 @@ def create_mcp_server(
                 {"action": "inventory", "product": "Milk", "new_amount": 2,
                  "opened_amount": 1}  (opened_amount optional)
                 {"action": "transfer", "product": "Milk", "amount": 1,
-                 "to_location": "Freezer", "from_location": "Fridge"}  (from optional)
+                 "to_location": "Freezer", "from_location": "Fridge"}  (from_location optional)
                 At most 100 actions.
         """
         parsed_actions = _parse_json_arg(actions, "actions")
@@ -1895,8 +2007,8 @@ def create_mcp_server(
     async def workflow_shopping_reconcile_preview_tool(items: str, list_id: int = 1) -> list[dict]:
         """Preview shopping-list removals and amount updates after a purchase.
 
-        Provide confirmed Grocy product IDs for what was purchased and this tool
-        will propose explicit shopping-item actions without applying them.
+        Given confirmed Grocy product IDs for what was purchased, it proposes explicit
+        shopping-item actions without applying them.
 
         Args:
             items: JSON array of confirmed apply items, each with product_id and amount.
@@ -1910,7 +2022,7 @@ def create_mcp_server(
     async def workflow_shopping_reconcile_apply_tool(actions: str) -> dict:
         """Apply explicit shopping-list reconciliation actions from a preview step.
 
-        Actions run in order; at the first that fails the tool stops, and its error names the
+        Actions run in order; at the first that fails it stops, and its error names the
         actions already applied, which must not be sent again, and the actions not attempted
         (positions counted from 0).
 
@@ -1959,15 +2071,15 @@ def create_mcp_server(
     async def workflow_meal_plan_shopping_apply_tool(actions: str) -> dict:
         """Write the confirmed actions of workflow_meal_plan_shopping_preview exactly.
 
-        Nothing is worked out again; actions can be left out before they are passed. An action
-        whose line changed since the preview is refused, so preview again. Actions run in
-        order; at the first that fails the tool stops, and its error names the actions already
-        applied, which must not be sent again, and the actions not attempted (positions counted
-        from 0).
+        Nothing is worked out again; actions can be left out before they are passed. An
+        action whose line changed since the preview is refused, so preview again. Actions
+        run in order; at the first that fails it stops, and its error names the actions
+        already applied, which must not be sent again, and the actions not attempted
+        (positions counted from 0).
 
         Args:
-            actions: JSON array of action objects from the preview's "actions". They can be
-                passed unchanged.
+            actions: JSON array of action objects from the preview's "actions". They can
+                be passed unchanged.
         """
         parsed_actions = _parse_json_arg(actions, "actions")
         async with _get_client() as client:

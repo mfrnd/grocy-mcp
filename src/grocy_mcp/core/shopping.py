@@ -126,6 +126,6 @@ async def shopping_list_clear(client: GrocyClient, list_id: int = 1) -> str:
 
 
 async def shopping_list_add_below_min_stock(client: GrocyClient, list_id: int = 1) -> str:
-    """Add missing products (below min stock) to the shopping list."""
+    """Add every product below its minimum stock amount to the shopping list."""
     await client.add_missing_products_to_shopping_list(list_id)
-    return f"Missing products added to shopping list #{list_id}."
+    return f"Products below their minimum stock added to shopping list #{list_id}."

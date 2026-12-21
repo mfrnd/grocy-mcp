@@ -128,6 +128,11 @@ reached through the generic entity tools.
 - **CLI commands**: one Typer group per toolset, the function of a command named `cmd_` and its
   tool's name (`cmd_recipe_list`); `server.py` and `cli/app.py` have the same sections in the same
   order
+- **Help texts**: a command's help says what its tool's description says, its summary and each
+  parameter's `Args` entry, so a change to one is made to the other. A parameter named in the text
+  is marked `` `from_location` `` in the tool and spelt `--from-location` (an argument `NEW_AMOUNT`)
+  in the CLI. They differ only where the interfaces do: a repeatable option, an on/off pair such as
+  `--open/--no-open`, a CLI default of its own, and advice to an agent about asking the user
 
 ### Error Handling
 - Custom exception hierarchy rooted at `GrocyError` in `exceptions.py`
