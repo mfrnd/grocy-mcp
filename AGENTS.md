@@ -74,7 +74,10 @@ uv run --locked grocy shopping-list view
 ```
 
 CI's `gate` workflow runs these checks plus the deterministic testbed suite (which needs Docker),
-`uv build`, and a build and smoke test of the container image. After changing a dependency in `pyproject.toml`, run `uv lock` in the same commit.
+`uv build`, and a build and smoke test of the container image. After changing a dependency in
+`pyproject.toml`, run `uv run --frozen --only-group ci uv lock` in the same commit: it updates
+`uv.lock` with the uv that `uv.lock` pins, as CI runs it; another uv may rewrite the lock's format
+besides the change.
 
 ## Architecture
 

@@ -11,7 +11,9 @@ uv sync --locked --extra dev
 ```
 
 This needs [uv](https://docs.astral.sh/uv/). Dependencies are locked in `uv.lock`; CI installs
-exactly that tree. Change a dependency in `pyproject.toml` and run `uv lock` in the same commit.
+exactly that tree. Change a dependency in `pyproject.toml` and run
+`uv run --frozen --only-group ci uv lock` in the same commit: it updates `uv.lock` with the uv the
+lock pins, as CI runs it; another uv may rewrite the lock's format besides the change.
 
 ## Running checks
 
