@@ -15,7 +15,7 @@ from grocy_mcp.core.batteries import (
 from grocy_mcp.exceptions import GrocyValidationError
 
 
-async def test_batteries_due_and_overdue_go_by_grocys_local_time():
+async def test_battery_due_and_overdue_go_by_grocys_local_time():
     client = AsyncMock()
     client.get_objects.return_value = [{"id": 1, "name": "Remote"}, {"id": 2, "name": "Scale"}]
     client.get_batteries.return_value = [
@@ -33,7 +33,7 @@ async def test_batteries_due_and_overdue_go_by_grocys_local_time():
     ]
 
 
-async def test_battery_cycle_history_data_filters_and_sorts():
+async def test_battery_history_data_filters_and_sorts():
     client = AsyncMock()
     client.get_objects.side_effect = [
         [{"id": 1, "name": "Remote battery"}],

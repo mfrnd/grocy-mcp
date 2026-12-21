@@ -123,8 +123,11 @@ reached through the generic entity tools.
   `fields`)
 - **MCP tools**: registered with `@tool()`, which names the tool after its function without the
   `_tool` suffix (`recipe_list_tool` is the tool `recipe_list`) and puts it in the toolset its
-  name starts with; `@tool("shopping-list")` offers it in a further toolset too
-- **CLI commands**: grouped by resource (e.g., `grocy stock add`)
+  name starts with, or in `core` for `discover_` and `system_`; `@tool("shopping-list")` offers it
+  in a further toolset too
+- **CLI commands**: one Typer group per toolset, the function of a command named `cmd_` and its
+  tool's name (`cmd_recipe_list`); `server.py` and `cli/app.py` have the same sections in the same
+  order
 
 ### Error Handling
 - Custom exception hierarchy rooted at `GrocyError` in `exceptions.py`

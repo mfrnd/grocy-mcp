@@ -77,7 +77,7 @@ def mock_client():
     return client
 
 
-async def test_recipes_list(mock_client):
+async def test_recipe_list(mock_client):
     result = await recipe_list(mock_client)
     assert "Pancakes" in result
     assert "Omelette" in result
@@ -266,7 +266,7 @@ async def test_recipe_create_multiple_ingredients(mock_client):
     assert mock_client.create_object.call_count == 4  # 1 recipe + 3 ingredients
 
 
-async def test_recipes_list_empty(mock_client):
+async def test_recipe_list_empty(mock_client):
     mock_client.get_recipes.return_value = []
     result = await recipe_list(mock_client)
     assert result == "No recipes found."
@@ -290,7 +290,7 @@ async def test_recipe_fulfillment_cannot_fulfill(mock_client):
     ]
 
 
-async def test_recipes_list_shows_a_short_plain_description(mock_client):
+async def test_recipe_list_shows_a_short_plain_description(mock_client):
     mock_client.get_recipes.return_value = [
         {"id": 1, "name": "Pizza", "description": "<h1>Dough</h1><p>" + "word " * 100 + "</p>"}
     ]

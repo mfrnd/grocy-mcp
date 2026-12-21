@@ -44,7 +44,7 @@ def mock_client():
     return client
 
 
-async def test_chores_list(mock_client):
+async def test_chore_list(mock_client):
     mock_client.get_chores.return_value.append(
         {
             "chore_id": 3,
@@ -61,7 +61,7 @@ async def test_chores_list(mock_client):
     ]
 
 
-async def test_chores_overdue_goes_by_grocys_local_time(mock_client):
+async def test_chore_overdue_goes_by_grocys_local_time(mock_client):
     mock_client.get_chores.return_value = [
         {
             "chore_id": 1,
@@ -188,7 +188,7 @@ async def test_chore_undo_no_executions(mock_client):
         assert "'Vacuum'" in result
 
 
-async def test_chores_list_empty(mock_client):
+async def test_chore_list_empty(mock_client):
     mock_client.get_chores.return_value = []
     result = await chore_list(mock_client)
     assert result == "No chores found."

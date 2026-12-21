@@ -65,7 +65,7 @@ async def meal_plan_add(
     day: str,
     recipe: str | None = None,
     note: str = "",
-    meal_type: str = "",
+    type: str = "",
     servings: float | None = None,
 ) -> str:
     """Add an entry to the meal plan.
@@ -83,12 +83,12 @@ async def meal_plan_add(
     if recipe is not None:
         recipe_id = await resolve_recipe(client, recipe)
         data["recipe_id"] = recipe_id
-        data["type"] = meal_type or "recipe"
+        data["type"] = type or "recipe"
         if servings is None:
             servings = float((await client.get_recipe(recipe_id)).get("base_servings") or 1)
         data["recipe_servings"] = servings
     else:
-        data["type"] = meal_type or "note"
+        data["type"] = type or "note"
 
     if note:
         data["note"] = note
@@ -463,7 +463,7 @@ def _window(preview: dict) -> str:
     )
 
 
-def workflow_meal_plan_shopping_preview(preview: dict) -> str:
+def workflow_meal_plan_shopping_preview_text(preview: dict) -> str:
     """The preview for people to read."""
     actions = preview["actions"]
     if not actions:
@@ -492,14 +492,14 @@ async def meal_plan_add_to_shopping_list(
 ) -> str:
     """Work out what the planned meals need and put it on a shopping list in one step.
 
-    The same as `workflow_meal_plan_shopping_preview_data` followed by `workflow_meal_plan_shopping_apply_data`
-    with all of its actions; see there.
+    The same as `workflow_meal_plan_shopping_preview_data` followed by
+    `workflow_meal_plan_shopping_apply_data` with all of its actions; see there.
     """
     preview = await workflow_meal_plan_shopping_preview_data(client, start_date, end_date, list_id)
     if not preview["actions"]:
-        return workflow_meal_plan_shopping_preview(preview)
+        return workflow_meal_plan_shopping_preview_text(preview)
     await workflow_meal_plan_shopping_apply_data(client, preview["actions"])
-    text = workflow_meal_plan_shopping_preview(preview)
+    text = workflow_meal_plan_shopping_preview_text(preview)
     return text.replace("Would put on shopping list", "Put on shopping list", 1)
 
 

@@ -9,7 +9,7 @@ from grocy_mcp.core.tasks import task_complete, task_create, task_list, task_und
 from grocy_mcp.exceptions import GrocyValidationError
 
 
-async def test_tasks_list():
+async def test_task_list():
     client = AsyncMock()
     client.get_tasks.return_value = [
         {
@@ -30,7 +30,7 @@ async def test_tasks_list():
     assert "assigned to: Alex" in result
 
 
-async def test_tasks_list_hides_done():
+async def test_task_list_hides_done():
     client = AsyncMock()
     client.get_tasks.return_value = [{"id": 2, "name": "Open task", "done": 0}]
     result = await task_list(client)
@@ -38,7 +38,7 @@ async def test_tasks_list_hides_done():
     assert "Done task" not in result
 
 
-async def test_tasks_list_show_done():
+async def test_task_list_show_done():
     client = AsyncMock()
     client.get_objects.return_value = [
         {"id": 1, "name": "Done task", "done": 1},
@@ -50,7 +50,7 @@ async def test_tasks_list_show_done():
     assert "(done)" in result
 
 
-async def test_tasks_list_empty():
+async def test_task_list_empty():
     client = AsyncMock()
     client.get_tasks.return_value = []
     result = await task_list(client)
@@ -70,7 +70,7 @@ async def test_task_create_with_all_options():
     client = AsyncMock()
     client.create_object.return_value = 11
     result = await task_create(
-        client, "Fix door", due_date="2026-04-10", assigned_to_user_id=2, description="Squeaky"
+        client, "Fix door", due_date="2026-04-10", assigned_to=2, description="Squeaky"
     )
     client.create_object.assert_called_once_with(
         "tasks",

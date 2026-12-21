@@ -4,7 +4,14 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from grocy_mcp.core.system import entity_list, entity_manage, entity_set_userfields, system_info
+from grocy_mcp.core.system import (
+    entity_create,
+    entity_delete,
+    entity_list,
+    entity_set_userfields,
+    entity_update,
+    system_info,
+)
 from grocy_mcp.exceptions import GrocyValidationError
 
 
@@ -50,43 +57,26 @@ async def test_entity_list_empty(mock_client):
     assert "no" in result.lower() or "empty" in result.lower() or "0" in result
 
 
-async def test_entity_manage_create(mock_client):
-    result = await entity_manage(mock_client, "products", "create", data={"name": "Cheese"})
+async def test_entity_create(mock_client):
+    result = await entity_create(mock_client, "products", data={"name": "Cheese"})
     mock_client.create_object.assert_called_once_with("products", {"name": "Cheese"})
     assert "42" in result or "created" in result.lower()
 
 
-async def test_entity_manage_update(mock_client):
-    result = await entity_manage(mock_client, "products", "update", obj_id=1, data={"name": "New"})
+async def test_entity_update(mock_client):
+    result = await entity_update(mock_client, "products", 1, {"name": "New"})
     mock_client.update_object.assert_called_once_with("products", 1, {"name": "New"})
     assert result
 
 
-async def test_entity_manage_delete(mock_client):
-    result = await entity_manage(mock_client, "products", "delete", obj_id=1)
+async def test_entity_delete(mock_client):
+    result = await entity_delete(mock_client, "products", 1)
     mock_client.delete_object.assert_called_once_with("products", 1)
     assert result
 
 
-async def test_entity_manage_unknown_action(mock_client):
-    with pytest.raises(GrocyValidationError, match="Unknown action"):
-        await entity_manage(mock_client, "products", "explode")
-
-
-async def test_entity_manage_update_missing_obj_id(mock_client):
-    with pytest.raises(GrocyValidationError, match="requires an obj_id"):
-        await entity_manage(mock_client, "products", "update", data={"name": "X"})
-    mock_client.update_object.assert_not_called()
-
-
-async def test_entity_manage_delete_missing_obj_id(mock_client):
-    with pytest.raises(GrocyValidationError, match="requires an obj_id"):
-        await entity_manage(mock_client, "products", "delete")
-    mock_client.delete_object.assert_not_called()
-
-
-async def test_entity_manage_create_empty_data(mock_client):
-    result = await entity_manage(mock_client, "products", "create")
+async def test_entity_create_with_no_data_sends_an_empty_object(mock_client):
+    result = await entity_create(mock_client, "products")
     mock_client.create_object.assert_called_once_with("products", {})
     assert "42" in result
 
@@ -101,13 +91,13 @@ async def test_entity_set_userfields(mock_client):
     assert "87" in result
 
 
-async def test_userfields_set_empty_data(mock_client):
+async def test_entity_set_userfields_refuses_empty_data(mock_client):
     with pytest.raises(GrocyValidationError, match="non-empty object"):
         await entity_set_userfields(mock_client, "products", 87, {})
     mock_client.update_userfields.assert_not_called()
 
 
-async def test_userfields_set_non_dict_data(mock_client):
+async def test_entity_set_userfields_refuses_a_list(mock_client):
     with pytest.raises(GrocyValidationError, match="non-empty object"):
         await entity_set_userfields(mock_client, "products", 87, ["not", "a", "dict"])
     mock_client.update_userfields.assert_not_called()
@@ -115,9 +105,7 @@ async def test_userfields_set_non_dict_data(mock_client):
 
 async def test_entity_update_rejects_userfields_without_request(mock_client):
     with pytest.raises(GrocyValidationError, match="entity_set_userfields"):
-        await entity_manage(
-            mock_client, "products", "update", obj_id=1, data={"userfields": {"ai_notes": "x"}}
-        )
+        await entity_update(mock_client, "products", 1, {"userfields": {"ai_notes": "x"}})
     mock_client.update_object.assert_not_called()
 
 
@@ -127,7 +115,7 @@ async def test_entity_create_not_null_error_is_translated(mock_client):
         '19 NOT NULL constraint failed: products.location_id"}'
     )
     with pytest.raises(GrocyValidationError) as exc:
-        await entity_manage(mock_client, "products", "create", data={"name": "X"})
+        await entity_create(mock_client, "products", data={"name": "X"})
     message = str(exc.value)
     assert "required field 'location_id'" in message
     assert "SQLSTATE" not in message
@@ -138,7 +126,7 @@ async def test_entity_create_unique_error_is_translated(mock_client):
         "Validation error: UNIQUE constraint failed: products.name"
     )
     with pytest.raises(GrocyValidationError, match="already exists"):
-        await entity_manage(mock_client, "products", "create", data={"name": "X"})
+        await entity_create(mock_client, "products", data={"name": "X"})
 
 
 async def test_entity_update_foreign_key_error_is_translated(mock_client):
@@ -146,13 +134,13 @@ async def test_entity_update_foreign_key_error_is_translated(mock_client):
         "Validation error: FOREIGN KEY constraint failed"
     )
     with pytest.raises(GrocyValidationError, match="does not exist"):
-        await entity_manage(mock_client, "products", "update", obj_id=1, data={"location_id": 99})
+        await entity_update(mock_client, "products", 1, {"location_id": 99})
 
 
 async def test_entity_create_other_validation_errors_pass_through(mock_client):
     mock_client.create_object.side_effect = GrocyValidationError("Validation error: other")
     with pytest.raises(GrocyValidationError, match="other"):
-        await entity_manage(mock_client, "products", "create", data={"name": "X"})
+        await entity_create(mock_client, "products", data={"name": "X"})
 
 
 async def test_entity_create_qu_id_field_gets_lookup_hint(mock_client):
@@ -160,7 +148,7 @@ async def test_entity_create_qu_id_field_gets_lookup_hint(mock_client):
         "NOT NULL constraint failed: products.qu_id_stock"
     )
     with pytest.raises(GrocyValidationError, match="qu_id_stock.*find a valid ID"):
-        await entity_manage(mock_client, "products", "create", data={"name": "X"})
+        await entity_create(mock_client, "products", data={"name": "X"})
 
 
 async def test_entity_create_composite_unique_error_names_all_columns(mock_client):
@@ -168,14 +156,22 @@ async def test_entity_create_composite_unique_error_names_all_columns(mock_clien
         "UNIQUE constraint failed: product_barcodes.barcode, product_barcodes.shopping_location_id"
     )
     with pytest.raises(GrocyValidationError) as exc:
-        await entity_manage(mock_client, "product_barcodes", "create", data={})
+        await entity_create(mock_client, "product_barcodes", data={})
     assert "combination of 'barcode', 'shopping_location_id'" in str(exc.value)
 
 
-@pytest.mark.parametrize("action", ["create", "update", "delete"])
-async def test_entity_write_to_stock_is_rejected_with_pointer_to_stock_tools(mock_client, action):
+@pytest.mark.parametrize(
+    "write",
+    [
+        lambda c: entity_create(c, "stock", {"location_id": 7}),
+        lambda c: entity_update(c, "stock", 3, {"location_id": 7}),
+        lambda c: entity_delete(c, "stock", 3),
+    ],
+    ids=["create", "update", "delete"],
+)
+async def test_entity_write_to_stock_is_rejected_with_pointer_to_stock_tools(mock_client, write):
     with pytest.raises(GrocyValidationError, match="read-only view.*stock_transfer"):
-        await entity_manage(mock_client, "stock", action, obj_id=3, data={"location_id": 7})
+        await write(mock_client)
     mock_client.create_object.assert_not_called()
     mock_client.update_object.assert_not_called()
     mock_client.delete_object.assert_not_called()
@@ -183,7 +179,7 @@ async def test_entity_write_to_stock_is_rejected_with_pointer_to_stock_tools(moc
 
 async def test_entity_write_to_other_read_only_view_is_rejected(mock_client):
     with pytest.raises(GrocyValidationError, match="'stock_log'.*read-only"):
-        await entity_manage(mock_client, "stock_log", "update", obj_id=1, data={})
+        await entity_update(mock_client, "stock_log", 1, {})
 
 
 async def test_entity_list_current_locations_rounds_and_hides_phantom_rows(mock_client):

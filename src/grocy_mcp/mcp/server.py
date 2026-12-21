@@ -123,7 +123,14 @@ from grocy_mcp.core.stock import (
 )
 from grocy_mcp.core.stock_journal import stock_journal
 from grocy_mcp.core.stock_usage import stock_usage_stats_data
-from grocy_mcp.core.system import entity_list, entity_manage, entity_set_userfields, system_info
+from grocy_mcp.core.system import (
+    entity_create,
+    entity_delete,
+    entity_list,
+    entity_set_userfields,
+    entity_update,
+    system_info,
+)
 from grocy_mcp.core.tasks import task_complete, task_create, task_delete, task_list, task_undo
 from grocy_mcp.core.workflows import (
     workflow_match_products_preview_data,
@@ -376,205 +383,6 @@ def create_mcp_server(
             return await stock_overview(client)
 
     @tool()
-    async def stock_levels_tool(
-        product_group: str | None = None,
-        high_churn: bool | None = None,
-        location: str | None = None,
-    ) -> list[dict]:
-        """List all active products with their stock amount, including products at 0 stock.
-
-        Unlike stock_overview, products that are out of stock are included with
-        amount 0. Each row has product_id, name, amount (own stock), amount_aggregated
-        (own stock plus child products, for parent products), stock_unit, default_location,
-        product_group_id and high_churn.
-
-        Args:
-            product_group: Optional product group name or numeric ID to filter on.
-            high_churn: Optional; True keeps only products whose high_churn userfield is
-                        set, False only those where it is not.
-            location: Optional location name or ID; keeps only products with stock there and
-                      adds amount_in_location (their stock at that location).
-        """
-        async with _get_client() as client:
-            return await stock_levels_data(client, product_group, high_churn, location)
-
-    @tool()
-    async def stock_by_location_tool(
-        location: str | None = None, freezer_only: bool = False
-    ) -> list[dict]:
-        """List what is actually stored where: product name, amount and unit per location.
-
-        Answers "what is in the freezer?" and "where is this product?". A product's default
-        location (shown by stock_info) is where new stock goes, which is not
-        necessarily where the stock sits. Rows are sorted by location, then product.
-
-        Args:
-            location: Optional location name (e.g. "Freezer") or numeric ID; all locations
-                      when omitted.
-            freezer_only: Only freezer locations.
-        """
-        async with _get_client() as client:
-            return await stock_by_location_data(client, location, freezer_only)
-
-    @tool("stock")
-    async def product_list_tool(
-        fields: list[str] | None = None,
-        userfields_set: list[str] | None = None,
-        userfields_match: dict[str, str] | None = None,
-        userfields_contains: dict[str, str] | None = None,
-    ) -> list[dict]:
-        """List all products as full JSON including their userfields, in one request.
-
-        Each product has a 'userfields' object (e.g. ai_notes, bilkatogo_ids, high_churn,
-        mealieId). Read-only.
-
-        Args:
-            fields: Optional keys to keep, e.g. ["id", "name", "userfields.bilkatogo_ids"].
-                    All keys are returned when omitted.
-            userfields_set: Optional userfield names that must be non-empty, e.g.
-                            ["bilkatogo_ids"] returns only products that have that value.
-            userfields_match: Optional {userfield: value}; the value must equal one of the
-                              comma-separated tokens of the userfield (whitespace trimmed,
-                              case-insensitive). {"bilkatogo_ids": "19753"} finds the product
-                              with "19753,41377" or "19856, 19753" but not "119753".
-            userfields_contains: Optional {userfield: text}; case-insensitive substring match
-                                 (URL-encoded values are decoded), e.g. {"ai_notes": "hakket"}.
-        """
-        async with _get_client() as client:
-            return await product_list_data(
-                client, fields, userfields_set, userfields_match, userfields_contains
-            )
-
-    @tool("stock")
-    async def product_create_tool(
-        name: str,
-        stock_unit: str,
-        location: str,
-        product_group: str | None = None,
-        default_best_before_days: int | None = None,
-        min_stock_amount: float | None = None,
-        userfields: dict[str, str | int | float | bool | None] | None = None,
-        force: bool = False,
-    ) -> dict:
-        """Create a complete product in one call, checking unit, location and duplicates.
-
-        The stock unit cannot be changed once a product has had stock, so settle name, unit and
-        location first. Unit, location and product group are given by name or ID and must exist
-        (the error lists the valid values). Before creating, existing products are searched for
-        the same or a near-duplicate name (ignoring case and word order); if any are found
-        nothing is created and the candidates are returned: use one of them, or pass force=true.
-
-        Args:
-            name: Product name (generic-first, e.g. "Milk, whole").
-            stock_unit: Quantity unit name or ID used for stock, purchase, consume and price.
-            location: Default location name or ID.
-            product_group: Optional product group name or ID.
-            default_best_before_days: Optional default best-before days (-1 = never expires).
-            min_stock_amount: Optional minimum stock amount.
-            userfields: Optional {userfield: value}, e.g. {"bilkatogo_ids": "19753",
-                        "ai_notes": "...", "high_churn": 1}. A null value means "not known"
-                        and is skipped.
-            force: Create even if a near-duplicate name exists.
-        """
-        async with _get_client() as client:
-            return await product_create_data(
-                client,
-                name,
-                stock_unit,
-                location,
-                product_group,
-                default_best_before_days,
-                min_stock_amount,
-                userfields,
-                force,
-            )
-
-    @tool("stock")
-    async def product_copy_tool(product: str, name: str | None = None) -> dict:
-        """Copy a product's definition into a new product. Requires Grocy 4.7.1 or newer.
-
-        Copies the product's settings (group, locations, quantity units, best-before defaults,
-        parent product and the rest) and its product-specific unit conversions. Stock, barcodes
-        and userfields are not copied. Without a name, Grocy calls the copy "Copy of <name>" in
-        its own language. If renaming fails, the copy is kept and the reply has a rename_error
-        with its ID: rename it with entity_update instead of copying again.
-
-        Args:
-            product: Product name or ID to copy.
-            name: Optional name for the copy (e.g. "Oat milk" when copying "Milk").
-        """
-        async with _get_client() as client:
-            return await product_copy_data(client, product, name)
-
-    @tool()
-    async def stock_entries_tool(product: str, location: str | None = None) -> list[dict]:
-        """List a product's individual stock entries with their entry IDs.
-
-        Use the entry_id with stock_edit_entry. Each entry has amount, opened, dates,
-        price, location and note.
-
-        Entry IDs are not stable: any booking (transfer, consume, open, inventory, undo or an
-        edit) can replace or split entries, so list the entries again right before editing
-        instead of reusing an ID from earlier.
-
-        Args:
-            product: Product name or numeric product ID.
-            location: Optional location name or ID to filter on.
-        """
-        async with _get_client() as client:
-            return await stock_entries_data(client, product, location)
-
-    @tool()
-    async def stock_edit_entry_tool(
-        entry_id: int,
-        amount: float | None = None,
-        best_before_date: str | None = None,
-        price: float | None = None,
-        purchased_date: str | None = None,
-        location: str | None = None,
-        open: bool | None = None,
-    ) -> str:
-        """Correct one stock entry: amount, best-before date, price, purchase date, location
-        or opened state. This rewrites stock history, so confirm with the user before using it.
-
-        Only the fields you pass change. Find entry IDs with stock_entries. To remove
-        stock use stock_consume; to reverse a booking use stock_undo. The edit is
-        coordinated with this server's other stock tools; if the entry was changed by something
-        else (a recipe consumption, the Grocy UI) between reading and writing, nothing is
-        written and you are asked to list the entries and retry. Entry IDs are not stable (any
-        booking, including undo and inventory, can replace or split entries), so take the ID
-        from a fresh stock_entries call.
-
-        Args:
-            entry_id: Stock entry ID (from stock_entries).
-            amount: New amount of this entry (greater than 0).
-            best_before_date: New best-before date, YYYY-MM-DD.
-            price: New price per stock unit.
-            purchased_date: New purchase date, YYYY-MM-DD.
-            location: New location name or numeric ID.
-            open: Mark the entry as opened (true) or unopened (false).
-        """
-        async with _get_client() as client:
-            return await stock_edit_entry(
-                client, entry_id, amount, best_before_date, price, purchased_date, location, open
-            )
-
-    @tool()
-    async def stock_undo_tool(booking_id: int) -> str:
-        """Reverse a stock booking, e.g. an add or consume made by mistake.
-
-        The booking ID is the number in brackets on each line of stock_journal. This
-        rewrites stock history, so confirm with the user before using it. Undoing a consume
-        brings the unit back as a new stock entry with a new entry ID (not the old one), so list
-        the entries again with stock_entries before editing it.
-
-        Args:
-            booking_id: Booking ID from stock_journal.
-        """
-        async with _get_client() as client:
-            return await stock_undo(client, booking_id)
-
-    @tool()
     async def stock_expiring_tool(days: int | None = None) -> str:
         """List products that are due soon, overdue, expired, or below minimum stock.
 
@@ -668,6 +476,133 @@ def create_mcp_server(
         """
         async with _get_client() as client:
             return await stock_consume(client, product, amount, from_location, spoiled)
+
+    @tool()
+    async def stock_entries_tool(product: str, location: str | None = None) -> list[dict]:
+        """List a product's individual stock entries with their entry IDs.
+
+        Use the entry_id with stock_edit_entry. Each entry has amount, opened, dates,
+        price, location and note.
+
+        Entry IDs are not stable: any booking (transfer, consume, open, inventory, undo or an
+        edit) can replace or split entries, so list the entries again right before editing
+        instead of reusing an ID from earlier.
+
+        Args:
+            product: Product name or numeric product ID.
+            location: Optional location name or ID to filter on.
+        """
+        async with _get_client() as client:
+            return await stock_entries_data(client, product, location)
+
+    @tool()
+    async def stock_levels_tool(
+        product_group: str | None = None,
+        high_churn: bool | None = None,
+        location: str | None = None,
+    ) -> list[dict]:
+        """List all active products with their stock amount, including products at 0 stock.
+
+        Unlike stock_overview, products that are out of stock are included with
+        amount 0. Each row has product_id, name, amount (own stock), amount_aggregated
+        (own stock plus child products, for parent products), stock_unit, default_location,
+        product_group_id and high_churn.
+
+        Args:
+            product_group: Optional product group name or numeric ID to filter on.
+            high_churn: Optional; True keeps only products whose high_churn userfield is
+                        set, False only those where it is not.
+            location: Optional location name or ID; keeps only products with stock there and
+                      adds amount_in_location (their stock at that location).
+        """
+        async with _get_client() as client:
+            return await stock_levels_data(client, product_group, high_churn, location)
+
+    @tool()
+    async def stock_by_location_tool(
+        location: str | None = None, freezer_only: bool = False
+    ) -> list[dict]:
+        """List what is actually stored where: product name, amount and unit per location.
+
+        Answers "what is in the freezer?" and "where is this product?". A product's default
+        location (shown by stock_info) is where new stock goes, which is not
+        necessarily where the stock sits. Rows are sorted by location, then product.
+
+        Args:
+            location: Optional location name (e.g. "Freezer") or numeric ID; all locations
+                      when omitted.
+            freezer_only: Only freezer locations.
+        """
+        async with _get_client() as client:
+            return await stock_by_location_data(client, location, freezer_only)
+
+    @tool()
+    async def stock_usage_stats_tool(product: str, days: int = 90) -> dict:
+        """Summarise a product's usage over a window, so you need not read raw journal lines.
+
+        Returns purchases (count, total amount, dates, total spent and average unit price over the
+        purchases that have a price, with unpriced_purchases and total_spent_is_complete),
+        consumes (count, amount, plus spoiled kept apart), opens, average daily use, the median
+        and last gap in days between consume/open/purchase events, days since the last
+        movement and the current stock. Undone bookings and float-noise rows are ignored.
+        Unlike stock_journal this is not limited to the 50 most recent entries.
+
+        Args:
+            product: Product name or numeric product ID.
+            days: Window in days (default 90, at most 3650).
+        """
+        async with _get_client() as client:
+            return await stock_usage_stats_data(client, product, days)
+
+    @tool()
+    async def stock_edit_entry_tool(
+        entry_id: int,
+        amount: float | None = None,
+        best_before_date: str | None = None,
+        price: float | None = None,
+        purchased_date: str | None = None,
+        location: str | None = None,
+        open: bool | None = None,
+    ) -> str:
+        """Correct one stock entry: amount, best-before date, price, purchase date, location
+        or opened state. This rewrites stock history, so confirm with the user before using it.
+
+        Only the fields you pass change. Find entry IDs with stock_entries. To remove
+        stock use stock_consume; to reverse a booking use stock_undo. The edit is
+        coordinated with this server's other stock tools; if the entry was changed by something
+        else (a recipe consumption, the Grocy UI) between reading and writing, nothing is
+        written and you are asked to list the entries and retry. Entry IDs are not stable (any
+        booking, including undo and inventory, can replace or split entries), so take the ID
+        from a fresh stock_entries call.
+
+        Args:
+            entry_id: Stock entry ID (from stock_entries).
+            amount: New amount of this entry (greater than 0).
+            best_before_date: New best-before date, YYYY-MM-DD.
+            price: New price per stock unit.
+            purchased_date: New purchase date, YYYY-MM-DD.
+            location: New location name or numeric ID.
+            open: Mark the entry as opened (true) or unopened (false).
+        """
+        async with _get_client() as client:
+            return await stock_edit_entry(
+                client, entry_id, amount, best_before_date, price, purchased_date, location, open
+            )
+
+    @tool()
+    async def stock_undo_tool(booking_id: int) -> str:
+        """Reverse a stock booking, e.g. an add or consume made by mistake.
+
+        The booking ID is the number in brackets on each line of stock_journal. This
+        rewrites stock history, so confirm with the user before using it. Undoing a consume
+        brings the unit back as a new stock entry with a new entry ID (not the old one), so list
+        the entries again with stock_entries before editing it.
+
+        Args:
+            booking_id: Booking ID from stock_journal.
+        """
+        async with _get_client() as client:
+            return await stock_undo(client, booking_id)
 
     @tool()
     async def stock_transfer_tool(
@@ -772,7 +707,23 @@ def create_mcp_server(
         async with _get_client() as client:
             return await stock_barcode(client, barcode)
 
-    # --------------------------------------------------------------- Shopping
+    @tool()
+    async def stock_journal_tool(product: str | None = None) -> str:
+        """View recent stock transaction history.
+
+        Shows the 50 most recent stock changes (purchases, consumption,
+        transfers, inventory corrections), newest first (bookings in the same second are
+        ordered by booking ID). Spoiled consumes are marked "(spoiled)". Optionally filter by
+        product. The number in brackets on each line is the booking ID that stock_undo
+        takes.
+
+        Args:
+            product: Optional product name or ID to filter by.
+        """
+        async with _get_client() as client:
+            return await stock_journal(client, product)
+
+    # ---------------------------------------------------------- Shopping list
 
     @tool()
     async def shopping_list_view_tool(list_id: int = 1) -> str:
@@ -893,7 +844,7 @@ def create_mcp_server(
         async with _get_client() as client:
             return await shopping_list_set_note(client, item_id, note)
 
-    # ---------------------------------------------------------------- Recipes
+    # ----------------------------------------------------------------- Recipe
 
     @tool()
     async def recipe_list_tool(
@@ -1091,7 +1042,99 @@ def create_mcp_server(
         async with _get_client() as client:
             return await recipe_consume_preview(client, recipe)
 
-    # ----------------------------------------------------------------- Chores
+    # ---------------------------------------------------------------- Product
+
+    @tool("stock")
+    async def product_list_tool(
+        fields: list[str] | None = None,
+        userfields_set: list[str] | None = None,
+        userfields_match: dict[str, str] | None = None,
+        userfields_contains: dict[str, str] | None = None,
+    ) -> list[dict]:
+        """List all products as full JSON including their userfields, in one request.
+
+        Each product has a 'userfields' object (e.g. ai_notes, bilkatogo_ids, high_churn,
+        mealieId). Read-only.
+
+        Args:
+            fields: Optional keys to keep, e.g. ["id", "name", "userfields.bilkatogo_ids"].
+                    All keys are returned when omitted.
+            userfields_set: Optional userfield names that must be non-empty, e.g.
+                            ["bilkatogo_ids"] returns only products that have that value.
+            userfields_match: Optional {userfield: value}; the value must equal one of the
+                              comma-separated tokens of the userfield (whitespace trimmed,
+                              case-insensitive). {"bilkatogo_ids": "19753"} finds the product
+                              with "19753,41377" or "19856, 19753" but not "119753".
+            userfields_contains: Optional {userfield: text}; case-insensitive substring match
+                                 (URL-encoded values are decoded), e.g. {"ai_notes": "hakket"}.
+        """
+        async with _get_client() as client:
+            return await product_list_data(
+                client, fields, userfields_set, userfields_match, userfields_contains
+            )
+
+    @tool("stock")
+    async def product_create_tool(
+        name: str,
+        stock_unit: str,
+        location: str,
+        product_group: str | None = None,
+        default_best_before_days: int | None = None,
+        min_stock_amount: float | None = None,
+        userfields: dict[str, str | int | float | bool | None] | None = None,
+        force: bool = False,
+    ) -> dict:
+        """Create a complete product in one call, checking unit, location and duplicates.
+
+        The stock unit cannot be changed once a product has had stock, so settle name, unit and
+        location first. Unit, location and product group are given by name or ID and must exist
+        (the error lists the valid values). Before creating, existing products are searched for
+        the same or a near-duplicate name (ignoring case and word order); if any are found
+        nothing is created and the candidates are returned: use one of them, or pass force=true.
+
+        Args:
+            name: Product name (generic-first, e.g. "Milk, whole").
+            stock_unit: Quantity unit name or ID used for stock, purchase, consume and price.
+            location: Default location name or ID.
+            product_group: Optional product group name or ID.
+            default_best_before_days: Optional default best-before days (-1 = never expires).
+            min_stock_amount: Optional minimum stock amount.
+            userfields: Optional {userfield: value}, e.g. {"bilkatogo_ids": "19753",
+                        "ai_notes": "...", "high_churn": 1}. A null value means "not known"
+                        and is skipped.
+            force: Create even if a near-duplicate name exists.
+        """
+        async with _get_client() as client:
+            return await product_create_data(
+                client,
+                name,
+                stock_unit,
+                location,
+                product_group,
+                default_best_before_days,
+                min_stock_amount,
+                userfields,
+                force,
+            )
+
+    @tool("stock")
+    async def product_copy_tool(product: str, name: str | None = None) -> dict:
+        """Copy a product's definition into a new product. Requires Grocy 4.7.1 or newer.
+
+        Copies the product's settings (group, locations, quantity units, best-before defaults,
+        parent product and the rest) and its product-specific unit conversions. Stock, barcodes
+        and userfields are not copied. Without a name, Grocy calls the copy "Copy of <name>" in
+        its own language. If renaming fails, the copy is kept and the reply has a rename_error
+        with its ID: rename it with entity_update instead of copying again.
+
+        Args:
+            product: Product name or ID to copy.
+            name: Optional name for the copy (e.g. "Oat milk" when copying "Milk").
+        """
+        async with _get_client() as client:
+            return await product_copy_data(client, product, name)
+
+    # ------------------------------------------------------------------ Chore
 
     @tool()
     async def chore_list_tool() -> str:
@@ -1179,7 +1222,7 @@ def create_mcp_server(
                 description,
             )
 
-    # -------------------------------------------------------------- Locations
+    # --------------------------------------------------------------- Location
 
     @tool("stock")
     async def location_list_tool() -> str:
@@ -1204,43 +1247,7 @@ def create_mcp_server(
         async with _get_client() as client:
             return await location_create(client, name, is_freezer, description)
 
-    # ---------------------------------------------------------- Stock Journal
-
-    @tool()
-    async def stock_journal_tool(product: str | None = None) -> str:
-        """View recent stock transaction history.
-
-        Shows the 50 most recent stock changes (purchases, consumption,
-        transfers, inventory corrections), newest first (bookings in the same second are
-        ordered by booking ID). Spoiled consumes are marked "(spoiled)". Optionally filter by
-        product. The number in brackets on each line is the booking ID that stock_undo
-        takes.
-
-        Args:
-            product: Optional product name or ID to filter by.
-        """
-        async with _get_client() as client:
-            return await stock_journal(client, product)
-
-    # ------------------------------------------------------------------ Tasks
-
-    @tool()
-    async def stock_usage_stats_tool(product: str, days: int = 90) -> dict:
-        """Summarise a product's usage over a window, so you need not read raw journal lines.
-
-        Returns purchases (count, total amount, dates, total spent and average unit price over the
-        purchases that have a price, with unpriced_purchases and total_spent_is_complete),
-        consumes (count, amount, plus spoiled kept apart), opens, average daily use, the median
-        and last gap in days between consume/open/purchase events, days since the last
-        movement and the current stock. Undone bookings and float-noise rows are ignored.
-        Unlike stock_journal this is not limited to the 50 most recent entries.
-
-        Args:
-            product: Product name or numeric product ID.
-            days: Window in days (default 90, at most 3650).
-        """
-        async with _get_client() as client:
-            return await stock_usage_stats_data(client, product, days)
+    # ------------------------------------------------------------------- Task
 
     @tool()
     async def task_list_tool(show_done: bool = False) -> str:
@@ -1305,7 +1312,7 @@ def create_mcp_server(
         async with _get_client() as client:
             return await task_delete(client, task_id)
 
-    # --------------------------------------------------------------- Meal Plan
+    # -------------------------------------------------------------- Meal plan
 
     @tool()
     async def meal_plan_list_tool() -> str:
@@ -1425,7 +1432,7 @@ def create_mcp_server(
         async with _get_client() as client:
             return await catalog_update(client, entity, obj_id, parsed_data)
 
-    # -------------------------------------------------------------- Batteries
+    # ---------------------------------------------------------------- Battery
 
     @tool()
     async def battery_list_tool() -> list[dict]:
@@ -1602,7 +1609,7 @@ def create_mcp_server(
         async with _get_client() as client:
             return await client.get_calendar_sharing_link()
 
-    # ------------------------------------------------------------------ Files
+    # ------------------------------------------------------------------- File
 
     @tool()
     async def file_download_tool(
@@ -1705,6 +1712,110 @@ def create_mcp_server(
         """Return discovered sample fields for a Grocy entity."""
         async with _get_client() as client:
             return await discover_fields_data(client, entity)
+
+    # ----------------------------------------------------------------- System
+
+    @tool()
+    async def system_info_tool() -> str:
+        """Show Grocy server version, PHP version, SQLite version, time zone and local time.
+
+        Useful for verifying connectivity and checking compatibility. Grocy's times, as the other
+        tools return them, are in this time zone without an offset; the local time says what now,
+        today and yesterday are for this Grocy.
+        """
+        async with _get_client() as client:
+            return await system_info(client)
+
+    # ----------------------------------------------------------------- Entity
+
+    @tool()
+    async def entity_list_tool(entity: str) -> str:
+        """List all objects of a Grocy entity type.
+
+        This is a generic tool for browsing any Grocy data table. Some entities are
+        read-only views and cannot be changed with the entity create/update/delete tools:
+        stock, stock_log, stock_current_locations, chores_log, products_last_purchased,
+        products_average_price, quantity_unit_conversions_resolved, recipes_pos_resolved,
+        battery_charge_cycles, product_barcodes_view and permission_hierarchy. Change stock
+        with the stock_* tools (stock_add, stock_transfer, ...).
+
+        Args:
+            entity: Entity type name. Common values: 'products', 'locations',
+                    'product_groups', 'quantity_units', 'shopping_list',
+                    'recipes', 'chores', 'batteries', 'tasks'.
+        """
+        async with _get_client() as client:
+            return await entity_list(client, entity)
+
+    @tool()
+    async def entity_create_tool(entity: str, data: str) -> str:
+        """Create a new object of any Grocy entity type.
+
+        This is a low-level tool — prefer the domain-specific create tools
+        (recipe_create, chore_create) when available.
+
+        Args:
+            entity: Entity type name (e.g. 'products', 'locations', 'tasks').
+            data: JSON object with fields for the new entity. Required fields vary
+                  by entity type. Example for products: '{"name": "Oat Milk"}'.
+                  Example for locations: '{"name": "Pantry", "is_freezer": 0}'.
+        """
+        parsed_data = _parse_json_arg(data, "data")
+        async with _get_client() as client:
+            return await entity_create(client, entity, parsed_data or None)
+
+    @tool()
+    async def entity_update_tool(entity: str, obj_id: int, data: str) -> str:
+        """Update an existing Grocy entity object by its ID.
+
+        Only the fields provided in data are changed; other fields are left as-is.
+        Read-only views such as 'stock' (listed by entity_list) cannot be updated;
+        use the stock_* tools for stock. A 'userfields' key is rejected: use
+        entity_set_userfields for userfields.
+
+        Args:
+            entity: Entity type name (e.g. 'products', 'locations').
+            obj_id: The object ID to update (use entity_list to find IDs).
+            data: JSON object with fields to update.
+                  Example: '{"name": "Updated Name", "description": "New desc"}'.
+        """
+        parsed_data = _parse_json_arg(data, "data")
+        async with _get_client() as client:
+            return await entity_update(client, entity, obj_id, parsed_data)
+
+    @tool()
+    async def entity_delete_tool(entity: str, obj_id: int) -> str:
+        """Delete a Grocy entity object by its ID. This cannot be undone.
+
+        Args:
+            entity: Entity type name (e.g. 'products', 'locations').
+            obj_id: The object ID to delete (use entity_list to find IDs).
+        """
+        async with _get_client() as client:
+            return await entity_delete(client, entity, obj_id)
+
+    @tool()
+    async def entity_set_userfields_tool(entity: str, obj_id: int, data: str) -> str:
+        """Set userfield values on an existing Grocy entity object.
+
+        This is for custom userfields only (the ones configured under
+        Manage master data > Userfields in Grocy), not regular entity fields —
+        use entity_update for those. Userfield names are passed without
+        any 'userfield_' prefix. Only the fields provided in data are changed.
+
+        Args:
+            entity: Entity type name (e.g. 'products', 'locations').
+            obj_id: The object ID to update (use entity_list to find IDs).
+            data: JSON object of userfield name -> value.
+                  Example: '{"ai_notes": "Prefer paprika flavour"}'.
+        """
+        parsed_data = _parse_json_arg(data, "data")
+        if not isinstance(parsed_data, dict) or not parsed_data:
+            raise GrocyValidationError(
+                "entity_set_userfields requires a non-empty object of field values."
+            )
+        async with _get_client() as client:
+            return await entity_set_userfields(client, entity, obj_id, parsed_data)
 
     # --------------------------------------------------------------- Workflow
 
@@ -1861,108 +1972,6 @@ def create_mcp_server(
         parsed_actions = _parse_json_arg(actions, "actions")
         async with _get_client() as client:
             return await workflow_meal_plan_shopping_apply_data(client, parsed_actions)
-
-    # ----------------------------------------------------------------- System
-
-    @tool()
-    async def system_info_tool() -> str:
-        """Show Grocy server version, PHP version, SQLite version, time zone and local time.
-
-        Useful for verifying connectivity and checking compatibility. Grocy's times, as the other
-        tools return them, are in this time zone without an offset; the local time says what now,
-        today and yesterday are for this Grocy.
-        """
-        async with _get_client() as client:
-            return await system_info(client)
-
-    @tool()
-    async def entity_list_tool(entity: str) -> str:
-        """List all objects of a Grocy entity type.
-
-        This is a generic tool for browsing any Grocy data table. Some entities are
-        read-only views and cannot be changed with the entity create/update/delete tools:
-        stock, stock_log, stock_current_locations, chores_log, products_last_purchased,
-        products_average_price, quantity_unit_conversions_resolved, recipes_pos_resolved,
-        battery_charge_cycles, product_barcodes_view and permission_hierarchy. Change stock
-        with the stock_* tools (stock_add, stock_transfer, ...).
-
-        Args:
-            entity: Entity type name. Common values: 'products', 'locations',
-                    'product_groups', 'quantity_units', 'shopping_list',
-                    'recipes', 'chores', 'batteries', 'tasks'.
-        """
-        async with _get_client() as client:
-            return await entity_list(client, entity)
-
-    @tool()
-    async def entity_create_tool(entity: str, data: str) -> str:
-        """Create a new object of any Grocy entity type.
-
-        This is a low-level tool — prefer the domain-specific create tools
-        (recipe_create, chore_create) when available.
-
-        Args:
-            entity: Entity type name (e.g. 'products', 'locations', 'tasks').
-            data: JSON object with fields for the new entity. Required fields vary
-                  by entity type. Example for products: '{"name": "Oat Milk"}'.
-                  Example for locations: '{"name": "Pantry", "is_freezer": 0}'.
-        """
-        parsed_data = _parse_json_arg(data, "data")
-        async with _get_client() as client:
-            return await entity_manage(client, entity, "create", data=parsed_data or None)
-
-    @tool()
-    async def entity_update_tool(entity: str, obj_id: int, data: str) -> str:
-        """Update an existing Grocy entity object by its ID.
-
-        Only the fields provided in data are changed; other fields are left as-is.
-        Read-only views such as 'stock' (listed by entity_list) cannot be updated;
-        use the stock_* tools for stock. A 'userfields' key is rejected: use
-        entity_set_userfields for userfields.
-
-        Args:
-            entity: Entity type name (e.g. 'products', 'locations').
-            obj_id: The object ID to update (use entity_list to find IDs).
-            data: JSON object with fields to update.
-                  Example: '{"name": "Updated Name", "description": "New desc"}'.
-        """
-        parsed_data = _parse_json_arg(data, "data")
-        async with _get_client() as client:
-            return await entity_manage(client, entity, "update", obj_id=obj_id, data=parsed_data)
-
-    @tool()
-    async def entity_delete_tool(entity: str, obj_id: int) -> str:
-        """Delete a Grocy entity object by its ID. This cannot be undone.
-
-        Args:
-            entity: Entity type name (e.g. 'products', 'locations').
-            obj_id: The object ID to delete (use entity_list to find IDs).
-        """
-        async with _get_client() as client:
-            return await entity_manage(client, entity, "delete", obj_id=obj_id)
-
-    @tool()
-    async def entity_set_userfields_tool(entity: str, obj_id: int, data: str) -> str:
-        """Set userfield values on an existing Grocy entity object.
-
-        This is for custom userfields only (the ones configured under
-        Manage master data > Userfields in Grocy), not regular entity fields —
-        use entity_update for those. Userfield names are passed without
-        any 'userfield_' prefix. Only the fields provided in data are changed.
-
-        Args:
-            entity: Entity type name (e.g. 'products', 'locations').
-            obj_id: The object ID to update (use entity_list to find IDs).
-            data: JSON object of userfield name -> value.
-                  Example: '{"ai_notes": "Prefer paprika flavour"}'.
-        """
-        parsed_data = _parse_json_arg(data, "data")
-        if not isinstance(parsed_data, dict) or not parsed_data:
-            raise GrocyValidationError(
-                "entity_set_userfields requires a non-empty object of field values."
-            )
-        async with _get_client() as client:
-            return await entity_set_userfields(client, entity, obj_id, parsed_data)
 
     if toolsets is not None:
         mcp.enable(tags={"core", *toolsets}, only=True)

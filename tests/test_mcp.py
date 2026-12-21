@@ -74,7 +74,7 @@ async def test_entity_create_tool_invalid_json_returns_clear_error():
         await mcp.call_tool("entity_create", {"entity": "products", "data": "{bad"})
 
 
-async def test_userfields_set_tool_invalid_json_returns_clear_error():
+async def test_entity_set_userfields_tool_invalid_json_returns_clear_error():
     mcp = create_mcp_server()
 
     with pytest.raises(Exception, match="Invalid JSON for data"):
@@ -83,7 +83,7 @@ async def test_userfields_set_tool_invalid_json_returns_clear_error():
         )
 
 
-async def test_userfields_set_tool_empty_object_returns_clear_error():
+async def test_entity_set_userfields_tool_empty_object_returns_clear_error():
     mcp = create_mcp_server()
 
     with pytest.raises(Exception, match="non-empty object"):
@@ -92,7 +92,7 @@ async def test_userfields_set_tool_empty_object_returns_clear_error():
         )
 
 
-async def test_userfields_set_tool_calls_client(monkeypatch):
+async def test_entity_set_userfields_tool_calls_client(monkeypatch):
     mcp = create_mcp_server()
 
     calls = []
@@ -326,7 +326,7 @@ async def test_recipe_details_tool_shows_the_description_last_as_markdown(monkey
     ("length", "description"),
     [(25, "- Mix the flour - then..."), ("full", "- Mix the flour\n- then fry it")],
 )
-async def test_recipes_list_tool_gives_excerpts_or_whole_markdown(monkeypatch, length, description):
+async def test_recipe_list_tool_gives_excerpts_or_whole_markdown(monkeypatch, length, description):
     mcp = create_mcp_server()
 
     @asynccontextmanager

@@ -14,7 +14,7 @@ from grocy_mcp.core.reference_data import (
 from grocy_mcp.exceptions import GrocyValidationError
 
 
-async def test_list_entity_view_for_shopping_locations():
+async def test_catalog_list_for_shopping_locations():
     client = AsyncMock()
     client.get_objects.return_value = [
         {"id": 1, "name": "Market", "description": "Weekly shop"},
@@ -28,7 +28,7 @@ async def test_list_entity_view_for_shopping_locations():
     assert "description=Weekly shop" in result
 
 
-async def test_list_entity_records_applies_query_filter():
+async def test_catalog_list_data_applies_query_filter():
     client = AsyncMock()
     client.get_objects.return_value = [
         {"id": 1, "name": "Pantry"},
@@ -49,7 +49,7 @@ async def test_catalog_refuses_other_entities_and_names_the_catalog_ones(entity)
     client.get_object.assert_not_called()
 
 
-async def test_search_entity_candidates_data_for_products():
+async def test_discover_candidates_data_for_products():
     client = AsyncMock()
     client.get_objects.return_value = [
         {"id": 1, "name": "Whole Milk", "description": "Organic"},
@@ -82,7 +82,7 @@ async def test_search_ranks_by_name_before_other_fields():
     ]
 
 
-async def test_describe_entity_data_marks_read_only_views():
+async def test_discover_describe_data_marks_read_only_views():
     client = AsyncMock()
     client.get_objects.return_value = [{"id": 1, "product_id": 3, "avg_price": 1.29}]
 

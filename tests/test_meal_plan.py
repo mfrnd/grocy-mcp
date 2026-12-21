@@ -12,8 +12,8 @@ from grocy_mcp.core.meal_plan import (
     meal_plan_remove,
     meal_plan_summary_data,
     workflow_meal_plan_shopping_apply_data,
-    workflow_meal_plan_shopping_preview,
     workflow_meal_plan_shopping_preview_data,
+    workflow_meal_plan_shopping_preview_text,
 )
 from grocy_mcp.exceptions import GrocyValidationError
 
@@ -263,7 +263,7 @@ async def test_every_line_counts_once_so_a_second_run_adds_nothing():
     preview = await workflow_meal_plan_shopping_preview_data(client)
 
     assert preview["actions"] == []
-    assert workflow_meal_plan_shopping_preview(preview).splitlines() == [
+    assert workflow_meal_plan_shopping_preview_text(preview).splitlines() == [
         (
             "Nothing to put on a shopping list for the meals from 2026-12-21 to the end of the "
             "plan: stock and the lists cover it."

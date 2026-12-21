@@ -12,7 +12,7 @@ from grocy_mcp.cli.app import app
 runner = CliRunner()
 
 
-def test_shopping_add_with_all_options():
+def test_shopping_list_add_with_all_options():
     with patch("grocy_mcp.cli.app.shopping_list_add", new_callable=AsyncMock) as mock_add:
         mock_add.return_value = "ok"
         with patch("grocy_mcp.cli.app._client") as mock_client_factory:
@@ -80,9 +80,9 @@ def test_recipe_create_with_description_and_ingredients():
     )
 
 
-def test_entity_create():
-    with patch("grocy_mcp.cli.app.entity_manage", new_callable=AsyncMock) as mock_manage:
-        mock_manage.return_value = "ok"
+def test_entity_create_parses_its_json_argument():
+    with patch("grocy_mcp.cli.app.entity_create", new_callable=AsyncMock) as mock_create:
+        mock_create.return_value = "ok"
         with patch("grocy_mcp.cli.app._client") as mock_client_factory:
             mock_client = MagicMock()
             mock_client_factory.return_value.__aenter__.return_value = mock_client
@@ -92,27 +92,10 @@ def test_entity_create():
             )
 
     assert result.exit_code == 0
-    mock_manage.assert_awaited_once_with(
-        mock_client, "products", "create", data={"name": "Oat Milk"}
-    )
+    mock_create.assert_awaited_once_with(mock_client, "products", {"name": "Oat Milk"})
 
 
-def test_entity_delete():
-    with patch("grocy_mcp.cli.app.entity_manage", new_callable=AsyncMock) as mock_manage:
-        mock_manage.return_value = "ok"
-        with patch("grocy_mcp.cli.app._client") as mock_client_factory:
-            mock_client = MagicMock()
-            mock_client_factory.return_value.__aenter__.return_value = mock_client
-            result = runner.invoke(
-                app,
-                ["entity", "delete", "products", "5"],
-            )
-
-    assert result.exit_code == 0
-    mock_manage.assert_awaited_once_with(mock_client, "products", "delete", obj_id=5)
-
-
-def test_shopping_view_with_list_id():
+def test_shopping_list_view_with_list_id():
     with patch("grocy_mcp.cli.app.shopping_list_view", new_callable=AsyncMock) as mock_view:
         mock_view.return_value = "ok"
         with patch("grocy_mcp.cli.app._client") as mock_client_factory:
@@ -169,7 +152,7 @@ def test_recipe_details_json_output():
     assert data["ingredients"] == [{"id": 1, "recipe_id": 5, "product_id": 2, "amount": 3}]
 
 
-def test_chores_overdue_json_output():
+def test_chore_overdue_json_output():
     """--json chores overdue should return only overdue entries."""
     with patch("grocy_mcp.cli.app._client") as mock_client_factory:
         mock_client = MagicMock()
@@ -220,7 +203,7 @@ def test_stock_journal_json_output():
 # --------------------------------------------------------- JSON validation errors
 
 
-def test_shopping_update_invalid_json():
+def test_shopping_list_update_invalid_json():
     """Malformed JSON should produce a clear error and exit code 2."""
     result = runner.invoke(app, ["shopping-list", "update", "1", "not-json"])
     assert result.exit_code == 2
@@ -287,7 +270,7 @@ def test_cli_error_json_mode():
     assert "error" in data
 
 
-def test_cli_tasks_list_command():
+def test_cli_task_list_command():
     """Tasks list should work through the CLI."""
     with patch("grocy_mcp.cli.app.task_list", new_callable=AsyncMock) as mock_fn:
         mock_fn.return_value = "Tasks:\n  [1] Buy milk"
@@ -299,7 +282,7 @@ def test_cli_tasks_list_command():
     assert "Buy milk" in result.output
 
 
-def test_cli_locations_list_command():
+def test_cli_location_list_command():
     """Locations list should work through the CLI."""
     with patch("grocy_mcp.cli.app.location_list", new_callable=AsyncMock) as mock_fn:
         mock_fn.return_value = "Locations:\n  [1] Fridge"
@@ -511,7 +494,7 @@ def test_best_match_takes_the_best_candidate_and_says_so_on_stderr():
     mock_client.get_object.assert_awaited_once_with("equipment", 40)
 
 
-def test_meal_plan_shopping_passes_the_window_and_the_list():
+def test_meal_plan_add_to_shopping_list_passes_the_window_and_the_list():
     with patch(
         "grocy_mcp.cli.app.meal_plan_add_to_shopping_list", new_callable=AsyncMock
     ) as mock_shopping:
@@ -564,7 +547,7 @@ def _products_client(products: list[dict]) -> MagicMock:
     return client
 
 
-def test_products_list_shows_the_fields_asked_for_and_filters_by_userfield():
+def test_product_list_shows_the_fields_asked_for_and_filters_by_userfield():
     products = [
         {"id": 1, "name": "Milk", "min_stock_amount": 2, "userfields": {"shop": "a=1, b=2"}},
         {"id": 2, "name": "Bread", "min_stock_amount": 0, "userfields": {"shop": "c=3"}},
@@ -580,7 +563,7 @@ def test_products_list_shows_the_fields_asked_for_and_filters_by_userfield():
     ]
 
 
-def test_products_list_leaves_out_a_field_without_a_value():
+def test_product_list_leaves_out_a_field_without_a_value():
     products = [{"id": 2, "name": "Bread", "userfields": {}}]
     with patch("grocy_mcp.cli.app._client") as mock_client_factory:
         mock_client_factory.return_value.__aenter__.return_value = _products_client(products)
@@ -591,14 +574,14 @@ def test_products_list_leaves_out_a_field_without_a_value():
     assert result.stdout.splitlines() == ["Bread (ID 2)"]
 
 
-def test_products_list_refuses_a_filter_without_a_value():
+def test_product_list_refuses_a_filter_without_a_value():
     result = runner.invoke(app, ["product", "list", "--userfield-contains", "notes"])
 
     assert result.exit_code == 2
     assert "NAME=VALUE expected" in result.output
 
 
-def test_products_create_names_the_duplicates_and_fails():
+def test_product_create_names_the_duplicates_and_fails():
     with (
         patch("grocy_mcp.cli.app.product_create_data", new_callable=AsyncMock) as create,
         patch("grocy_mcp.cli.app._client") as mock_client_factory,
@@ -628,7 +611,7 @@ def test_products_create_names_the_duplicates_and_fails():
     )
 
 
-def test_products_create_passes_the_userfields_and_reports_the_product():
+def test_product_create_passes_the_userfields_and_reports_the_product():
     with (
         patch("grocy_mcp.cli.app.product_create_data", new_callable=AsyncMock) as create,
         patch("grocy_mcp.cli.app._client") as mock_client_factory,
@@ -668,7 +651,7 @@ def test_products_create_passes_the_userfields_and_reports_the_product():
     assert create.await_args.args[7:] == ({"notes": "organic"}, True)
 
 
-def test_products_create_refuses_userfields_that_are_not_an_object():
+def test_product_create_refuses_userfields_that_are_not_an_object():
     result = runner.invoke(
         app,
         [
@@ -688,7 +671,7 @@ def test_products_create_refuses_userfields_that_are_not_an_object():
     assert "a JSON object expected" in result.output
 
 
-def test_products_copy_reports_a_kept_copy_whose_rename_failed():
+def test_product_copy_reports_a_kept_copy_whose_rename_failed():
     with (
         patch("grocy_mcp.cli.app.product_copy_data", new_callable=AsyncMock) as copy,
         patch("grocy_mcp.cli.app._client") as mock_client_factory,
