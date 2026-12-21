@@ -14,6 +14,7 @@ from grocy_mcp.core.descriptions import (
     with_description,
 )
 from grocy_mcp.core.meal_plan import (
+    RERUN,
     Household,
     Need,
     require_shopping_list,
@@ -350,7 +351,13 @@ async def recipe_add_to_shopping_list(client: GrocyClient, recipe: str, list_id:
     text = recipe_add_to_shopping_list_preview_text(preview)
     if not preview["actions"]:
         return text
-    await workflow_meal_plan_shopping_apply_data(client, preview["actions"])
+    rerun = (
+        RERUN
+        if preview["lists_counted"]
+        else "Check the list before running it again: the recipe does not count the lists, so "
+        "a second run adds all of it again."
+    )
+    await workflow_meal_plan_shopping_apply_data(client, preview["actions"], rerun=rerun)
     return text.replace("Would put on shopping list", "Put on shopping list", 1)
 
 

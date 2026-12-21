@@ -19,7 +19,15 @@ from grocy_mcp.core.recipes import (
     recipe_update,
 )
 from grocy_mcp.exceptions import GrocyResolveError, GrocyServerError, GrocyValidationError
-from tests.shopping_fakes import EGGS, FLOUR, PACK, fake_grocy, recipe_row, to_buy
+from tests.shopping_fakes import (
+    EGGS,
+    FLOUR,
+    PACK,
+    a_line_appears_while_writing,
+    fake_grocy,
+    recipe_row,
+    to_buy,
+)
 
 # Rows of Grocy's `recipes_pos_resolved` view, shaped as Grocy 4.7 sends them
 RESOLVED = [
@@ -512,3 +520,17 @@ async def test_an_unknown_list_or_recipe_is_refused(recipe, list_id, message):
     with pytest.raises(GrocyValidationError, match=message):
         await recipe_add_to_shopping_list(client, recipe, list_id)
     client.add_shopping_list_item.assert_not_called()
+
+
+@pytest.mark.parametrize(("setting", "advice"), [(0, "Run it again"), (1, "Check the list")])
+async def test_a_one_step_recipe_write_that_stops_advises_by_its_list_setting(setting, advice):
+    # a recipe that does not count the lists would add what it added once more
+    lines: list[dict] = []
+    rows = [recipe_row(7, EGGS, 2), recipe_row(7, FLOUR, 1)]
+    client = fake_grocy([], rows, shopping=lines, recipes=_recipe(not_check_shoppinglist=setting))
+    a_line_appears_while_writing(client, lines, FLOUR)
+
+    with pytest.raises(GrocyValidationError) as refused:
+        await recipe_add_to_shopping_list(client, "7")
+
+    assert f"Already added: add 2 of product {EGGS} to list 1. {advice}" in str(refused.value)
