@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-21
+
+Breaking changes, in short: the MCP tools are named like the CLI commands, without the `_tool`
+suffix; the CLI groups are singular and their commands and options have the tools' names; the
+catalog takes Grocy's entity names on both sides; and `recipe_add_to_shopping_list` works out the
+amounts itself and takes a list. The entries below set the old names beside the new ones; there
+are no aliases.
+
 ### Added
 
 - **Stock views on the command line**: `grocy stock levels` (every active product with its stock,
