@@ -20,7 +20,7 @@ What was expected to happen.
 What actually happened (include error messages or output).
 
 **Environment**
-- grocy-mcp-ng version:
+- grocy-mcp-ng version (`grocy --version` or `grocy-mcp --version`):
 - Python version:
 - Grocy version:
 - OS:

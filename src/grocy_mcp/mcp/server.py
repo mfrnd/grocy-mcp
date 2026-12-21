@@ -18,6 +18,7 @@ from fastmcp.server.dependencies import get_access_token
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse
 
+from grocy_mcp import __version__
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.config import Config, configured_key_sources, load_config, load_url
 from grocy_mcp.core.batteries import (
@@ -351,7 +352,8 @@ def create_mcp_server(
             information and discovery). All when None.
     """
     auth = GrocyKeyVerifier(passthrough_url) if passthrough_url else None
-    mcp = FastMCP("grocy-mcp", instructions=_INSTRUCTIONS, auth=auth)
+    # Without a version, FastMCP tells clients its own
+    mcp = FastMCP("grocy-mcp", version=__version__, instructions=_INSTRUCTIONS, auth=auth)
 
     def tool(*also_in: str) -> Callable[[Callable[..., Any]], Any]:
         """Register a tool under its function's name without `_tool`, in its toolset.
@@ -2117,6 +2119,7 @@ def create_mcp_server(
 def main() -> None:
     """Entry point for the grocy-mcp MCP server."""
     parser = argparse.ArgumentParser(description="Grocy MCP server")
+    parser.add_argument("--version", action="version", version=f"grocy-mcp-ng {__version__}")
     parser.add_argument(
         "--transport",
         choices=["stdio", "streamable-http"],

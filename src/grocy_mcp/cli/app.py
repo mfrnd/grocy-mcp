@@ -10,6 +10,7 @@ from typing import Annotated
 
 import typer
 
+from grocy_mcp import __version__
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.config import load_config
 from grocy_mcp.core.batteries import (
@@ -343,6 +344,12 @@ async def _task_list_json(client: GrocyClient, show_done: bool) -> list[dict]:
     return await client.get_objects("tasks") if show_done else await client.get_tasks()
 
 
+def _print_version(value: bool) -> None:
+    if value:
+        typer.echo(f"grocy-mcp-ng {__version__}")
+        raise typer.Exit()
+
+
 @app.callback()
 def main_callback(
     url: str | None = typer.Option(None, "--url", envvar="GROCY_URL", help="Grocy instance URL."),
@@ -359,6 +366,13 @@ def main_callback(
         "--best-match",
         help="Take the single best candidate for a name that matches nothing exactly, and say "
         "which on stderr. Without it, such a name is refused with the closest candidates.",
+    ),
+    show_version: bool = typer.Option(
+        False,
+        "--version",
+        callback=_print_version,
+        is_eager=True,
+        help="Print the version of grocy-mcp-ng and exit.",
     ),
 ) -> None:
     """Grocy CLI — control your Grocy instance from the command line."""
