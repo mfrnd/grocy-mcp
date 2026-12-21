@@ -14,6 +14,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   runs whatever uv is installed and, when that one is older, rewrites the lock's format besides
   the change
 
+### Fixed
+
+- **The one-step shopping commands no longer speak of a preview**: when a list line changed while
+  `meal_plan_add_to_shopping_list` or `recipe_add_to_shopping_list` (and their commands) wrote,
+  the error said it changed "since the preview", to "preview again" and not to send applied
+  actions again, though the caller saw no preview and sends no actions. It now says the line
+  changed while the amounts were being written, names what was already added, and to run it again,
+  which counts what the lists hold then; for a recipe that does not count the lists, to check the
+  list first, as a second run adds all of it again. The warning about ticked-off lines ends with
+  "work it out again"
+
 ## [0.4.0] - 2026-12-21
 
 Breaking changes, in short: the MCP tools are named like the CLI commands, without the `_tool`

@@ -41,7 +41,7 @@ def fake_grocy(meals, rows, stock=None, shopping=None, unchecked=(), recipes=Non
     """A client whose Grocy holds `meals`; recipe 7 is for 1 serving unless `recipes` says."""
     client = AsyncMock()
     client.get_local_time.return_value = datetime.fromisoformat(f"{TODAY} 18:00:00")
-    lines = list(shopping or [])
+    lines = shopping if shopping is not None else []  # the same list: a test may add to it
     objects = {
         "meal_plan": meals,
         "recipes": recipes
@@ -90,3 +90,24 @@ def fake_grocy(meals, rows, stock=None, shopping=None, unchecked=(), recipes=Non
 
 def to_buy(preview: dict) -> dict[str, float]:
     return {action["product_name"]: action["amount"] for action in preview["actions"]}
+
+
+def a_line_appears_while_writing(client, lines: list[dict], product_id: int) -> None:
+    """After the first line is added, somebody else puts `product_id` on list 1."""
+
+    async def add(added_id, amount, list_id, qu_id=None):
+        lines.append(
+            {
+                "id": 90 + added_id,
+                "product_id": added_id,
+                "amount": amount,
+                "shopping_list_id": list_id,
+                "done": 0,
+            }
+        )
+        if added_id != product_id:
+            lines.append(
+                {"id": 99, "product_id": product_id, "amount": 1, "shopping_list_id": 1, "done": 0}
+            )
+
+    client.add_shopping_list_item.side_effect = add

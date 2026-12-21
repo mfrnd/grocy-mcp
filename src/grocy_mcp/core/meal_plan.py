@@ -320,7 +320,7 @@ async def shopping_actions(
                 f"{format_amount(ticked[product_id])} "
                 f"{_unit(units, product, ticked[product_id])} of '{need.name}' on a list are ticked "
                 "off and count as bought; if they are booked into stock already, clear them from "
-                "the list and preview again."
+                "the list and work it out again."
             )
         if amount <= 0:
             continue
@@ -426,8 +426,11 @@ async def workflow_meal_plan_shopping_preview_data(
     return result
 
 
+RERUN = "Run it again: it counts what the lists hold now."
+
+
 async def workflow_meal_plan_shopping_apply_data(
-    client: GrocyClient, actions: list[dict] | object
+    client: GrocyClient, actions: list[dict] | object, *, rerun: str | None = None
 ) -> dict:
     """Write the actions of a meal-plan shopping preview, exactly as they stand.
 
@@ -435,9 +438,17 @@ async def workflow_meal_plan_shopping_apply_data(
     a raised line must still be open and hold `previous_amount`, and an added product must
     still have no open line on its list. The actions run in order and stop at the first that
     fails; the error names those already applied, which must not be sent again.
+
+    A one-step command, which works the actions out and writes them at once, passes `rerun`,
+    what to do after a failure. Its caller saw no preview and sends no actions: the error says
+    the line changed while the amounts were being written, names what was already added, and
+    ends with `rerun`.
     """
     parsed = _parse_model_list(actions, MealPlanShoppingAction, "actions")
     applied: list[str] = []
+    changed = "while the amounts were being written" if rerun else "since the preview"
+    # a one-step command's advice is added once, after what it already added
+    again = "" if rerun else " Preview again."
     for index, action in enumerate(parsed):
         raised = (action.previous_amount or 0.0) + action.amount
         described = (
@@ -457,8 +468,8 @@ async def workflow_meal_plan_shopping_apply_data(
                     or current != tidy_amount(action.previous_amount)
                 ):
                     raise GrocyValidationError(
-                        f"Shopping item {action.shopping_item_id} changed since the preview "
-                        f"(it holds {format_amount(current)}); preview again."
+                        f"Shopping item {action.shopping_item_id} changed {changed} "
+                        f"(it holds {format_amount(current)}).{again}"
                     )
                 await client.update_shopping_list_item(
                     int(action.shopping_item_id or 0), {"amount": raised}
@@ -471,19 +482,39 @@ async def workflow_meal_plan_shopping_apply_data(
                     for line in lines
                 ):
                     raise GrocyValidationError(
-                        f"Product {action.product_id} has an open line on list {action.list_id} "
-                        "since the preview; preview again."
+                        f"Product {action.product_id} got an open line on list {action.list_id} "
+                        f"{changed}.{again}"
                     )
                 await client.add_shopping_list_item(
                     action.product_id, action.amount, action.list_id, qu_id=action.qu_id
                 )
         except GrocyError as error:
-            raise _stopped_at(error, index, described, applied, len(parsed)) from error
-        applied.append(f"item {index} ({described})")
+            if rerun is None:
+                raise _stopped_at(error, index, described, applied, len(parsed)) from error
+            raise _one_step_stopped(error, described, applied, rerun) from error
+        applied.append(f"item {index} ({described})" if rerun is None else described)
     return {
         "applied_count": len(parsed),
         "applied_actions": [action.model_dump(exclude_none=True) for action in parsed],
     }
+
+
+def _one_step_stopped(error: GrocyError, failed: str, applied: list[str], rerun: str) -> GrocyError:
+    """The error of a one-step command that stopped at `failed`, saying what it already added.
+
+    It keeps the original error's type, attributes and text, so a failure that may still have
+    reached Grocy keeps saying so.
+    """
+    text = str(error)
+    if applied:
+        text = f"Stopped at {failed}: {text} Already added: {'; '.join(applied)}."
+    if applied or isinstance(error, GrocyValidationError):
+        text = f"{text} {rerun}"
+    if text == str(error):
+        return error
+    stopped = type(error)(text)
+    stopped.__dict__.update(error.__dict__)  # e.g. the status code of an auth error
+    return stopped
 
 
 def _window(preview: dict) -> str:
@@ -527,7 +558,7 @@ async def meal_plan_add_to_shopping_list(
     preview = await workflow_meal_plan_shopping_preview_data(client, start_date, end_date, list_id)
     if not preview["actions"]:
         return workflow_meal_plan_shopping_preview_text(preview)
-    await workflow_meal_plan_shopping_apply_data(client, preview["actions"])
+    await workflow_meal_plan_shopping_apply_data(client, preview["actions"], rerun=RERUN)
     text = workflow_meal_plan_shopping_preview_text(preview)
     return text.replace("Would put on shopping list", "Put on shopping list", 1)
 

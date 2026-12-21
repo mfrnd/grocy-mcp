@@ -23,6 +23,7 @@ from tests.shopping_fakes import (
     PACK,
     SALT,
     TODAY,
+    a_line_appears_while_writing,
     fake_grocy,
     planned_meal,
     recipe_row,
@@ -199,7 +200,7 @@ async def test_every_line_counts_once_so_a_second_run_adds_nothing():
         # the ticked egg is what keeps it from being ordered
         (
             "1 piece of 'Eggs' on a list are ticked off and count as bought; if they are "
-            "booked into stock already, clear them from the list and preview again."
+            "booked into stock already, clear them from the list and work it out again."
         ),
     ]
 
@@ -448,3 +449,19 @@ async def test_the_one_step_tool_writes_what_the_preview_shows():
         "  Eggs: 2 pieces",
     ]
     client.add_shopping_list_item.assert_awaited_once_with(EGGS, 2.0, 1, qu_id=PACK)
+
+
+async def test_a_one_step_write_that_stops_says_what_it_added_and_to_run_it_again():
+    rows = [recipe_row(7, EGGS, 2), recipe_row(7, MILK, 1)]
+    lines: list[dict] = []
+    client = fake_grocy([planned_meal(1, "2026-12-22")], rows, shopping=lines)
+    a_line_appears_while_writing(client, lines, MILK)
+
+    with pytest.raises(GrocyValidationError) as refused:
+        await meal_plan_add_to_shopping_list(client)
+
+    message = str(refused.value)
+    assert "while the amounts were being written" in message
+    assert f"Already added: add 2 of product {EGGS} to list 1." in message
+    assert message.endswith("Run it again: it counts what the lists hold now.")
+    assert "preview" not in message and "send again" not in message
