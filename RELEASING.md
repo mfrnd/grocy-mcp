@@ -16,8 +16,9 @@ so everything that could still fail fails before it.
    - The checks in [CONTRIBUTING.md](./CONTRIBUTING.md#running-checks) pass, the README, the pages
      under `docs/` and `AGENTS.md` match the code, and a changed workflow contract is in
      `docs/workflows.md`.
-   - `uv version --bump minor` or `uv version --bump patch` sets the version in `pyproject.toml`
-     and `uv.lock`.
+   - `uv run --locked --only-group ci uv version --bump minor` (or `--bump patch`) sets the
+     version in `pyproject.toml` and `uv.lock`, with the uv that `uv.lock` pins: another uv may
+     rewrite the lock's format besides its version.
    - In `CHANGELOG.md`, `Unreleased` becomes the version and the date, as
      `## [X.Y.Z] - YYYY-MM-DD`, opened by a short list of the breaking changes if there are any.
 2. **Merge it, and wait** until the `gate` and `Container image` runs on the merge commit have
