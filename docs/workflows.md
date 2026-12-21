@@ -148,6 +148,14 @@ out; one that only needs some in stock is ordered, in its recipe amount, only wh
 left. A parent product and its child are counted apart, and a recipe's "do not check against the
 shopping list" setting does not apply.
 
+A recipe's shopping works out the same for one recipe at its desired servings.
+`recipe_add_to_shopping_list_preview` returns the same `actions`, `products` and `warnings`, with
+`recipe_id`, `recipe_name`, `servings` and `list_id` in place of the window;
+`workflow_meal_plan_shopping_apply` writes its actions, all or some, and
+`recipe_add_to_shopping_list` does both in one step. A recipe set in Grocy not to check against
+the shopping list orders its whole shortfall, whatever the lists hold, as Grocy does: each run
+adds it again, and a warning says so.
+
 ### Matching policy
 
 Preview tools try these stages in order:
@@ -184,6 +192,7 @@ before it is sent again.
 | `workflow_shopping_reconcile_apply` | `grocy workflow shopping-reconcile-apply` |
 | `workflow_meal_plan_shopping_preview` | `grocy workflow meal-plan-shopping-preview` |
 | `workflow_meal_plan_shopping_apply` | `grocy workflow meal-plan-shopping-apply` |
+| `recipe_add_to_shopping_list_preview` | `grocy recipe add-to-shopping-list-preview` |
 
 ## Examples
 

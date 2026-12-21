@@ -391,12 +391,6 @@ class GrocyClient:
     async def consume_recipe(self, recipe_id: int) -> None:
         await self._request("POST", f"/recipes/{recipe_id}/consume")
 
-    async def add_recipe_to_shopping_list(self, recipe_id: int) -> None:
-        # Grocy refuses this call without a JSON body ("Bad Content-Type"), though it needs none
-        await self._request(
-            "POST", f"/recipes/{recipe_id}/add-not-fulfilled-products-to-shoppinglist", json={}
-        )
-
     # --- Chores ---
 
     async def get_chores(self) -> list[dict]:

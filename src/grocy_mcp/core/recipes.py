@@ -13,6 +13,13 @@ from grocy_mcp.core.descriptions import (
     list_lines,
     with_description,
 )
+from grocy_mcp.core.meal_plan import (
+    Household,
+    Need,
+    require_shopping_list,
+    shopping_actions,
+    workflow_meal_plan_shopping_apply_data,
+)
 from grocy_mcp.core.resolve import resolve_product, resolve_recipe
 from grocy_mcp.core.utils import format_amount, tidy_amount
 from grocy_mcp.exceptions import GrocyError, GrocyResolveError, GrocyValidationError
@@ -248,11 +255,103 @@ async def recipe_consume_preview(client: GrocyClient, recipe: str) -> str:
     return "\n".join(lines)
 
 
-async def recipe_add_to_shopping_list(client: GrocyClient, recipe: str) -> str:
-    """Add missing recipe ingredients to the shopping list."""
+async def recipe_add_to_shopping_list_preview_data(
+    client: GrocyClient, recipe: str, list_id: int = 1
+) -> dict:
+    """Work out what a recipe needs beyond stock and the shopping lists; write nothing.
+
+    The recipe's ingredients, nested recipes included, are added up per product at its desired
+    servings and netted once against stock and against what all shopping lists hold, as
+    `workflow_meal_plan_shopping_preview_data` does for planned meals: one product in two rows,
+    or in the recipe and a nested one, is ordered once for both. Grocy's own "put missing
+    products on shopping list" checks each row alone and puts new lines on list 1 only. A recipe
+    set in Grocy not to check against the shopping list orders its whole shortfall, whatever the
+    lists hold, as Grocy does, so each run adds it again; a warning says so. Ingredients set not
+    to be checked for stock are left out, and one that only needs some in stock is ordered only
+    when none is left.
+
+    Returns:
+        `actions` that `workflow_meal_plan_shopping_apply_data` writes, all or some, `products`
+        with how each product's amount came about, the `servings` they are worked out at,
+        `lists_counted`, false for a recipe set not to check against the shopping list, and
+        `warnings`.
+    """
     recipe_id = await resolve_recipe(client, recipe)
-    await client.add_recipe_to_shopping_list(recipe_id)
-    return f"Missing ingredients for recipe '{recipe}' added to shopping list."
+    await require_shopping_list(client, list_id)
+    recipes = {int(row["id"]): row for row in await client.get_objects("recipes")}
+    products = {int(row["id"]): row for row in await client.get_objects("products")}
+    row = recipes.get(recipe_id)
+    if row is None:
+        raise GrocyValidationError(f"There is no recipe with ID {recipe_id}.")
+    servings = tidy_amount(row.get("desired_servings")) or 1
+    count_lists = not int(row.get("not_check_shoppinglist") or 0)
+    result: dict = {
+        "recipe_id": recipe_id,
+        "recipe_name": str(row.get("name") or recipe),
+        "servings": servings,
+        "list_id": list_id,
+        "lists_counted": count_lists,
+        "actions": [],
+        "products": [],
+        "warnings": [],
+    }
+    if not count_lists:
+        result["warnings"].append(
+            f"'{result['recipe_name']}' is set in Grocy not to check against the shopping list: "
+            "what the lists hold does not count, and each run adds the shortfall again."
+        )
+    needs: dict[int, Need] = {}
+    meal = {"type": "recipe", "recipe_id": recipe_id, "recipe_servings": servings}
+    await Household(client, recipes, products).add_needs(needs, [meal])
+    await shopping_actions(
+        client,
+        result,
+        needs,
+        {},
+        products,
+        list_id,
+        count_lists=count_lists,
+    )
+    return result
+
+
+def recipe_add_to_shopping_list_preview_text(preview: dict) -> str:
+    """A recipe's shopping preview for people to read."""
+    servings = preview["servings"]
+    name = (
+        f"'{preview['recipe_name']}' at {format_amount(servings)} "
+        f"{'serving' if servings == 1 else 'servings'}"
+    )
+    if not preview["actions"]:
+        head = (
+            f"Nothing to put on a shopping list for {name}: "
+            + ("stock and the lists cover it." if preview["lists_counted"] else "stock covers it.")
+            if preview["products"]
+            else f"Recipe {name} has no ingredients to buy."
+        )
+        return "\n".join([head, *preview["warnings"]])
+    units = {item["product_id"]: item["unit"] for item in preview["products"]}
+    lines = [f"Would put on shopping list {preview['list_id']} for {name}:"]
+    for action in preview["actions"]:
+        unit = units.get(action["product_id"], "")
+        lines.append(
+            f"  {action['product_name']}: {format_amount(action['amount'])} {unit}".rstrip()
+        )
+    return "\n".join([*lines, *preview["warnings"]])
+
+
+async def recipe_add_to_shopping_list(client: GrocyClient, recipe: str, list_id: int = 1) -> str:
+    """Put what a recipe needs beyond stock and the lists on a shopping list, in one step.
+
+    The same as `recipe_add_to_shopping_list_preview_data` followed by
+    `workflow_meal_plan_shopping_apply_data` with all of its actions; see there.
+    """
+    preview = await recipe_add_to_shopping_list_preview_data(client, recipe, list_id)
+    text = recipe_add_to_shopping_list_preview_text(preview)
+    if not preview["actions"]:
+        return text
+    await workflow_meal_plan_shopping_apply_data(client, preview["actions"])
+    return text.replace("Would put on shopping list", "Put on shopping list", 1)
 
 
 async def recipe_create(
