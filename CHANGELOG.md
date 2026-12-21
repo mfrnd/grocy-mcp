@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Dependencies are locked with the uv the lock pins**: `AGENTS.md` and `CONTRIBUTING.md` say
+  `uv run --frozen --only-group ci uv lock` after a dependency change instead of `uv lock`, which
+  runs whatever uv is installed and, when that one is older, rewrites the lock's format besides
+  the change
+
 ## [0.4.0] - 2026-12-21
 
 Breaking changes, in short: the MCP tools are named like the CLI commands, without the `_tool`
