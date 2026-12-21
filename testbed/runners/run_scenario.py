@@ -336,40 +336,45 @@ async def _recipe_url_shopping_flow_mcp(
     return preview, confirmation_actions, apply_items
 
 
+async def _create_recipes(client: GrocyClient, plan: dict) -> None:
+    """Set the recipe servings and create the new recipes a scenario's plan names."""
+    recipes = {item["name"]: int(item["id"]) for item in await client.get_recipes()}
+    products = await _product_map(client)
+    for item in plan.get("recipe_servings", []):
+        await client.update_object(
+            "recipes", recipes[item["recipe"]], {"base_servings": item["base_servings"]}
+        )
+    for item in plan.get("new_recipes", []):
+        recipe_id = await client.create_object(
+            "recipes", {"name": item["name"], "base_servings": item["base_servings"]}
+        )
+        for ingredient in item.get("ingredients", []):
+            await client.create_object(
+                "recipes_pos",
+                {
+                    "recipe_id": recipe_id,
+                    "product_id": products[" ".join(ingredient["product"].casefold().split())],
+                    "amount": ingredient["amount"],
+                },
+            )
+        for nested in item.get("includes", []):
+            await client.create_object(
+                "recipes_nestings",
+                {
+                    "recipe_id": recipe_id,
+                    "includes_recipe_id": recipes[nested["recipe"]],
+                    "servings": nested["servings"],
+                },
+            )
+
+
 async def _meal_plan_setup(config: TestbedConfig, plan: dict) -> list[dict]:
     """Prepare the recipes of a meal-plan scenario; return its meals with their real days.
 
     The days count from today on the Grocy server, so the meals are always still to come.
     """
     async with GrocyClient(config.grocy_base_url, config.grocy_api_key) as client:
-        recipes = {item["name"]: int(item["id"]) for item in await client.get_recipes()}
-        products = await _product_map(client)
-        for item in plan.get("recipe_servings", []):
-            await client.update_object(
-                "recipes", recipes[item["recipe"]], {"base_servings": item["base_servings"]}
-            )
-        for item in plan.get("new_recipes", []):
-            recipe_id = await client.create_object(
-                "recipes", {"name": item["name"], "base_servings": item["base_servings"]}
-            )
-            for ingredient in item.get("ingredients", []):
-                await client.create_object(
-                    "recipes_pos",
-                    {
-                        "recipe_id": recipe_id,
-                        "product_id": products[" ".join(ingredient["product"].casefold().split())],
-                        "amount": ingredient["amount"],
-                    },
-                )
-            for nested in item.get("includes", []):
-                await client.create_object(
-                    "recipes_nestings",
-                    {
-                        "recipe_id": recipe_id,
-                        "includes_recipe_id": recipes[nested["recipe"]],
-                        "servings": nested["servings"],
-                    },
-                )
+        await _create_recipes(client, plan)
         today = (await client.get_local_time()).date()
     meals = [
         {**meal, "day": (today + timedelta(days=meal["day_offset"])).isoformat()}
@@ -441,6 +446,48 @@ async def _meal_plan_shopping_mcp(
     return preview, [], preview["actions"]
 
 
+async def _recipe_shopping_flow(
+    mode: str,
+    manifest: ScenarioManifest,
+    config: TestbedConfig,
+    shopping_list_id: int | None,
+    mcp_transport: str,
+) -> tuple[object, list[dict], list[dict]]:
+    """Preview a recipe's shopping, add it to the list, and preview again: nothing more to add."""
+    if shopping_list_id is None:
+        raise RuntimeError("Recipe shopping scenarios require a configured shopping list.")
+    plan = read_json(manifest.input_asset)
+    async with GrocyClient(config.grocy_base_url, config.grocy_api_key) as client:
+        await _create_recipes(client, plan)
+    recipe = plan["recipe"]
+
+    if mode == "cli":
+        options = [recipe, "--list-id", str(shopping_list_id)]
+        preview = run_cli_json(config, ["recipe", "add-to-shopping-list-preview", *options])
+        run_cli_text(config, ["recipe", "add-to-shopping-list", *options])
+        again = run_cli_json(config, ["recipe", "add-to-shopping-list-preview", *options])
+    else:
+        runner: _InProcessMcpRunner | _StdioMcpRunner
+        if mcp_transport == "stdio":
+            async with _StdioMcpRunner(config) as runner:
+                return await _recipe_shopping_mcp(runner, recipe, shopping_list_id)
+        runner = _InProcessMcpRunner(config)
+        return await _recipe_shopping_mcp(runner, recipe, shopping_list_id)
+
+    _nothing_more(again)
+    return preview, [], preview["actions"]
+
+
+async def _recipe_shopping_mcp(
+    runner: _InProcessMcpRunner | _StdioMcpRunner, recipe: str, shopping_list_id: int
+) -> tuple[object, list[dict], list[dict]]:
+    arguments = {"recipe": recipe, "list_id": shopping_list_id}
+    preview = await runner.call("recipe_add_to_shopping_list_preview", **arguments)
+    await runner.call("recipe_add_to_shopping_list", **arguments)
+    _nothing_more(await runner.call("recipe_add_to_shopping_list_preview", **arguments))
+    return preview, [], preview["actions"]
+
+
 def _nothing_more(preview: dict) -> None:
     if preview["actions"]:
         raise RuntimeError(f"A second preview still adds: {preview['actions']}")
@@ -490,6 +537,10 @@ async def run_scenario(
             )
         elif manifest.task_type == "meal_plan_shopping":
             preview_output, confirmation_actions, apply_actions = await _meal_plan_shopping_flow(
+                mode, manifest, config, shopping_list_id, mcp_transport
+            )
+        elif manifest.task_type == "recipe_shopping":
+            preview_output, confirmation_actions, apply_actions = await _recipe_shopping_flow(
                 mode, manifest, config, shopping_list_id, mcp_transport
             )
         elif manifest.task_type == "recipe_url_shopping":

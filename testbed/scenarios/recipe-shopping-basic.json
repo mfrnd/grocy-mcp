@@ -1,0 +1,15 @@
+{
+  "id": "recipe-shopping-basic",
+  "description": "Put what a recipe with eggs in two rows and a nested recipe needs beyond stock and the lists on a secondary list, and run it again to add nothing more.",
+  "seed_profile": "seed/demo_profile.json",
+  "task_type": "recipe_shopping",
+  "input_asset": "fixtures/recipe-shopping-basic/recipe.json",
+  "source_metadata": {
+    "shopping_list_name": "Party"
+  },
+  "golden_items_path": "scenarios/golden-items/recipe-shopping-basic.json",
+  "confirmation_path": "scenarios/confirmations/recipe-shopping-basic.json",
+  "expected_outcome_path": "scenarios/expected/recipe-shopping-basic.json",
+  "supported_modes": ["cli", "mcp"],
+  "supported_sources": ["golden"]
+}
