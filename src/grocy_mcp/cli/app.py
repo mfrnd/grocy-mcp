@@ -390,8 +390,11 @@ def main_callback(
 def cmd_stock_overview() -> None:
     """List all products currently in stock with their quantities.
 
-    Returns each product with its ID, name, and amount. Use this to see
-    what is available before adding, consuming, or transferring stock.
+    Returns each product with its ID, name, and amount. A parent product's amount counts
+    its child products, which are also listed themselves, and says how much is its own.
+    Use this to see what is available before adding, consuming, or transferring stock.
+    With --json, Grocy's records as they are: amount is a product's own stock,
+    amount_aggregated counts its child products too.
     """
     if _output_json:
 
@@ -445,7 +448,9 @@ def cmd_stock_info(
 
     Returns current amount with stock unit, unopened and opened amounts, the locations
     that hold the stock, the default location (where new stock goes, not necessarily
-    where it is) and the next best-before date.
+    where it is) and the next best-before date. For a parent product the amounts and the
+    date count its child products, the locations are its own, and each child's own stock
+    is listed.
     """
 
     async def _inner():
@@ -724,7 +729,8 @@ def cmd_stock_usage_stats(
     over the purchases that have a price, with unpriced_purchases and
     total_spent_is_complete), consumes (count, amount, plus spoiled kept apart), opens,
     average daily use, the median and last gap in days between consume/open/purchase
-    events, days since the last movement and the current stock. Undone bookings and
+    events, days since the last movement and the product's own current stock (a parent's
+    child products count neither there nor in its bookings). Undone bookings and
     float-noise rows are ignored. Unlike stock_journal this is not limited to the 50
     most recent entries.
     """
@@ -968,8 +974,11 @@ def cmd_stock_barcode(
 ) -> None:
     """Look up a product and its current stock level by exact barcode.
 
-    Returns the product name and quantity in stock. For partial or name-based
-    searches, use stock_search instead.
+    Returns the product name and quantity in stock; for a parent product, the quantity
+    counts its child products, and each child's own stock is listed. For partial or
+    name-based searches, use stock_search instead. With --json, Grocy's record as it is:
+    stock_amount is the product's own stock, stock_amount_aggregated counts its child
+    products too.
     """
     if _output_json:
 

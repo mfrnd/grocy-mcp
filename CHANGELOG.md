@@ -15,6 +15,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `idempotentHint` as they delete, overwrite or only add. None is open-world, since each talks to
   one Grocy only
 
+### Fixed
+
+- **A parent product's stock counts its child products**: Grocy's own amount of a parent product
+  leaves out the stock of its child products. `stock_overview` showed such a parent with only its
+  own amount and left it out when that was 0, and `stock_info` and `stock_barcode` (and the
+  commands of the same names) said 0 in stock while its children held stock. They now give the
+  amount with the child products and the parent's own beside it; `stock_info` and `stock_barcode`
+  list each active child's own stock in its unit and say when a child in another unit makes the
+  total depend on a unit conversion, and `stock_info` gives the next best-before date of the
+  children's stock too. Adopted from Graeme Foster's fork
+
 ## [0.4.1] - 2026-12-21
 
 ### Changed

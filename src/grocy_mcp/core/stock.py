@@ -28,13 +28,19 @@ async def stock_overview(client: GrocyClient) -> str:
     lines = ["Current stock:"]
     hidden = 0
     for item in items:
-        amount = tidy_amount(item.get("amount", 0))
+        # A parent product's own amount leaves out its child products, whose stock Grocy sums
+        # into amount_aggregated; its row is there when only the children hold stock
+        parent = is_truthy_value(item.get("is_aggregated_amount"))
+        amount = tidy_amount(item.get("amount_aggregated" if parent else "amount", 0))
         if amount == 0:
             hidden += 1
             continue
         product = item.get("product") or {}
         name = product.get("name", f"Product {item.get('product_id')}")
         shown = format_amount(amount) if amount is not None else item.get("amount")
+        if parent:
+            own = format_amount(tidy_amount(item.get("amount")) or 0)
+            shown = f"{shown} with its child products ({own} of its own)"
         lines.append(f"  [{item.get('product_id', '?')}] {name} — {shown}")
     if hidden:
         lines.append(f"  {zero_rows_note(hidden)}")
@@ -126,11 +132,63 @@ def product_lock(product_id: int) -> asyncio.Lock:
     return _product_lock(product_id)
 
 
-def _split_amounts(info: dict) -> tuple[float, float, float]:
-    """Return (total, opened, unopened) amounts from a stock product details response."""
-    total = float(info.get("stock_amount") or 0)
-    opened = float(info.get("stock_amount_opened") or 0)
+def _split_amounts(info: dict, with_children: bool = False) -> tuple[float, float, float]:
+    """Return (total, opened, unopened) amounts from a stock product details response.
+
+    The product's own stock, which is what consuming, opening and inventory change; with
+    `with_children`, a parent product's stock together with that of its child products.
+    """
+    suffix = "_aggregated" if with_children else ""
+    total = float(info.get(f"stock_amount{suffix}") or 0)
+    opened = float(info.get(f"stock_amount_opened{suffix}") or 0)
     return total, opened, max(total - opened, 0.0)
+
+
+@dataclass
+class _Children:
+    lines: list[str]
+    due: list[str]
+    other_unit: bool
+
+
+async def _child_stock(client: GrocyClient, parent: dict) -> _Children:
+    """The stock of each active child product of a parent, their due dates and units.
+
+    Grocy gives a parent only the due date and the stock locations of its own stock, so each
+    child is read on its own, in its own stock unit. Inactive children are left out, as Grocy
+    leaves them out of the parent's total (and refuses to give their stock).
+    """
+    parent_unit = (parent.get("product") or {}).get("qu_id_stock")
+    lines, due, other_unit = [], [], False
+    parent_id = (parent.get("product") or {}).get("id")
+    for child in await client.get_objects("products", f"parent_product_id={parent_id}"):
+        if str(child.get("active", 1)) == "0":
+            continue
+        if str(child.get("qu_id_stock")) != str(parent_unit):
+            other_unit = True
+        info = await client.get_stock_product(int(child["id"]))
+        total, opened, _ = _split_amounts(info)
+        unit = (info.get("quantity_unit_stock") or {}).get("name", "")
+        text = f"{format_amount(total)} {unit}".rstrip()
+        if opened:
+            text += f" ({format_amount(opened)} opened)"
+        if total and info.get("next_due_date"):
+            due.append(str(info["next_due_date"])[:10])
+            text += f", next best before {format_due_date(info['next_due_date'])}"
+        lines.append(f"    [{child['id']}] {child.get('name', '?')}: {text}")
+    return _Children(lines, due, other_unit)
+
+
+def _children_lines(children: _Children, unit: str) -> list[str]:
+    """The child products' lines of a parent's stock answer, with a note on mixed units."""
+    lines = ["  Child products:", *children.lines]
+    if children.other_unit:
+        lines.append(
+            f"  A child product in another unit counts in the total in {unit} only where a unit "
+            "conversion applies to the child (the parent's own do not); without one, Grocy adds "
+            "its amount as it is."
+        )
+    return lines
 
 
 async def stock_info(client: GrocyClient, product: str) -> str:
@@ -140,8 +198,8 @@ async def stock_info(client: GrocyClient, product: str) -> str:
 
     product_data = info.get("product") or {}
     name = product_data.get("name", f"Product {product_id}")
-    total, opened, unopened = _split_amounts(info)
-    best_before = format_due_date(info.get("next_due_date")) if total else "nothing in stock"
+    parent = is_truthy_value(info.get("has_childs"))
+    total, opened, unopened = _split_amounts(info, with_children=parent)
     unit = (info.get("quantity_unit_stock") or {}).get("name", "unknown")
     default_location = (info.get("location") or {}).get("name", "unknown")
     where = []
@@ -149,17 +207,35 @@ async def stock_info(client: GrocyClient, product: str) -> str:
         amount = tidy_amount(row.get("amount"))
         if amount:
             where.append(f"{row.get('location_name', '?')} {format_amount(amount)}")
+    in_stock = f"{format_amount(total)} {unit}"
+    children = None
+    due = [str(info["next_due_date"])[:10]] if info.get("next_due_date") else []
+    if parent:
+        own = format_amount(_split_amounts(info)[0])
+        in_stock += f" with its child products ({own} of its own)"
+        children = await _child_stock(client, info)
+        due += children.due
+    if not total:
+        best_before = "nothing in stock"
+    else:
+        best_before = format_due_date(min(due)) if due else "unknown"
+    locations = "Stock locations of its own" if parent else "Stock locations"
 
-    return (
-        f"Product: {name}\n"
-        f"  In stock: {format_amount(total)} {unit}\n"
-        f"  Unopened: {format_amount(unopened)}\n"
-        f"  Opened: {format_amount(opened)}\n"
-        f"  Stock locations: {', '.join(where) if where else 'none'}\n"
-        f"  Default location (where new stock goes, not necessarily where it is): "
-        f"{default_location}\n"
-        f"  Next best before: {best_before}"
-    )
+    lines = [
+        f"Product: {name}",
+        f"  In stock: {in_stock}",
+        f"  Unopened: {format_amount(unopened)}",
+        f"  Opened: {format_amount(opened)}",
+        f"  {locations}: {', '.join(where) if where else 'none'}",
+        (
+            "  Default location (where new stock goes, not necessarily where it is): "
+            f"{default_location}"
+        ),
+        f"  Next best before: {best_before}",
+    ]
+    if children and children.lines:
+        lines += _children_lines(children, unit)
+    return "\n".join(lines)
 
 
 async def stock_add(
@@ -733,8 +809,20 @@ async def stock_barcode(client: GrocyClient, barcode: str) -> str:
     info = await client.get_stock_by_barcode(barcode)
     product = info.get("product") or {}
     name = product.get("name", f"Barcode {barcode}")
-    amount = info.get("stock_amount", 0)
-    return f"Barcode {barcode}: {name} — {amount} in stock."
+    if not is_truthy_value(info.get("has_childs")) or "id" not in product:
+        amount = info.get("stock_amount", 0)
+        return f"Barcode {barcode}: {name} — {amount} in stock."
+    total = format_amount(_split_amounts(info, with_children=True)[0])
+    own = format_amount(_split_amounts(info)[0])
+    unit = (info.get("quantity_unit_stock") or {}).get("name", "")
+    children = await _child_stock(client, info)
+    amount = f"{total} {unit}".rstrip()
+    lines = [
+        f"Barcode {barcode}: {name} — {amount} in stock with its child products ({own} of its own)."
+    ]
+    if children.lines:
+        lines += _children_lines(children, unit)
+    return "\n".join(lines)
 
 
 async def stock_entries_data(
