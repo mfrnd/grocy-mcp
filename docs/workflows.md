@@ -120,7 +120,7 @@ need, at their servings, nets it once against stock and every shopping list, and
   ],
   "products": [
     {"product_id": 4, "product_name": "Eggs", "needed": 9, "needs_some": 0, "in_stock": 6,
-     "held_back": 0, "on_lists": 0, "to_buy": 3, "unit": "pieces"}
+     "held_back": 0, "available": 6, "on_lists": 0, "to_buy": 3, "unit": "pieces"}
   ],
   "warnings": []
 }
@@ -132,10 +132,14 @@ need, at their servings, nets it once against stock and every shopping list, and
   the apply refuses the action.
 - Amounts are in the product's stock unit; `qu_id` is the unit the new line shows, the product's
   purchase unit, as Grocy writes it.
-- `products` says how each product's amount came about. `warnings` names meals planned at 1
-  serving of a recipe for more, ticked-off lines that keep a product from being ordered (they
-  count as bought, as in Grocy, and are counted twice if already booked into stock), and a
-  parent product needed together with its child.
+- `products` says how each product's amount came about. `in_stock` is Grocy's own figure, a parent
+  product's with its child products' stock; `held_back` is what the meals before the window need of
+  the product; `available` is the stock the window's meals can count on once the meals before it
+  have theirs, and for a parent product once its children's needs have theirs. `warnings` names
+  meals planned at 1 serving of a recipe for more, ticked-off lines that keep a product from being
+  ordered (they count as bought, as in Grocy, and are counted twice if already booked into stock),
+  and a child product in another unit than its parent with no unit conversion, whose stock counts
+  for the parent as it is.
 - `workflow_meal_plan_shopping_apply` takes the actions, all or some, and writes exactly
   those; nothing is worked out again. It refuses an action whose line changed since the preview:
   a raised line must still be open and hold `previous_amount`, and an added product must still
@@ -145,8 +149,18 @@ What counts: the meals from the first day, never before today, to the last that 
 done, nested recipes and planned products included. Stock and list lines that the meals planned
 before the window will use are held back. Ingredients set not to be checked for stock are left
 out; one that only needs some in stock is ordered, in its recipe amount, only when nothing is
-left. A parent product and its child are counted apart, and a recipe's "do not check against the
-shopping list" setting does not apply.
+left. A recipe's "do not check against the shopping list" setting does not apply.
+
+A parent product's stock holds its active child products' stock, as Grocy counts it, and is shared
+out once like any other: a child's need draws on its own stock, and the parent's on its own and then
+on what the children leave. A parent needed before the window takes what its children's needs in the
+window want only when nothing else is left. This is a share that fits the needs: Grocy books the
+stock by best-before date when a meal is cooked. A child in another unit counts in the parent's unit
+through a unit conversion that applies to the child, and as it is without one, as in Grocy. Only a
+product without a parent of its own collects its children's stock, so a grandchild's counts for its
+own parent only. List lines count for their own product only: a line for the child does not cover
+the parent. Grocy's own recipe check counts the child's stock for both and can find both covered
+when only one is.
 
 A recipe's shopping works out the same for one recipe at its desired servings.
 `recipe_add_to_shopping_list_preview` returns the same `actions`, `products` and `warnings`, with

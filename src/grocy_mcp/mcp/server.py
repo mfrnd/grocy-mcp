@@ -978,10 +978,12 @@ def create_mcp_server(
         Writes at once; recipe_add_to_shopping_list_preview shows the amounts first. The
         ingredients are added up per product at the recipe's desired servings, nested recipes
         included, and netted once against stock and all shopping lists, so a product in two
-        rows is ordered once and a second run adds nothing. Grocy's own "put missing products on
-        shopping list" checks each row alone and puts new lines on list 1 only. A recipe set in
-        Grocy not to check against the shopping list orders its whole shortfall, whatever the
-        lists hold, as Grocy does, so each run adds it again.
+        rows is ordered once and a second run adds nothing. A parent product's stock, which holds
+        its child products', counts once too: a child's need draws on its own stock, the parent's
+        on what is left. Grocy's own "put missing products on shopping list" checks each row
+        alone and puts new lines on list 1 only. A recipe set in Grocy not to check against the
+        shopping list orders its whole shortfall, whatever the lists hold, as Grocy does, so each
+        run adds it again.
 
         Args:
             recipe: Recipe name (e.g. "Spaghetti Bolognese") or numeric recipe ID.
@@ -995,9 +997,10 @@ def create_mcp_server(
         """Preview what recipe_add_to_shopping_list would put on a list; writes nothing.
 
         Returns the actions it would write, each product with how its amount came about
-        (needed, in stock, on the lists, to buy), the servings, whether the lists were counted,
-        and warnings, worked out as recipe_add_to_shopping_list describes. Show the actions to
-        the user, then pass the confirmed ones to workflow_meal_plan_shopping_apply.
+        (needed, in stock, available to it, on the lists, to buy), the servings, whether the
+        lists were counted, and warnings, worked out as recipe_add_to_shopping_list describes.
+        Show the actions to the user, then pass the confirmed ones to
+        workflow_meal_plan_shopping_apply.
 
         Args:
             recipe: Recipe name (e.g. "Spaghetti Bolognese") or numeric recipe ID.
@@ -1451,7 +1454,9 @@ def create_mcp_server(
         planned products included, and nets it once against stock and all shopping lists, so
         meals sharing a product are covered and a second run adds nothing. Grocy's own "put
         missing products on shopping list" checks each ingredient alone and orders too little
-        when meals share a product. A parent product and its child are counted apart.
+        when meals share a product. A parent product's stock, which holds its child products',
+        is shared out once too: a child's need draws on its own stock, the parent's on what is
+        left.
 
         Args:
             start_date: First day (YYYY-MM-DD); today on the Grocy server when omitted. Days
@@ -2119,9 +2124,10 @@ def create_mcp_server(
         and what all shopping lists hold (ticked lines too). Stock and list lines that meals
         before the window will use are held back; days before today are left out. Ingredients
         set not to be checked for stock are left out; one that only needs some in stock is
-        ordered, in its recipe amount, only when nothing is left. A parent product and its child
-        are counted apart, and a recipe's "do not check against the shopping list" setting does
-        not apply. Show the actions to the user, then pass the confirmed ones to
+        ordered, in its recipe amount, only when nothing is left. A parent product's stock,
+        which holds its child products', is shared out once too: a child's need draws on its own
+        stock, the parent's on what is left. A recipe's "do not check against the shopping list"
+        setting does not apply. Show the actions to the user, then pass the confirmed ones to
         workflow_meal_plan_shopping_apply.
 
         Args:
@@ -2131,8 +2137,8 @@ def create_mcp_server(
 
         Returns:
             `actions` (add a line, or raise an open line), `products` with each product's
-            needed, in_stock, held_back, on_lists and to_buy amounts in its stock unit, and
-            `warnings`, such as meals planned at 1 serving.
+            needed, in_stock, held_back, available, on_lists and to_buy amounts in its stock
+            unit, and `warnings`, such as meals planned at 1 serving.
         """
         async with _get_client() as client:
             return await workflow_meal_plan_shopping_preview_data(

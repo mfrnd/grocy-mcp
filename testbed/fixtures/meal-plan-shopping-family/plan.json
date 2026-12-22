@@ -1,0 +1,13 @@
+{
+  "parents": [{"name": "Milk", "children": ["Whole Milk", "Oat Milk"]}],
+  "stock": [{"product": "Oat Milk", "amount": 3}],
+  "new_recipes": [
+    {"name": "Porridge", "base_servings": 1, "ingredients": [{"product": "Oat Milk", "amount": 2}]},
+    {"name": "Milk Pudding", "base_servings": 1, "ingredients": [{"product": "Milk", "amount": 2}]}
+  ],
+  "meals": [
+    {"day_offset": 1, "recipe": "Porridge", "servings": 1},
+    {"day_offset": 2, "recipe": "Milk Pudding", "servings": 1}
+  ],
+  "last_day_offset": 2
+}

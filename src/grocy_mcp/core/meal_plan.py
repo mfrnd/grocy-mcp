@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -220,6 +221,154 @@ class Household:
         return str((self.products.get(product_id) or {}).get("name") or f"Product {product_id}")
 
 
+@dataclass
+class Share:
+    """What one product's needs in the window get from the stock."""
+
+    # the stock they can count on, a parent product's with what its child products leave
+    available: float = 0.0
+    # what they need beyond it
+    short: float = 0.0
+    # what the meals before the window need of the product beyond the stock they get
+    earlier_short: float = 0.0
+    # the stock left once every need has its share
+    left: float = 0.0
+    # the children in another unit, with no unit conversion, whose stock a parent counts on
+    unconverted: list[int] = dataclasses.field(default_factory=list)
+
+
+class StockPool:
+    """The stock, shared out once among the needs of a parent product and its child products.
+
+    Grocy counts the stock of a parent's active child products in the parent's, in the parent's
+    unit through a unit conversion that applies to the child, and as it is without one. Only a
+    product without a parent of its own is a parent in this; a grandchild's stock counts for its
+    own parent only, as in Grocy. A child's need draws on its own stock; a parent's draws on its
+    own first, then on what its children leave. Which stock Grocy books when a meal is cooked
+    goes by best-before date, so this is a share that fits the needs, not a forecast of it.
+    """
+
+    def __init__(
+        self,
+        own: dict[int, float],
+        children: dict[int, list[tuple[int, float]]],
+        unconverted: set[int],
+    ):
+        self.own = dict(own)
+        self.children = children
+        self.unconverted = unconverted
+
+    def total(self, product_id: int) -> float:
+        """The stock a need of `product_id` can draw on now, in its stock unit."""
+        return self.own.get(product_id, 0.0) + sum(
+            self.own.get(child, 0.0) * factor for child, factor in self.children.get(product_id, [])
+        )
+
+    def draw(
+        self, product_id: int, amount: float, reserved: dict[int, float] | None = None
+    ) -> float:
+        """Take `amount` of `product_id` from the stock; return what the stock does not hold.
+
+        A parent takes its children's stock beyond `reserved`, what later needs of each child
+        want of it, before the rest.
+        """
+        take = min(amount, self.own.get(product_id, 0.0))
+        self.own[product_id] = self.own.get(product_id, 0.0) - take
+        rest = amount - take
+        for keep in (reserved or {}, {}):
+            for child, factor in self.children.get(product_id, []):
+                if rest <= 1e-9:
+                    break
+                spare = self.own.get(child, 0.0) - keep.get(child, 0.0)
+                take = min(rest, max(0.0, spare) * factor)
+                if take > 0:
+                    self.own[child] -= take / factor
+                    rest -= take
+        return rest if rest > 1e-9 else 0.0
+
+
+def _draw_order(products: dict[int, dict], needs: dict[int, Need]) -> list[int]:
+    """Child products first, so a parent's need takes only what they leave."""
+    return sorted(
+        needs, key=lambda pid: (not (products.get(pid) or {}).get("parent_product_id"), pid)
+    )
+
+
+async def stock_pool(
+    client: GrocyClient, products: dict[int, dict], stock: list[dict]
+) -> StockPool:
+    """The stock of `client`'s Grocy as a pool to share out, read from Grocy's `/stock` rows."""
+    own = {int(row["product_id"]): tidy_amount(row.get("amount")) or 0.0 for row in stock}
+    children: dict[int, list[tuple[int, float]]] = {}
+    unconverted: set[int] = set()
+    for child_id in sorted(own):
+        child = products.get(child_id) or {}
+        parent_id = int(child.get("parent_product_id") or 0)
+        parent = products.get(parent_id)
+        if (
+            parent is None
+            or own[child_id] <= 0
+            or str(child.get("active", 1)) == "0"
+            or int(parent.get("parent_product_id") or 0)
+        ):
+            continue
+        factor = 1.0
+        child_unit = int(child.get("qu_id_stock") or 0)
+        parent_unit = int(parent.get("qu_id_stock") or 0)
+        if child_unit != parent_unit:
+            conversions = await client.get_objects(
+                "quantity_unit_conversions_resolved", f"product_id={child_id}"
+            )
+            found = next(
+                (
+                    float(c.get("factor") or 0)
+                    for c in conversions
+                    if c.get("product_id") in (None, child_id)
+                    and int(c.get("from_qu_id") or 0) == child_unit
+                    and int(c.get("to_qu_id") or 0) == parent_unit
+                ),
+                0.0,
+            )
+            if found > 0:
+                factor = found
+            else:
+                unconverted.add(child_id)
+        children.setdefault(parent_id, []).append((child_id, factor))
+    return StockPool(own, children, unconverted)
+
+
+def share_stock(
+    pool: StockPool,
+    products: dict[int, dict],
+    needs: dict[int, Need],
+    earlier_needs: dict[int, Need],
+) -> dict[int, Share]:
+    """Share the stock out to the meals before the window first, then to the window's needs.
+
+    A parent needed before the window takes the stock its children's needs in the window want
+    only when nothing else is left: the meals before come first, but may use any child.
+    """
+    shares = {product_id: Share() for product_id in needs}
+    window = {product_id: need.amount + need.some for product_id, need in needs.items()}
+    for product_id in _draw_order(products, earlier_needs):
+        short = pool.draw(product_id, earlier_needs[product_id].amount, window)
+        if product_id in shares:
+            shares[product_id].earlier_short = short
+    for product_id in _draw_order(products, needs):
+        need = needs[product_id]
+        if need.amount + need.some > pool.own.get(product_id, 0.0):
+            shares[product_id].unconverted = [
+                child
+                for child, _ in pool.children.get(product_id, [])
+                if child in pool.unconverted and pool.own.get(child, 0.0) > 0
+            ]
+        shares[product_id].available = pool.total(product_id)
+        shares[product_id].short = pool.draw(product_id, needs[product_id].amount)
+    for product_id, share in shares.items():
+        share.left = pool.total(product_id)
+    return shares
+
+
 def _unit(units: dict[int, dict], product: dict, amount: float) -> str:
     unit = units.get(int(product.get("qu_id_stock") or 0)) or {}
     if amount != 1 and unit.get("name_plural"):
@@ -249,16 +398,20 @@ async def shopping_actions(
 ) -> None:
     """Net `needs` once against stock and the shopping lists, into `result`'s actions.
 
-    Stock and list lines that `earlier_needs` will use do not count. Each product gets an entry
-    in `result["products"]` saying how its amount came about; one to buy gets an action that
-    adds it to list `list_id`, or raises its open line there. Without `count_lists` what the
-    lists hold is not netted, as for a recipe set in Grocy not to check against the shopping
-    list.
+    Stock and list lines that `earlier_needs` will use do not count. The stock is shared out
+    once, also between a parent product and its child products (see `StockPool`); list lines
+    count for their own product only. Each product gets an entry in `result["products"]` saying
+    how its amount came about; one to buy gets an action that adds it to list `list_id`, or
+    raises its open line there. Without `count_lists` what the lists hold is not netted, as for
+    a recipe set in Grocy not to check against the shopping list.
     """
+    rows = await client.get_stock()
     stock = {
         int(row["product_id"]): tidy_amount(row.get("amount_aggregated", row.get("amount"))) or 0.0
-        for row in await client.get_stock()
+        for row in rows
     }
+    pool = await stock_pool(client, products, rows)
+    shares = share_stock(pool, products, needs, earlier_needs)
     shopping = await client.get_objects("shopping_list")
     on_lists: dict[int, float] = {}
     ticked: dict[int, float] = {}
@@ -276,28 +429,30 @@ async def shopping_actions(
         elif int(line.get("shopping_list_id") or 0) == list_id:
             open_lines.setdefault(product_id, line)
 
-    for product_id, need in needs.items():
-        parent = int((products.get(product_id) or {}).get("parent_product_id") or 0)
-        if parent in needs:
-            result["warnings"].append(
-                f"'{need.name}' and its parent '{needs[parent].name}' are both "
-                "needed and counted apart, though the parent's stock holds the child's: check "
-                "them."
-            )
+    for parent_id, child_id in sorted(
+        (parent_id, child_id)
+        for parent_id, share in shares.items()
+        for child_id in share.unconverted
+    ):
+        child = products.get(child_id) or {}
+        parent = products.get(parent_id) or {}
+        result["warnings"].append(
+            f"'{child.get('name')}' is in another unit than its parent '{parent.get('name')}' "
+            "and no unit conversion applies to it: its stock counts for the parent as it is, as "
+            "Grocy counts it. Check the amounts."
+        )
 
     units = {int(row["id"]): row for row in await client.get_objects("quantity_units")}
     for product_id, need in sorted(needs.items(), key=lambda item: item[1].name):
         held = earlier_needs[product_id].amount if product_id in earlier_needs else 0.0
         in_stock = stock.get(product_id, 0.0)
-        available = max(0.0, in_stock - held)
+        share = shares[product_id]
         # what the earlier meals need beyond stock is what the lines on a list are for first
         listed = (
-            max(0.0, on_lists.get(product_id, 0.0) - max(0.0, held - in_stock))
-            if count_lists
-            else 0.0
+            max(0.0, on_lists.get(product_id, 0.0) - share.earlier_short) if count_lists else 0.0
         )
-        amount = need.amount - available - listed
-        if need.some and round(available + listed - need.amount, 6) <= 0:
+        amount = share.short - listed
+        if need.some and round(share.left + max(0.0, listed - share.short), 6) <= 0:
             amount = max(amount, 0.0) + need.some
         amount = round(amount, 2)  # as Grocy rounds what it puts on a list
         product = products.get(product_id) or {}
@@ -310,12 +465,13 @@ async def shopping_actions(
                 "needs_some": round(need.some, 6),
                 "in_stock": in_stock,
                 "held_back": round(held, 6),
+                "available": round(share.available, 6),
                 "on_lists": on_lists.get(product_id, 0.0),
                 "to_buy": max(amount, 0.0),
                 "unit": unit,
             }
         )
-        if product_id in ticked and amount < need.amount - available:
+        if product_id in ticked and amount < share.short:
             result["warnings"].append(
                 f"{format_amount(ticked[product_id])} "
                 f"{_unit(units, product, ticked[product_id])} of '{need.name}' on a list are ticked "
@@ -372,8 +528,9 @@ async def workflow_meal_plan_shopping_preview_data(
 
     Ingredients set not to be checked for stock are left out. One that only needs some in
     stock is never deducted by Grocy, so it is ordered, in its recipe amount as Grocy orders
-    it, only when nothing is left once the amounts are used. A parent product and its child
-    are counted apart, though their stock overlaps. A recipe's "do not check against the
+    it, only when nothing is left once the amounts are used. The stock of a parent product and
+    its child products is shared out once: a child's need draws on its own stock, the parent's
+    on its own and what the children leave. A recipe's "do not check against the
     shopping list" setting does not apply: the lists are always netted once.
 
     Returns:

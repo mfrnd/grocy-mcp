@@ -28,6 +28,8 @@ SUITES: dict[str, list[tuple[str, SupportedMode, SupportedSource, str]]] = {
         ("receipt-stock-ambiguous", "mcp", "golden", "in_process"),
         ("meal-plan-shopping-basic", "cli", "golden", "in_process"),
         ("meal-plan-shopping-basic", "mcp", "golden", "in_process"),
+        ("meal-plan-shopping-family", "cli", "golden", "in_process"),
+        ("meal-plan-shopping-family", "mcp", "golden", "in_process"),
         ("recipe-shopping-basic", "cli", "golden", "in_process"),
         ("recipe-shopping-basic", "mcp", "golden", "in_process"),
         ("receipt-stock-basic", "mcp", "golden", "stdio"),

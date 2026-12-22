@@ -4,8 +4,8 @@ from datetime import datetime
 from unittest.mock import AsyncMock
 
 TODAY = "2026-12-21"
-EGGS, FLOUR, MILK, SALT = 1, 2, 3, 4
-NAMES = {EGGS: "Eggs", FLOUR: "Flour", MILK: "Milk", SALT: "Salt"}
+EGGS, FLOUR, MILK, SALT, OAT_MILK = 1, 2, 3, 4, 5
+NAMES = {EGGS: "Eggs", FLOUR: "Flour", MILK: "Milk", SALT: "Salt", OAT_MILK: "Oat milk"}
 PIECE, GRAM, PACK = 1, 2, 3
 
 
@@ -82,9 +82,43 @@ def fake_grocy(meals, rows, stock=None, shopping=None, unchecked=(), recipes=Non
     client.get_shopping_list.side_effect = lambda list_id: [
         line for line in lines if line.get("shopping_list_id") == list_id
     ]
-    client.get_stock.return_value = [
-        {"product_id": pid, "amount_aggregated": amount} for pid, amount in (stock or {}).items()
-    ]
+
+    def get_stock():
+        # as Grocy answers: a product's own amount, and a parent's with its active children's,
+        # in its unit through a conversion that applies to the child; no row for an inactive one
+        products = {int(p["id"]): p for p in objects["products"]}
+        own = {
+            pid: amount
+            for pid, amount in (stock or {}).items()
+            if str(products[pid].get("active", 1)) != "0"
+        }
+        parents = {int(p.get("parent_product_id") or 0) for p in products.values()} - {0}
+
+        def in_unit_of(parent: int, child: int) -> float:
+            units = (products[child]["qu_id_stock"], products[parent]["qu_id_stock"])
+            factors = [
+                c["factor"]
+                for c in conversions
+                if c["product_id"] == child and (c["from_qu_id"], c["to_qu_id"]) == units
+            ]
+            return own.get(child, 0) * (factors[0] if factors else 1)
+
+        rows = []
+        for pid in sorted(set(own) | (parents & set(products))):
+            children = [
+                c
+                for c, p in products.items()
+                if int(p.get("parent_product_id") or 0) == pid
+                and not int(products[pid].get("parent_product_id") or 0)
+            ]
+            total = own.get(pid, 0) + sum(in_unit_of(pid, c) for c in children)
+            if total or pid in own:
+                rows.append(
+                    {"product_id": pid, "amount": own.get(pid, 0), "amount_aggregated": total}
+                )
+        return rows
+
+    client.get_stock.side_effect = get_stock
     return client
 
 

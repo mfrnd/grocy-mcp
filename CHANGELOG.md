@@ -25,6 +25,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   list each active child's own stock in its unit and say when a child in another unit makes the
   total depend on a unit conversion, and `stock_info` gives the next best-before date of the
   children's stock too. Adopted from Graeme Foster's fork
+- **The meal-plan and recipe shopping count a parent product's stock once**: a parent's stock
+  holds its child products', and a parent and its child needed together each counted on all of
+  it, so the list came out short, with only a warning. A meal before the window that needed the
+  parent did not hold back the child's stock either. The stock is now shared out once: a child's
+  need draws on its own stock, the parent's on its own and then on what the children leave, the
+  meals before the window first; a parent needed before the window takes what the window's
+  children need only when nothing else is left. Each product's entry in `products` gives the
+  stock its meals can count on as `available`; a child in another unit than its parent with no
+  unit conversion gets a warning, since its stock counts for the parent as it is, as in Grocy
 
 ## [0.4.1] - 2026-12-21
 
