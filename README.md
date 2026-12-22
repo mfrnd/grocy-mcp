@@ -154,6 +154,13 @@ or the meal plan to it and the shopping workflows, `meal-plan` its workflow. Sys
 and the discover tools are always on. A kitchen agent might take
 `--toolsets stock,shopping-list,recipe,meal-plan`. An unknown name stops the server at start.
 
+Each tool tells clients what it does to Grocy through the MCP tool annotations: `readOnlyHint` on
+the tools that only read (the lists, details, views, previews and discover tools), and
+`destructiveHint` and `idempotentHint` on the others. A client that groups or approves tools by
+these hints can let the read-only ones run without asking. Claude Code approves MCP tools through
+its permission rules, such as `mcp__grocy__stock_overview` for one tool or `mcp__grocy` for all,
+named after the server's name in its MCP configuration.
+
 [Usage examples](./docs/usage.md) shows how an agent chains the tools for everyday tasks.
 
 ## Use the CLI

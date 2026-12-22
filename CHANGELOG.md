@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Tool annotations**: every MCP tool says what it does to Grocy through the MCP tool
+  annotations. The tools that only read carry `readOnlyHint`, so that a client that approves
+  tools by it can let them run without asking; the others carry `destructiveHint` and
+  `idempotentHint` as they delete, overwrite or only add. None is open-world, since each talks to
+  one Grocy only
+
 ## [0.4.1] - 2026-12-21
 
 ### Changed
