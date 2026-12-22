@@ -124,10 +124,15 @@ reached through the generic entity tools.
   same names on both sides, Grocy's field name where there is one (`min_stock_amount`,
   `start_date`); a CLI option given several times is the singular of its MCP list (`--field`,
   `fields`)
-- **MCP tools**: registered with `@tool()`, which names the tool after its function without the
-  `_tool` suffix (`recipe_list_tool` is the tool `recipe_list`) and puts it in the toolset its
-  name starts with, or in `core` for `discover_` and `system_`; `@tool("shopping-list")` offers it
-  in a further toolset too
+- **MCP tools**: registered with `@tool(EFFECT)`, which names the tool after its function without
+  the `_tool` suffix (`recipe_list_tool` is the tool `recipe_list`) and puts it in the toolset its
+  name starts with, or in `core` for `discover_` and `system_`; `@tool(ADDITIVE, "shopping-list")`
+  offers it in a further toolset too. `EFFECT` says what the tool does to Grocy and reaches clients
+  as its MCP annotations: `READ_ONLY` changes nothing, `ADDITIVE` only adds, `IDEMPOTENT`
+  overwrites or deletes so that a repeat changes nothing more, `DESTRUCTIVE` takes away or
+  overwrites again on each call (consume, transfer, edit a stock entry, execute a chore, which
+  may consume stock). Grocy decides what an endpoint does: `GET /calendar/ical/sharing-link`
+  creates a key, so classify by what Grocy writes, not by the HTTP method
 - **CLI commands**: one Typer group per toolset, the function of a command named `cmd_` and its
   tool's name (`cmd_recipe_list`); `server.py` and `cli/app.py` have the same sections in the same
   order

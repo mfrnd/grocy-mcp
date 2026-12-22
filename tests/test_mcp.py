@@ -356,6 +356,26 @@ async def test_every_tool_is_tagged_only_with_known_toolsets():
         assert tool.tags and tool.tags <= {"core", *TOOLSETS}, tool.name
 
 
+_TAKING_AWAY = ("delete", "remove", "clear", "undo", "consume", "apply", "inventory", "update")
+_ONLY_READING = ("_list", "_details", "_view", "_preview", "_overdue", "_due", "_history")
+
+
+async def test_annotations_agree_with_what_each_tool_name_says_it_does():
+    for tool in await create_mcp_server().list_tools():
+        assert tool.annotations is not None, tool.name
+        # As a client receives them
+        hints = tool.annotations.model_dump(by_alias=True)
+        assert hints["openWorldHint"] is False, tool.name
+        words = tool.name.split("_")
+        if tool.name.endswith(_ONLY_READING) and "add" not in words:
+            assert hints["readOnlyHint"] is True, tool.name
+        elif any(word in words for word in _TAKING_AWAY):
+            assert hints["readOnlyHint"] is False, tool.name
+            # An apply step may only add, as the meal-plan shopping one does
+            if "apply" not in words:
+                assert hints["destructiveHint"] is True, tool.name
+
+
 async def _offered(*toolsets: str) -> set[str]:
     return {
         tool.name for tool in await create_mcp_server(toolsets=frozenset(toolsets)).list_tools()
