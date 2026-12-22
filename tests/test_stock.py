@@ -1476,3 +1476,99 @@ async def test_intake_apply_adds_under_the_product_lock():
 
     await workflow_stock_intake_apply_data(Client(), [{"product_id": 7, "amount": 1}])
     assert events == [("add", True)]  # the lock was held while the add ran
+
+
+def _parent_and_children(mock_client, own=0, own_due=None, oat_unit=1):
+    """A parent product "Milk" with three active child products and an inactive one."""
+    parent = {
+        **_info(own, 0, name="Milk"),
+        "product": {"id": 7, "name": "Milk", "qu_id_stock": 1},
+        "has_childs": True,
+        "stock_amount_aggregated": own + 5,
+        "stock_amount_opened_aggregated": 1,
+        "next_due_date": own_due,
+    }
+    whole = {**_info(2, 0, name="Whole milk"), "next_due_date": "2026-12-30"}
+    oat = {**_info(3, 1, name="Oat milk"), "next_due_date": "2026-12-27"}
+    empty = {**_info(0, 0, name="Goat milk"), "next_due_date": None}
+    details = {7: parent, 11: whole, 12: oat, 13: empty}
+    mock_client.get_stock_product.side_effect = lambda product_id: details[product_id]
+    mock_client.get_stock_by_barcode.return_value = parent
+    mock_client.get_stock_locations.return_value = []
+    mock_client.get_objects.return_value = [
+        {"id": 11, "name": "Whole milk", "active": 1, "qu_id_stock": 1},
+        {"id": 12, "name": "Oat milk", "active": 1, "qu_id_stock": oat_unit},
+        {"id": 13, "name": "Goat milk", "active": 1, "qu_id_stock": 1},
+        # Grocy refuses the stock of an inactive product and leaves it out of the total
+        {"id": 14, "name": "Old milk", "active": 0, "qu_id_stock": 1},
+    ]
+
+
+async def test_stock_overview_counts_a_parent_with_its_child_products(mock_client):
+    mock_client.get_stock.return_value = [
+        {"product_id": 11, "amount": 2, "product": {"name": "Whole milk"}},
+        {
+            "product_id": 7,
+            "amount": 0,
+            "amount_aggregated": 5,
+            "is_aggregated_amount": 1,
+            "product": {"name": "Milk"},
+        },
+    ]
+    result = await stock_overview(mock_client)
+    assert "[7] Milk — 5 with its child products (0 of its own)" in result
+    assert "[11] Whole milk — 2" in result
+    assert "hidden" not in result
+
+
+async def test_stock_info_of_a_parent_counts_and_lists_its_active_child_products(mock_client):
+    _parent_and_children(mock_client)
+    with patch("grocy_mcp.core.stock.resolve_product", return_value=7):
+        result = await stock_info(mock_client, "Milk")
+    assert "In stock: 5 Pack with its child products (0 of its own)" in result
+    assert "Unopened: 4" in result
+    assert "Opened: 1" in result
+    assert "Stock locations of its own: none" in result
+    assert "Next best before: 2026-12-27" in result
+    assert result.endswith(
+        "  Child products:\n"
+        "    [11] Whole milk: 2 Pack, next best before 2026-12-30\n"
+        "    [12] Oat milk: 3 Pack (1 opened), next best before 2026-12-27\n"
+        "    [13] Goat milk: 0 Pack"
+    )
+
+
+@pytest.mark.parametrize(
+    ("own_due", "shown"), [("2026-12-20", "2026-12-20"), ("2027-01-15", "2026-12-27")]
+)
+async def test_stock_info_of_a_parent_takes_the_earliest_date_of_its_own_and_its_children(
+    mock_client, own_due, shown
+):
+    _parent_and_children(mock_client, own=1, own_due=own_due)
+    with patch("grocy_mcp.core.stock.resolve_product", return_value=7):
+        result = await stock_info(mock_client, "Milk")
+    assert "In stock: 6 Pack with its child products (1 of its own)" in result
+    assert f"Next best before: {shown}" in result
+
+
+async def test_stock_info_of_a_parent_says_when_a_child_counts_in_another_unit(mock_client):
+    _parent_and_children(mock_client, oat_unit=2)
+    with patch("grocy_mcp.core.stock.resolve_product", return_value=7):
+        result = await stock_info(mock_client, "Milk")
+    assert result.endswith(
+        "  A child product in another unit counts in the total in Pack only where a unit "
+        "conversion applies to the child (the parent's own do not); without one, Grocy adds "
+        "its amount as it is."
+    )
+
+
+async def test_stock_barcode_of_a_parent_counts_and_lists_its_child_products(mock_client):
+    _parent_and_children(mock_client)
+    result = await stock_barcode(mock_client, "4006381333931")
+    assert result.startswith(
+        "Barcode 4006381333931: Milk — 5 Pack in stock with its child products (0 of its own).\n"
+        "  Child products:\n"
+        "    [11] Whole milk: 2 Pack, next best before 2026-12-30\n"
+    )
+    assert "Old milk" not in result
+    assert "another unit" not in result

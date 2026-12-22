@@ -239,7 +239,8 @@ comes from:
 - Stig Voss, [stigvoss/grocy-mcp](https://github.com/stigvoss/grocy-mcp): the starting point of
   this fork's `main`
 - Graeme Foster, [GraemeF/grocy-mcp](https://github.com/GraemeF/grocy-mcp): the `uv.lock`
-  dependency lock, and parts of the meal-plan shopping
+  dependency lock, parts of the meal-plan shopping, and a parent product's stock counted with its
+  child products
 - Eugene Archibald, [earchibald/grocy-mcp](https://github.com/earchibald/grocy-mcp): safer
   retries of writes, recipe, stock, chore and task options, Grocy's local time, exact names,
   refusing a recipe with short ingredients, and the meal-plan shopping
