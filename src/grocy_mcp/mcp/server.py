@@ -797,15 +797,16 @@ def create_mcp_server(
         down or stays the same they are not used, and the reply says so; a location or store
         ID that does not exist is refused even then.
 
-        When the amount goes down Grocy chooses the units itself: opened ones first, then
-        the earliest best-before date, then the earliest purchase date, whatever their
-        location (`location` does not choose them). The reply names the locations that lost
-        stock; to take stock from one specific location use stock_consume with from_location
-        instead. Give `opened_amount` for the right split: 2 in all with 1 opened leaves one
-        unopened and one opened pack. The reply always shows the resulting unopened and
-        opened amounts. An inventory that is only partly carried out is an error that says
-        what was written, such as the amount set but fewer units opened than `opened_amount`, or
-        more, since Grocy cannot un-open units.
+        When the amount goes down Grocy chooses the units itself: those at the product's
+        default consume location first, if it has one, then opened ones, then the earliest
+        best-before date, then the earliest purchase date (`location` does not choose them).
+        The reply names the locations that lost stock; to take stock from one specific
+        location use stock_consume with from_location instead. Give `opened_amount` for the
+        right split: 2 in all with 1 opened leaves one unopened and one opened pack. The
+        reply always shows the resulting unopened and opened amounts. An inventory that is
+        only partly carried out is an error that says what was written, such as the amount
+        set but fewer units opened than `opened_amount`, or more, since Grocy cannot un-open
+        units.
 
         For a product with tare weight handling the amounts are net, the container left out,
         and a `new_amount` of 0 empties one. Grocy cannot open such a

@@ -589,12 +589,12 @@ async def stock_inventory_outcome(
 ) -> StockOutcome:
     """Set the stock amount via inventory and report the opened/unopened split.
 
-    When the amount goes down Grocy decides which units go: opened ones first, then the
-    earliest best-before date, then the earliest purchase date, whatever their location; the
-    result names the locations that lost stock. With ``opened_amount`` the missing units are
-    opened afterwards so the result matches the physical count. Grocy cannot un-open units.
-    ``ok`` is False (and ``partial`` True, since the total was still adjusted) when the
-    requested ``opened_amount`` could not be reached.
+    When the amount goes down Grocy decides which units go: those at the product's default
+    consume location first, if it has one, then opened ones, then the earliest best-before
+    date, then the earliest purchase date; the result names the locations that lost stock.
+    With ``opened_amount`` the missing units are opened afterwards so the result matches the
+    physical count. Grocy cannot un-open units. ``ok`` is False (and ``partial`` True, since
+    the total was still adjusted) when the requested ``opened_amount`` could not be reached.
 
     The booking details apply only to the stock Grocy adds when the amount goes up; when it
     goes down or stays the same they are not used, and the result says so.
