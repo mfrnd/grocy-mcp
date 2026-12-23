@@ -447,14 +447,17 @@ async def shopping_actions(
         held = earlier_needs[product_id].amount if product_id in earlier_needs else 0.0
         in_stock = stock.get(product_id, 0.0)
         share = shares[product_id]
-        # what the earlier meals need beyond stock is what the lines on a list are for first
-        listed = (
-            max(0.0, on_lists.get(product_id, 0.0) - share.earlier_short) if count_lists else 0.0
-        )
-        amount = share.short - listed
-        if need.some and round(share.left + max(0.0, listed - share.short), 6) <= 0:
-            amount = max(amount, 0.0) + need.some
-        amount = round(amount, 2)  # as Grocy rounds what it puts on a list
+
+        def beyond(on_list: float, need: Need = need, share: Share = share) -> float:
+            """What is to buy when the lists hold `on_list`; 0 or less is nothing."""
+            # what the earlier meals need beyond stock is what the lines on a list are for first
+            listed = max(0.0, on_list - share.earlier_short) if count_lists else 0.0
+            amount = share.short - listed
+            if need.some and round(share.left + max(0.0, listed - share.short), 6) <= 0:
+                amount = max(amount, 0.0) + need.some
+            return round(amount, 2)  # as Grocy rounds what it puts on a list
+
+        amount = beyond(on_lists.get(product_id, 0.0))
         product = products.get(product_id) or {}
         unit = _unit(units, product, max(amount, 0.0))
         result["products"].append(
@@ -471,7 +474,10 @@ async def shopping_actions(
                 "unit": unit,
             }
         )
-        if product_id in ticked and amount < share.short:
+        # a ticked line is named only where it keeps something from being ordered
+        if product_id in ticked and max(amount, 0.0) < beyond(
+            on_lists.get(product_id, 0.0) - ticked[product_id]
+        ):
             result["warnings"].append(
                 f"{format_amount(ticked[product_id])} "
                 f"{_unit(units, product, ticked[product_id])} of '{need.name}' on a list are ticked "

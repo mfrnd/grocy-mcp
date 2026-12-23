@@ -207,6 +207,19 @@ async def test_every_line_counts_once_so_a_second_run_adds_nothing():
     ]
 
 
+async def test_a_ticked_line_that_keeps_nothing_from_being_ordered_is_not_named():
+    # stock covers the 3 eggs, and would without the ticked one
+    shopping = [{"id": 50, "product_id": EGGS, "amount": 1, "shopping_list_id": 2, "done": 1}]
+    client = fake_grocy(
+        [planned_meal(1, "2026-12-22")], [recipe_row(7, EGGS, 3)], {EGGS: 3}, shopping
+    )
+
+    preview = await workflow_meal_plan_shopping_preview_data(client)
+
+    assert preview["actions"] == []
+    assert preview["warnings"] == []
+
+
 async def test_an_open_line_on_the_list_is_raised_and_a_ticked_one_is_not():
     meals = [planned_meal(1, "2026-12-22")]
     shopping = [
