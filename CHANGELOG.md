@@ -45,8 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   booking to the journal before it refuses the stock entry of a product set to have no stock of its
   own. `stock_add`, a higher `stock_inventory`, `workflow_stock_intake_apply` and `recipe_consume`
   for a recipe that produces such a product now refuse it before anything is booked.
-  `stock_transfer` refuses to move a part of what such a product still holds, as Grocy lost that
-  part
+  `stock_transfer` refuses to move a part of a stock entry such a product still holds, as Grocy
+  lost that part
 
 ## [0.5.0] - 2026-12-23
 

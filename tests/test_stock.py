@@ -275,7 +275,9 @@ async def test_a_product_without_own_stock_is_refused_before_grocy_logs_a_bookin
     mock_client.inventory_stock.assert_not_called()
 
 
-@pytest.mark.parametrize(("amount", "moved"), [(5, True), (2, False)])
+@pytest.mark.parametrize(
+    ("amount", "moved"), [(5, True), (2, True), (1, False), (3, False), (4, False)]
+)
 async def test_part_of_a_product_without_own_stock_is_not_moved_as_grocy_would_lose_it(
     mock_client, amount, moved
 ):
@@ -284,6 +286,11 @@ async def test_part_of_a_product_without_own_stock_is_not_moved_as_grocy_would_l
     mock_client.get_stock_product.return_value = info
     mock_client.get_stock_locations.return_value = [
         {"location_id": 2, "location_name": "Fridge", "amount": 5}
+    ]
+    mock_client.get_stock_entries.return_value = [
+        {"id": 7, "location_id": 4, "amount": 1},
+        {"id": 8, "location_id": 2, "amount": 2},
+        {"id": 9, "location_id": 2, "amount": 3},
     ]
     with (
         patch("grocy_mcp.core.stock.resolve_product", return_value=1),
