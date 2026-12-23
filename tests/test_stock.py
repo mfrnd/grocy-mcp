@@ -523,6 +523,71 @@ async def test_stock_inventory_skips_inventory_when_amount_unchanged(mock_client
     assert "unopened 1, opened 1" in result
 
 
+async def test_stock_inventory_books_the_stock_it_adds_with_the_details_given(mock_client):
+    mock_client.get_stock_product.side_effect = [
+        {"stock_amount": 1, "stock_amount_opened": 0},
+        {"stock_amount": 3, "stock_amount_opened": 0},
+    ]
+    with (
+        patch("grocy_mcp.core.stock.resolve_product", return_value=1),
+        patch("grocy_mcp.core.stock.resolve_location", return_value=4) as resolve_loc,
+    ):
+        result = await stock_inventory(
+            mock_client,
+            "Milk",
+            3.0,
+            price=2.25,
+            best_before_date="2027-05-05",
+            location="Freezer",
+        )
+    resolve_loc.assert_called_once_with(mock_client, "Freezer")
+    mock_client.inventory_stock.assert_called_once_with(
+        1, 3.0, price=2.25, best_before_date="2027-05-05", location_id=4
+    )
+    assert "Inventory updated" in result and "not used" not in result
+
+
+@pytest.mark.parametrize(
+    ("before", "written"), [(3, True), (2, False)], ids=["lowered", "unchanged"]
+)
+async def test_stock_inventory_says_the_details_were_not_used_unless_it_adds_stock(
+    mock_client, before, written
+):
+    mock_client.get_stock_product.side_effect = [
+        {"stock_amount": before, "stock_amount_opened": 0},
+        {"stock_amount": 2, "stock_amount_opened": 0},
+    ]
+    mock_client.get_stock_locations.return_value = []
+    with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
+        result = await stock_inventory(mock_client, "Milk", 2.0, price=1.5, shopping_location_id=2)
+    assert mock_client.inventory_stock.called is written
+    assert (
+        "The price and store given were not used: they apply only to stock an inventory adds."
+        in result
+    )
+
+
+@pytest.mark.parametrize(
+    ("details", "message"),
+    [
+        ({"price": -0.5}, "price"),
+        ({"price": float("nan")}, "price"),
+        ({"best_before_date": "2027-1-31"}, "best_before_date must be formatted as YYYY-MM-DD"),
+        ({"location": "Freezer", "location_id": 4}, "either location or location_id"),
+    ],
+)
+async def test_stock_inventory_refuses_bad_details_before_any_request(
+    mock_client, details, message
+):
+    with (
+        patch("grocy_mcp.core.stock.resolve_product", return_value=1) as resolve,
+        pytest.raises(GrocyValidationError, match=message),
+    ):
+        await stock_inventory(mock_client, "Milk", 2.0, **details)
+    resolve.assert_not_called()
+    mock_client.inventory_stock.assert_not_called()
+
+
 class _FakeStockClient:
     """Tiny stateful stand-in for Grocy: one product with a total and an opened count."""
 

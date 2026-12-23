@@ -891,15 +891,51 @@ def cmd_stock_inventory(
         "--opened-amount",
         help=("Optional number of units that should be opened, from 0 to NEW_AMOUNT."),
     ),
+    price: float | None = typer.Option(
+        None, "--price", help="Optional price per stock unit of the stock the inventory adds."
+    ),
+    best_before_date: str | None = typer.Option(
+        None,
+        "--best-before-date",
+        help="Optional best-before date of the stock the inventory adds, YYYY-MM-DD.",
+    ),
+    location_id: int | None = typer.Option(
+        None,
+        "--location-id",
+        help=(
+            "Optional location ID for the stock the inventory adds (e.g. the freezer), instead of"
+            " the product's default location."
+        ),
+    ),
+    location: str | None = typer.Option(
+        None,
+        "--location",
+        help=("Optional location name or numeric ID, instead of --location-id (not both)."),
+    ),
+    shopping_location_id: int | None = typer.Option(
+        None,
+        "--shopping-location-id",
+        help=(
+            "Optional store (shopping location) ID of the stock the inventory adds; entity_list"
+            " with shopping_locations lists the IDs."
+        ),
+    ),
 ) -> None:
     """Correct the stock level for a product by setting an absolute quantity.
 
     Use this when the actual count differs from what Grocy shows — e.g. after a manual
     count. This replaces the current amount, not adds to it.
 
+    When the amount goes up Grocy adds the difference as a new stock entry, and
+    --price, --best-before-date, --location (or --location-id) and
+    --shopping-location-id apply to it as they do in stock_add; without them Grocy
+    uses the product's last price and store, its default best-before days (its default
+    days after freezing when the location given is a freezer) and its default location.
+    When the amount goes down or stays the same they are not used, and the reply says so.
+
     When the amount goes down Grocy chooses the units itself: opened ones first, then
     the earliest best-before date, then the earliest purchase date, whatever their
-    location (a location cannot be given). The reply names the locations that lost
+    location (--location does not choose them). The reply names the locations that lost
     stock; to take stock from one specific location use stock_consume with from_location
     instead. Give --opened-amount for the right split: 2 in all with 1 opened leaves one
     unopened and one opened pack. The reply always shows the resulting unopened and
@@ -909,7 +945,17 @@ def cmd_stock_inventory(
 
     async def _inner():
         async with _client() as client:
-            return await stock_inventory(client, product, new_amount, opened_amount)
+            return await stock_inventory(
+                client,
+                product,
+                new_amount,
+                opened_amount,
+                price=price,
+                best_before_date=best_before_date,
+                location_id=location_id,
+                location=location,
+                shopping_location_id=shopping_location_id,
+            )
 
     _exec(_inner())
 
@@ -3286,9 +3332,10 @@ def cmd_workflow_stock_apply(
             '"product": "Milk", "amount": 1, "from_location": "Freezer", "spoiled": false}  (last '
             'two optional) {"action": "open", "product": "Milk", "amount": 1}  (amount defaults to'
             ' 1) {"action": "inventory", "product": "Milk", "new_amount": 2, "opened_amount": 1}  '
-            '(opened_amount optional) {"action": "transfer", "product": "Milk", "amount": 1, '
-            '"to_location": "Freezer", "from_location": "Fridge"}  (from_location optional) '
-            "Locations are given by name or ID too. At most 100 actions."
+            "(optional, as for stock_inventory: opened_amount, price, best_before_date, location or "
+            'location_id, shopping_location_id) {"action": "transfer", "product": "Milk", '
+            '"amount": 1, "to_location": "Freezer", "from_location": "Fridge"}  (from_location '
+            "optional) Locations are given by name or ID too. At most 100 actions."
         ),
     ),
 ) -> None:

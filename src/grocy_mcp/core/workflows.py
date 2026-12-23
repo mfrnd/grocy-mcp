@@ -516,7 +516,15 @@ async def workflow_stock_apply_data(client: GrocyClient, actions: list[dict] | o
                     outcome = await stock_open_outcome(client, act.product, act.amount)
                 else:
                     outcome = await stock_inventory_outcome(
-                        client, act.product, act.new_amount, act.opened_amount
+                        client,
+                        act.product,
+                        act.new_amount,
+                        act.opened_amount,
+                        price=act.price,
+                        best_before_date=act.best_before_date,
+                        location_id=act.location_id,
+                        location=act.location,
+                        shopping_location_id=act.shopping_location_id,
                     )
                 if outcome.ok:
                     entry.update(ok=True, message=outcome.message)

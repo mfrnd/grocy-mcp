@@ -201,6 +201,11 @@ class StockInventoryAction(_StockActionBase):
     action: Literal["inventory"]
     new_amount: float
     opened_amount: float | None = None
+    price: float | None = None
+    best_before_date: str | None = None
+    location_id: int | None = None
+    location: NameOrId | None = None
+    shopping_location_id: int | None = None
 
     @field_validator("new_amount")
     @classmethod

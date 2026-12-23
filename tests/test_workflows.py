@@ -268,7 +268,17 @@ async def test_workflow_stock_apply_runs_every_action_and_reports_each():
         )
     consume.assert_awaited_once_with(client, "Milk", 1.0, "2", False)
     open_.assert_awaited_once_with(client, "7", 1.0)
-    inv.assert_awaited_once_with(client, "Eggs", 2.0, 1.0)
+    inv.assert_awaited_once_with(
+        client,
+        "Eggs",
+        2.0,
+        1.0,
+        price=None,
+        best_before_date=None,
+        location_id=None,
+        location=None,
+        shopping_location_id=None,
+    )
     transfer.assert_awaited_once_with(client, "Beef", 1.0, "4", "3")
     assert result["applied_count"] == 4 and result["failed_count"] == 0
     assert [r["ok"] for r in result["results"]] == [True] * 4
@@ -425,6 +435,36 @@ async def test_workflow_stock_apply_inventory_that_cannot_unopen_is_partial():
         )
     assert result["results"][0]["ok"] is False and result["results"][0]["partial"] is True
     assert "cannot un-open" in result["results"][0]["error"]
+
+
+async def test_workflow_stock_apply_inventory_books_added_stock_with_its_details():
+    client = AsyncMock()
+    client.get_stock_product.side_effect = [
+        {"stock_amount": 1, "stock_amount_opened": 0},
+        {"stock_amount": 2, "stock_amount_opened": 0},
+    ]
+    with (
+        patch("grocy_mcp.core.stock.resolve_product", return_value=1),
+        patch("grocy_mcp.core.stock.resolve_location", return_value=4),
+    ):
+        result = await workflow_stock_apply_data(
+            client,
+            [
+                {
+                    "action": "inventory",
+                    "product": "Milk",
+                    "new_amount": 2,
+                    "best_before_date": "2027-05-05",
+                    "location": "Freezer",
+                    "price": 1.5,
+                    "shopping_location_id": 2,
+                }
+            ],
+        )
+    assert result["results"][0]["ok"] is True
+    client.inventory_stock.assert_awaited_once_with(
+        1, 2, price=1.5, best_before_date="2027-05-05", location_id=4, shopping_location_id=2
+    )
 
 
 async def test_workflow_stock_apply_complete_inventory_is_ok():
