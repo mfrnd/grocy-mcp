@@ -12,7 +12,12 @@ from grocy_mcp.core.workflows import (
     workflow_stock_apply_data,
     workflow_stock_intake_apply_data,
 )
-from grocy_mcp.exceptions import GrocyAuthError, GrocyServerError, GrocyValidationError
+from grocy_mcp.exceptions import (
+    GrocyAuthError,
+    GrocyNotFoundError,
+    GrocyServerError,
+    GrocyValidationError,
+)
 
 
 async def test_workflow_match_products_preview_exact_barcode():
@@ -99,6 +104,23 @@ async def test_workflow_stock_intake_apply_data():
     client.add_stock.assert_awaited_once_with(12, 2, note="organic")  # stored on the entry
     assert result["applied_count"] == 1
     assert result["applied_items"][0]["note"] == "organic"
+
+
+async def test_workflow_stock_intake_apply_checks_every_store_once_before_adding_anything():
+    client = AsyncMock()
+    client.get_object.side_effect = GrocyNotFoundError("Not found")
+
+    with pytest.raises(GrocyNotFoundError, match=r"Store \(shopping location\) 999"):
+        await workflow_stock_intake_apply_data(
+            client,
+            [
+                {"product_id": 12, "amount": 2},
+                {"product_id": 13, "amount": 1, "shopping_location_id": 999},
+                {"product_id": 14, "amount": 1, "shopping_location_id": 999},
+            ],
+        )
+    client.get_object.assert_awaited_once_with("shopping_locations", 999)
+    client.add_stock.assert_not_awaited()
 
 
 async def test_workflow_shopping_reconcile_preview_data():

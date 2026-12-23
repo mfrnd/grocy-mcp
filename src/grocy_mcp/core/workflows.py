@@ -241,9 +241,17 @@ async def workflow_stock_intake_preview(client: GrocyClient, items: list[dict] |
 
 async def workflow_stock_intake_apply_data(client: GrocyClient, items: list[dict] | object) -> dict:
     """Apply confirmed stock additions using explicit product IDs."""
-    from grocy_mcp.core.stock import product_lock
+    from grocy_mcp.core.stock import check_booking_ids, product_lock
 
     parsed_items = _parse_model_list(items, WorkflowApplyItem, "items")
+
+    # Check every location and store once, before anything is written
+    for location_id in sorted({i.location_id for i in parsed_items if i.location_id is not None}):
+        await check_booking_ids(client, location_id, None)
+    for store_id in sorted(
+        {i.shopping_location_id for i in parsed_items if i.shopping_location_id is not None}
+    ):
+        await check_booking_ids(client, None, store_id)
 
     applied: list[str] = []
     for index, item in enumerate(parsed_items):

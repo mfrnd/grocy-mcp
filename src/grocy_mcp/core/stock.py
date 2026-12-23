@@ -260,6 +260,41 @@ def _check_booking_details(
         raise GrocyValidationError("Pass either location or location_id, not both.")
 
 
+async def check_booking_ids(
+    client: GrocyClient, location_id: int | None, shopping_location_id: int | None
+) -> None:
+    """Make sure the location and store that new stock is booked with exist.
+
+    Grocy checks the location only when no best-before date is given and never checks the
+    store, so an unknown ID would be stored as a reference to nothing.
+
+    Args:
+        client: Grocy client.
+        location_id: Location ID given for the new stock, or None.
+        shopping_location_id: Store (shopping location) ID given for the new stock, or None.
+
+    Raises:
+        GrocyNotFoundError: An ID given does not exist.
+    """
+    for entity, obj_id, what, listed_by in (
+        ("locations", location_id, "Location", "location_list"),
+        (
+            "shopping_locations",
+            shopping_location_id,
+            "Store (shopping location)",
+            "entity_list with shopping_locations",
+        ),
+    ):
+        if obj_id is None:
+            continue
+        try:
+            await client.get_object(entity, obj_id)
+        except GrocyNotFoundError:
+            raise GrocyNotFoundError(
+                f"{what} {obj_id} does not exist; {listed_by} lists them."
+            ) from None
+
+
 async def stock_add(
     client: GrocyClient,
     product: str,
@@ -297,6 +332,12 @@ async def stock_add(
     product_id = await resolve_product(client, product)
     if location is not None:
         location_id = await resolve_location(client, location)
+    # A name was resolved against the list of locations; an ID was not looked up
+    await check_booking_ids(
+        client,
+        location_id if location is None or is_numeric_id(location) else None,
+        shopping_location_id,
+    )
     options = {
         "price": price,
         "best_before_date": best_before_date,
@@ -533,6 +574,12 @@ async def stock_inventory_outcome(
     product_id = await resolve_product(client, product)
     if location is not None:
         location_id = await resolve_location(client, location)
+    # A name was resolved against the list of locations; an ID was not looked up
+    await check_booking_ids(
+        client,
+        location_id if location is None or is_numeric_id(location) else None,
+        shopping_location_id,
+    )
     details = {
         k: v
         for k, v in (

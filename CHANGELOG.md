@@ -29,7 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   than the current one; without them Grocy uses the product's last price and store, its default
   best-before days (its default days after freezing when the location given is a freezer) and its
   default location. An inventory that lowers the amount or leaves it unchanged does not use them,
-  and the reply says so. The best-before date was proposed in yoktobit's fork
+  and the reply says so. A location or store ID given must exist, and one that does not is
+  refused, also when the details would not be used. The best-before date was proposed in
+  yoktobit's fork
 
 ### Fixed
 
@@ -62,6 +64,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   schema that they take a string or an integer; `true` and `false` are still refused, also as a
   recipe ingredient's product, which took them as the names "True" and "False". Reported in
   Mohammad Abaeiani's fork
+- **New stock is booked only to a location and store that exist**: Grocy checks the location of
+  added stock only when no best-before date is given and never checks the store, so `stock_add`
+  and `workflow_stock_intake_apply` (and their commands) stored an unknown `location_id` (also a
+  `location` given as digits) or `shopping_location_id` as a reference to nothing. They now look
+  up a location or store ID given before writing, and refuse one that does not exist with an
+  error naming the ID and the tool that lists them; `workflow_stock_intake_apply` checks the IDs
+  of all its items before it adds anything
 
 ## [0.4.1] - 2026-12-21
 

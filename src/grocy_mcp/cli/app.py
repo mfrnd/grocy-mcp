@@ -489,7 +489,12 @@ def cmd_stock_add(
         None, "--purchased-date", help="Optional purchase date, YYYY-MM-DD."
     ),
     shopping_location_id: int | None = typer.Option(
-        None, "--shopping-location-id", help="Optional store (shopping location) ID."
+        None,
+        "--shopping-location-id",
+        help=(
+            "Optional store (shopping location) ID; entity_list with shopping_locations lists the"
+            " IDs."
+        ),
     ),
     note: str | None = typer.Option(
         None,
@@ -931,7 +936,8 @@ def cmd_stock_inventory(
     --shopping-location-id apply to it as they do in stock_add; without them Grocy
     uses the product's last price and store, its default best-before days (its default
     days after freezing when the location given is a freezer) and its default location.
-    When the amount goes down or stays the same they are not used, and the reply says so.
+    When the amount goes down or stays the same they are not used, and the reply says so;
+    a location or store ID that does not exist is refused even then.
 
     When the amount goes down Grocy chooses the units itself: opened ones first, then
     the earliest best-before date, then the earliest purchase date, whatever their

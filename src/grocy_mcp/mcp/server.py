@@ -541,7 +541,8 @@ def create_mcp_server(
             location: Optional location name or numeric ID, instead of `location_id`
                 (not both).
             purchased_date: Optional purchase date, YYYY-MM-DD.
-            shopping_location_id: Optional store (shopping location) ID.
+            shopping_location_id: Optional store (shopping location) ID; entity_list with
+                shopping_locations lists the IDs.
             note: Optional note stored on the new stock entry (e.g. "from the market");
                 it shows in Grocy's stock entries and in stock_entries.
         """
@@ -766,7 +767,8 @@ def create_mcp_server(
         `shopping_location_id` apply to it as they do in stock_add; without them Grocy
         uses the product's last price and store, its default best-before days (its default
         days after freezing when the location given is a freezer) and its default location.
-        When the amount goes down or stays the same they are not used, and the reply says so.
+        When the amount goes down or stays the same they are not used, and the reply says so;
+        a location or store ID that does not exist is refused even then.
 
         When the amount goes down Grocy chooses the units itself: opened ones first, then
         the earliest best-before date, then the earliest purchase date, whatever their
