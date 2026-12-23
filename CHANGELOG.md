@@ -81,6 +81,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a location or store deleted since shows its ID. Grocy 4.4.1 records no store for a consume.
   `grocy --json stock journal` adds `location_name` and `shopping_location_name` to each entry.
   The locations and the stores are read once per call, and only when a line refers to one
+- **CI keeps its cache below the limit**: the repository's GitHub Actions cache was past its
+  limit, so GitHub evicted entries in use, and an evicted layer that the Docker layer cache still
+  lists fails the image build. The `cache cleanup` workflow deletes the entries of a pull request
+  when it is closed, and every week each Docker layer cache whole, which otherwise only grows,
+  and every other entry that no run has read for 7 days
 
 ### Fixed
 
