@@ -22,7 +22,7 @@ from grocy_mcp.core.meal_plan import (
     workflow_meal_plan_shopping_apply_data,
 )
 from grocy_mcp.core.resolve import resolve_product, resolve_recipe
-from grocy_mcp.core.utils import format_amount, tidy_amount
+from grocy_mcp.core.utils import format_amount, id_as_text, tidy_amount
 from grocy_mcp.exceptions import GrocyError, GrocyResolveError, GrocyValidationError
 
 
@@ -405,7 +405,11 @@ async def recipe_create_by_name(
     resolved: list[tuple[str, int, object]] = []
     unresolved: list[str] = []
     for ingredient in ingredients or []:
-        product_name = str(ingredient.get("product", ""))
+        product = ingredient.get("product", "")
+        if isinstance(product, bool):
+            unresolved.append(f"{str(product).lower()} (not a name or ID)")
+            continue
+        product_name = str(id_as_text(product))
         try:
             product_id = await resolve_product(client, product_name)
         except GrocyResolveError as exc:

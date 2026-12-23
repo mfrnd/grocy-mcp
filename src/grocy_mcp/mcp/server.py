@@ -135,6 +135,7 @@ from grocy_mcp.core.system import (
     system_info,
 )
 from grocy_mcp.core.tasks import task_complete, task_create, task_delete, task_list, task_undo
+from grocy_mcp.core.utils import NameOrId
 from grocy_mcp.core.workflows import (
     workflow_match_products_preview_data,
     workflow_shopping_reconcile_apply_data,
@@ -442,7 +443,7 @@ def create_mcp_server(
             return await stock_expiring(client, days)
 
     @tool(READ_ONLY)
-    async def stock_info_tool(product: str) -> str:
+    async def stock_info_tool(product: NameOrId) -> str:
         """Show detailed stock information for a product.
 
         Returns current amount with stock unit, unopened and opened amounts, the locations
@@ -459,12 +460,12 @@ def create_mcp_server(
 
     @tool(ADDITIVE)
     async def stock_add_tool(
-        product: str,
+        product: NameOrId,
         amount: float,
         price: float | None = None,
         best_before_date: str | None = None,
         location_id: int | None = None,
-        location: str | None = None,
+        location: NameOrId | None = None,
         purchased_date: str | None = None,
         shopping_location_id: int | None = None,
         note: str | None = None,
@@ -502,9 +503,9 @@ def create_mcp_server(
 
     @tool(DESTRUCTIVE)
     async def stock_consume_tool(
-        product: str,
+        product: NameOrId,
         amount: float,
-        from_location: str | None = None,
+        from_location: NameOrId | None = None,
         spoiled: bool = False,
     ) -> str:
         """Consume stock for a product (reduces the quantity on hand).
@@ -526,7 +527,7 @@ def create_mcp_server(
             return await stock_consume(client, product, amount, from_location, spoiled)
 
     @tool(READ_ONLY)
-    async def stock_entries_tool(product: str, location: str | None = None) -> list[dict]:
+    async def stock_entries_tool(product: NameOrId, location: NameOrId | None = None) -> list[dict]:
         """List a product's individual stock entries with their entry IDs.
 
         Use the entry_id with stock_edit_entry. Each entry has amount, opened, dates,
@@ -545,9 +546,9 @@ def create_mcp_server(
 
     @tool(READ_ONLY)
     async def stock_levels_tool(
-        product_group: str | None = None,
+        product_group: NameOrId | None = None,
         high_churn: bool | None = None,
-        location: str | None = None,
+        location: NameOrId | None = None,
     ) -> list[dict]:
         """List all active products with their stock amount, including products at 0 stock.
 
@@ -568,7 +569,7 @@ def create_mcp_server(
 
     @tool(READ_ONLY)
     async def stock_by_location_tool(
-        location: str | None = None, freezer_only: bool = False
+        location: NameOrId | None = None, freezer_only: bool = False
     ) -> list[dict]:
         """List what is actually stored where: product name, amount and unit per location.
 
@@ -585,7 +586,7 @@ def create_mcp_server(
             return await stock_by_location_data(client, location, freezer_only)
 
     @tool(READ_ONLY)
-    async def stock_usage_stats_tool(product: str, days: int = 90) -> dict:
+    async def stock_usage_stats_tool(product: NameOrId, days: int = 90) -> dict:
         """Summarise a product's purchases, consumption and opens over a window of days.
 
         Returns purchases (count, total amount, dates, total spent and average unit price
@@ -611,7 +612,7 @@ def create_mcp_server(
         best_before_date: str | None = None,
         price: float | None = None,
         purchased_date: str | None = None,
-        location: str | None = None,
+        location: NameOrId | None = None,
         open: bool | None = None,
     ) -> str:
         """Correct one stock entry: amount, best-before date, price, purchase date, location
@@ -657,10 +658,10 @@ def create_mcp_server(
 
     @tool(DESTRUCTIVE)
     async def stock_transfer_tool(
-        product: str,
+        product: NameOrId,
         amount: float,
-        to_location: str,
-        from_location: str | None = None,
+        to_location: NameOrId,
+        from_location: NameOrId | None = None,
         entry_id: int | None = None,
     ) -> str:
         """Move stock of a product to a different storage location.
@@ -688,7 +689,7 @@ def create_mcp_server(
 
     @tool(IDEMPOTENT)
     async def stock_inventory_tool(
-        product: str, new_amount: float, opened_amount: float | None = None
+        product: NameOrId, new_amount: float, opened_amount: float | None = None
     ) -> str:
         """Correct the stock level for a product by setting an absolute quantity.
 
@@ -714,7 +715,7 @@ def create_mcp_server(
             return await stock_inventory(client, product, new_amount, opened_amount)
 
     @tool(DESTRUCTIVE)
-    async def stock_open_tool(product: str, amount: float = 1.0) -> str:
+    async def stock_open_tool(product: NameOrId, amount: float = 1.0) -> str:
         """Mark stock units as opened (e.g. an opened bottle of milk).
 
         If there is not enough unopened stock, nothing is changed and the reply states the
@@ -762,7 +763,7 @@ def create_mcp_server(
             return await stock_barcode(client, barcode)
 
     @tool(READ_ONLY)
-    async def stock_journal_tool(product: str | None = None) -> str:
+    async def stock_journal_tool(product: NameOrId | None = None) -> str:
         """View recent stock transaction history.
 
         Shows the 50 most recent stock changes (purchases, consumption,
@@ -794,7 +795,7 @@ def create_mcp_server(
 
     @tool(ADDITIVE)
     async def shopping_list_add_tool(
-        product: str | None = None,
+        product: NameOrId | None = None,
         amount: float = 1.0,
         list_id: int = 1,
         note: str | None = None,
@@ -920,7 +921,7 @@ def create_mcp_server(
 
     @tool(READ_ONLY)
     async def recipe_details_tool(
-        recipe: str, description_format: DescriptionFormat = "markdown"
+        recipe: NameOrId, description_format: DescriptionFormat = "markdown"
     ) -> str:
         """Show full details for a recipe: servings, ingredients and description.
 
@@ -939,7 +940,7 @@ def create_mcp_server(
             return await recipe_details(client, recipe, description_format)
 
     @tool(READ_ONLY)
-    async def recipe_fulfillment_tool(recipe: str) -> str:
+    async def recipe_fulfillment_tool(recipe: NameOrId) -> str:
         """Check whether a recipe can be made with current stock.
 
         Reports whether all ingredients are available; if not, lists each missing
@@ -952,7 +953,7 @@ def create_mcp_server(
             return await recipe_fulfillment(client, recipe)
 
     @tool(DESTRUCTIVE)
-    async def recipe_consume_tool(recipe: str, allow_partial: bool = False) -> str:
+    async def recipe_consume_tool(recipe: NameOrId, allow_partial: bool = False) -> str:
         """Consume stock for all ingredients of a recipe, as when it was cooked.
 
         When an ingredient is short, nothing is consumed and the shortfall is listed, unless
@@ -972,7 +973,7 @@ def create_mcp_server(
             return await recipe_consume(client, recipe, allow_partial)
 
     @tool(ADDITIVE, "shopping-list")
-    async def recipe_add_to_shopping_list_tool(recipe: str, list_id: int = 1) -> str:
+    async def recipe_add_to_shopping_list_tool(recipe: NameOrId, list_id: int = 1) -> str:
         """Put what a recipe needs beyond stock and the shopping lists on a list, in one step.
 
         Writes at once; recipe_add_to_shopping_list_preview shows the amounts first. The
@@ -993,7 +994,7 @@ def create_mcp_server(
             return await recipe_add_to_shopping_list(client, recipe, list_id)
 
     @tool(READ_ONLY, "shopping-list")
-    async def recipe_add_to_shopping_list_preview_tool(recipe: str, list_id: int = 1) -> dict:
+    async def recipe_add_to_shopping_list_preview_tool(recipe: NameOrId, list_id: int = 1) -> dict:
         """Preview what recipe_add_to_shopping_list would put on a list; writes nothing.
 
         Returns the actions it would write, each product with how its amount came about
@@ -1051,7 +1052,7 @@ def create_mcp_server(
             name: Recipe name (e.g. "Banana Bread").
             description: Optional description or instructions.
             ingredients: JSON array of ingredient objects. Each should have
-                         "product" (name string) and "amount" (number).
+                         "product" (name or ID) and "amount" (number).
                          Example: '[{"product": "Flour", "amount": 2}, {"product": "Banana", "amount": 3}]'.
             description_format: How the description is given: "markdown" (the default),
                 "plain" (line breaks kept) or "html", stored as it is. Grocy keeps HTML.
@@ -1064,7 +1065,7 @@ def create_mcp_server(
 
     @tool(IDEMPOTENT)
     async def recipe_update_tool(
-        recipe: str,
+        recipe: NameOrId,
         name: str | None = None,
         description: str | None = None,
         description_format: DescriptionFormat = "markdown",
@@ -1084,7 +1085,9 @@ def create_mcp_server(
             return await recipe_update(client, recipe, name, description, description_format)
 
     @tool(ADDITIVE)
-    async def recipe_add_ingredient_tool(recipe: str, product: str, amount: float = 1.0) -> str:
+    async def recipe_add_ingredient_tool(
+        recipe: NameOrId, product: NameOrId, amount: float = 1.0
+    ) -> str:
         """Add an ingredient to an existing recipe using the product name.
 
         Args:
@@ -1108,7 +1111,7 @@ def create_mcp_server(
             return await recipe_remove_ingredient(client, position_id)
 
     @tool(READ_ONLY)
-    async def recipe_consume_preview_tool(recipe: str) -> str:
+    async def recipe_consume_preview_tool(recipe: NameOrId) -> str:
         """Preview what stock would be consumed without actually consuming.
 
         Shows each ingredient, the amount needed, and whether there is
@@ -1154,9 +1157,9 @@ def create_mcp_server(
     @tool(ADDITIVE, "stock")
     async def product_create_tool(
         name: str,
-        stock_unit: str,
-        location: str,
-        product_group: str | None = None,
+        stock_unit: NameOrId,
+        location: NameOrId,
+        product_group: NameOrId | None = None,
         default_best_before_days: int | None = None,
         min_stock_amount: float | None = None,
         userfields: dict[str, str | int | float | bool | None] | None = None,
@@ -1199,7 +1202,7 @@ def create_mcp_server(
             )
 
     @tool(ADDITIVE, "stock")
-    async def product_copy_tool(product: str, name: str | None = None) -> dict:
+    async def product_copy_tool(product: NameOrId, name: str | None = None) -> dict:
         """Copy a product's definition into a new product. Requires Grocy 4.7.1 or newer.
 
         Copies the product's settings (group, locations, quantity units, best-before defaults,
@@ -1237,7 +1240,7 @@ def create_mcp_server(
 
     @tool(DESTRUCTIVE)
     async def chore_execute_tool(
-        chore: str, done_by: int | None = None, tracked_time: str | None = None
+        chore: NameOrId, done_by: int | None = None, tracked_time: str | None = None
     ) -> str:
         """Mark a chore as done.
 
@@ -1255,7 +1258,7 @@ def create_mcp_server(
             return await chore_execute(client, chore, done_by, tracked_time)
 
     @tool(DESTRUCTIVE)
-    async def chore_undo_tool(chore: str) -> str:
+    async def chore_undo_tool(chore: NameOrId) -> str:
         """Undo the most recent execution of a chore.
 
         Removes the last recorded execution and reverts the schedule.
@@ -1408,7 +1411,7 @@ def create_mcp_server(
     @tool(ADDITIVE)
     async def meal_plan_add_tool(
         day: str,
-        recipe: str | None = None,
+        recipe: NameOrId | None = None,
         note: str = "",
         type: str = "",
         servings: float | None = None,
@@ -1548,7 +1551,7 @@ def create_mcp_server(
             return await battery_list_data(client)
 
     @tool(READ_ONLY)
-    async def battery_details_tool(battery: str) -> dict:
+    async def battery_details_tool(battery: NameOrId) -> dict:
         """Show a battery: when it was last charged, how often, and when it is due next.
 
         Args:
@@ -1574,7 +1577,7 @@ def create_mcp_server(
             return await battery_overdue_data(client)
 
     @tool(ADDITIVE)
-    async def battery_charge_tool(battery: str, tracked_time: str | None = None) -> str:
+    async def battery_charge_tool(battery: NameOrId, tracked_time: str | None = None) -> str:
         """Track a battery charge cycle.
 
         Args:
@@ -1587,7 +1590,7 @@ def create_mcp_server(
             return await battery_charge(client, battery, tracked_time)
 
     @tool(READ_ONLY)
-    async def battery_history_tool(battery: str) -> list[dict]:
+    async def battery_history_tool(battery: NameOrId) -> list[dict]:
         """List a battery's charge cycles, newest first.
 
         Args:
@@ -1626,7 +1629,7 @@ def create_mcp_server(
 
     @tool(IDEMPOTENT)
     async def battery_update_tool(
-        battery: str,
+        battery: NameOrId,
         name: str | None = None,
         used_in: str | None = None,
         charge_interval_days: int | None = None,
@@ -1667,7 +1670,7 @@ def create_mcp_server(
 
     @tool(READ_ONLY)
     async def equipment_details_tool(
-        equipment: str, description_format: DescriptionFormat = "markdown"
+        equipment: NameOrId, description_format: DescriptionFormat = "markdown"
     ) -> dict:
         """Show an equipment item with its description.
 
@@ -1701,7 +1704,7 @@ def create_mcp_server(
 
     @tool(IDEMPOTENT)
     async def equipment_update_tool(
-        equipment: str,
+        equipment: NameOrId,
         name: str | None = None,
         description: str | None = None,
         description_format: DescriptionFormat = "markdown",
@@ -1810,7 +1813,7 @@ def create_mcp_server(
             return await print_stock_entry_label(client, entry_id)
 
     @tool(ADDITIVE)
-    async def print_product_label_tool(product: str) -> str:
+    async def print_product_label_tool(product: NameOrId) -> str:
         """Print a product's label on Grocy's label printer.
 
         Args:
@@ -1820,7 +1823,7 @@ def create_mcp_server(
             return await print_product_label(client, product)
 
     @tool(ADDITIVE)
-    async def print_recipe_label_tool(recipe: str) -> str:
+    async def print_recipe_label_tool(recipe: NameOrId) -> str:
         """Print a recipe's label on Grocy's label printer.
 
         Args:
@@ -1830,7 +1833,7 @@ def create_mcp_server(
             return await print_recipe_label(client, recipe)
 
     @tool(ADDITIVE)
-    async def print_chore_label_tool(chore: str) -> str:
+    async def print_chore_label_tool(chore: NameOrId) -> str:
         """Print a chore's label on Grocy's label printer.
 
         Args:
@@ -1840,7 +1843,7 @@ def create_mcp_server(
             return await print_chore_label(client, chore)
 
     @tool(ADDITIVE)
-    async def print_battery_label_tool(battery: str) -> str:
+    async def print_battery_label_tool(battery: NameOrId) -> str:
         """Print a battery's label on Grocy's label printer.
 
         Args:
@@ -2074,7 +2077,7 @@ def create_mcp_server(
                  "opened_amount": 1}  (opened_amount optional)
                 {"action": "transfer", "product": "Milk", "amount": 1,
                  "to_location": "Freezer", "from_location": "Fridge"}  (from_location optional)
-                At most 100 actions.
+                Locations are given by name or ID too. At most 100 actions.
         """
         parsed_actions = _parse_json_arg(actions, "actions")
         async with _get_client() as client:

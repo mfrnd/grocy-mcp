@@ -1467,7 +1467,7 @@ def cmd_recipe_create_by_name(
         "--ingredients",
         "-i",
         help=(
-            'JSON array of ingredient objects. Each should have "product" (name string) and '
+            'JSON array of ingredient objects. Each should have "product" (name or ID) and '
             '"amount" (number). Example: \'[{"product": "Flour", "amount": 2}, {"product": '
             '"Banana", "amount": 3}]\'.'
         ),
@@ -3287,8 +3287,8 @@ def cmd_workflow_stock_apply(
             'two optional) {"action": "open", "product": "Milk", "amount": 1}  (amount defaults to'
             ' 1) {"action": "inventory", "product": "Milk", "new_amount": 2, "opened_amount": 1}  '
             '(opened_amount optional) {"action": "transfer", "product": "Milk", "amount": 1, '
-            '"to_location": "Freezer", "from_location": "Fridge"}  (from_location optional) At '
-            "most 100 actions."
+            '"to_location": "Freezer", "from_location": "Fridge"}  (from_location optional) '
+            "Locations are given by name or ID too. At most 100 actions."
         ),
     ),
 ) -> None:
