@@ -313,8 +313,8 @@ class GrocyClient:
         resp = await self._request("POST", f"/stock/products/{product_id}/transfer", json=data)
         return self._json(resp, required=False)
 
-    async def inventory_stock(self, product_id: int, new_amount: float) -> Any:
-        data = {"new_amount": new_amount}
+    async def inventory_stock(self, product_id: int, new_amount: float, **kwargs: Any) -> Any:
+        data = {"new_amount": new_amount, **kwargs}
         resp = await self._request("POST", f"/stock/products/{product_id}/inventory", json=data)
         return self._json(resp, required=False)
 

@@ -238,6 +238,63 @@ async def stock_info(client: GrocyClient, product: str) -> str:
     return "\n".join(lines)
 
 
+# How the reply names an inventory's booking details that it did not use
+_DETAIL_NAMES = {
+    "price": "price",
+    "best_before_date": "best-before date",
+    "location_id": "location",
+    "shopping_location_id": "store",
+}
+
+
+def _check_booking_details(
+    price: float | None, location: str | None, location_id: int | None, **dates: str | None
+) -> None:
+    """Refuse a bad price, date or location choice of new stock before any request."""
+    if price is not None and not (math.isfinite(price) and price >= 0):
+        raise GrocyValidationError("price must be a finite number that is not negative.")
+    for field, value in dates.items():
+        if value is not None and not is_iso_date(value):
+            raise GrocyValidationError(f"{field} must be formatted as YYYY-MM-DD.")
+    if location is not None and location_id is not None:
+        raise GrocyValidationError("Pass either location or location_id, not both.")
+
+
+async def check_booking_ids(
+    client: GrocyClient, location_id: int | None, shopping_location_id: int | None
+) -> None:
+    """Make sure the location and store that new stock is booked with exist.
+
+    Grocy checks the location only when no best-before date is given and never checks the
+    store, so an unknown ID would be stored as a reference to nothing.
+
+    Args:
+        client: Grocy client.
+        location_id: Location ID given for the new stock, or None.
+        shopping_location_id: Store (shopping location) ID given for the new stock, or None.
+
+    Raises:
+        GrocyNotFoundError: An ID given does not exist.
+    """
+    for entity, obj_id, what, listed_by in (
+        ("locations", location_id, "Location", "location_list"),
+        (
+            "shopping_locations",
+            shopping_location_id,
+            "Store (shopping location)",
+            "entity_list with shopping_locations",
+        ),
+    ):
+        if obj_id is None:
+            continue
+        try:
+            await client.get_object(entity, obj_id)
+        except GrocyNotFoundError:
+            raise GrocyNotFoundError(
+                f"{what} {obj_id} does not exist; {listed_by} lists them."
+            ) from None
+
+
 async def stock_add(
     client: GrocyClient,
     product: str,
@@ -265,19 +322,22 @@ async def stock_add(
         shopping_location_id: Store (shopping location) ID.
         note: Note stored on the new stock entry; a blank one is left out.
     """
-    if price is not None and not (math.isfinite(price) and price >= 0):
-        raise GrocyValidationError("price must be a finite number that is not negative.")
-    for field, value in (
-        ("best_before_date", best_before_date),
-        ("purchased_date", purchased_date),
-    ):
-        if value is not None and not is_iso_date(value):
-            raise GrocyValidationError(f"{field} must be formatted as YYYY-MM-DD.")
-    if location is not None and location_id is not None:
-        raise GrocyValidationError("Pass either location or location_id, not both.")
+    _check_booking_details(
+        price,
+        location,
+        location_id,
+        best_before_date=best_before_date,
+        purchased_date=purchased_date,
+    )
     product_id = await resolve_product(client, product)
     if location is not None:
         location_id = await resolve_location(client, location)
+    # A name was resolved against the list of locations; an ID was not looked up
+    await check_booking_ids(
+        client,
+        location_id if location is None or is_numeric_id(location) else None,
+        shopping_location_id,
+    )
     options = {
         "price": price,
         "best_before_date": best_before_date,
@@ -474,6 +534,11 @@ async def stock_inventory_outcome(
     product: str,
     new_amount: float,
     opened_amount: float | None = None,
+    price: float | None = None,
+    best_before_date: str | None = None,
+    location_id: int | None = None,
+    location: str | None = None,
+    shopping_location_id: int | None = None,
 ) -> StockOutcome:
     """Set the stock amount via inventory and report the opened/unopened split.
 
@@ -483,6 +548,20 @@ async def stock_inventory_outcome(
     opened afterwards so the result matches the physical count. Grocy cannot un-open units.
     ``ok`` is False (and ``partial`` True, since the total was still adjusted) when the
     requested ``opened_amount`` could not be reached.
+
+    The booking details apply only to the stock Grocy adds when the amount goes up; when it
+    goes down or stays the same they are not used, and the result says so.
+
+    Args:
+        client: Grocy client.
+        product: Product name or numeric ID.
+        new_amount: The corrected total stock quantity.
+        opened_amount: Number of units that should be opened, from 0 to ``new_amount``.
+        price: Price per stock unit of the stock the inventory adds.
+        best_before_date: Best-before date of the stock the inventory adds, as YYYY-MM-DD.
+        location_id: Location ID for the stock the inventory adds.
+        location: Location name or numeric ID, as an alternative to ``location_id``.
+        shopping_location_id: Store (shopping location) ID of the stock the inventory adds.
     """
     if not (math.isfinite(new_amount) and new_amount >= 0):
         raise GrocyValidationError("new_amount must be a finite number that is not negative.")
@@ -490,8 +569,27 @@ async def stock_inventory_outcome(
         math.isfinite(opened_amount) and 0 <= opened_amount <= new_amount
     ):
         raise GrocyValidationError("opened_amount must be between 0 and new_amount.")
+    _check_booking_details(price, location, location_id, best_before_date=best_before_date)
 
     product_id = await resolve_product(client, product)
+    if location is not None:
+        location_id = await resolve_location(client, location)
+    # A name was resolved against the list of locations; an ID was not looked up
+    await check_booking_ids(
+        client,
+        location_id if location is None or is_numeric_id(location) else None,
+        shopping_location_id,
+    )
+    details = {
+        k: v
+        for k, v in (
+            ("price", price),
+            ("best_before_date", best_before_date),
+            ("location_id", location_id),
+            ("shopping_location_id", shopping_location_id),
+        )
+        if v is not None
+    }
     # Serialise the read/adjust/open sequence per product, so overlapping calls in this server
     # cannot both read the same opened count and each open the missing units.
     async with _product_lock(product_id):
@@ -499,13 +597,25 @@ async def stock_inventory_outcome(
         try:
             total, _, _ = _split_amounts(await client.get_stock_product(product_id))
             removed = ""
+            unused = ""
+            if details and new_amount < total + _AMOUNT_EPSILON:
+                # Grocy books a decrease as a consume, which keeps each unit's own details
+                names = [_DETAIL_NAMES[k] for k in details]
+                listed = (
+                    names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+                )
+                unused = (
+                    f" The {listed} given {'was' if len(names) == 1 else 'were'} not used: "
+                    f"{'it applies' if len(names) == 1 else 'they apply'} only to stock an "
+                    "inventory adds."
+                )
             if abs(total - new_amount) > _AMOUNT_EPSILON:
                 # Where the stock sits before a decrease, to report afterwards what was taken
                 before = (
                     await _stock_by_location_id(client, product_id) if new_amount < total else {}
                 )
                 # Grocy rejects an inventory that equals the current amount, so skip it then
-                await client.inventory_stock(product_id, new_amount)
+                await client.inventory_stock(product_id, new_amount, **details)
                 done.append(f"stock set to {format_amount(new_amount)}")
                 if before:
                     removed = _removed_from(before, await _stock_by_location_id(client, product_id))
@@ -557,7 +667,8 @@ async def stock_inventory_outcome(
         message=(
             f"{'Inventory updated' if adjusted else 'No inventory change needed'}: "
             f"'{product}' at {new_amount} "
-            f"(unopened {format_amount(unopened)}, opened {format_amount(opened)}).{removed}{note}"
+            f"(unopened {format_amount(unopened)}, opened {format_amount(opened)})."
+            f"{removed}{unused}{note}"
         ),
         # partial: something was really written even though the request was not met in full
         partial=bool(note) and bool(done),
@@ -569,9 +680,28 @@ async def stock_inventory(
     product: str,
     new_amount: float,
     opened_amount: float | None = None,
+    price: float | None = None,
+    best_before_date: str | None = None,
+    location_id: int | None = None,
+    location: str | None = None,
+    shopping_location_id: int | None = None,
 ) -> str:
-    """Set the stock amount for a product via inventory and report the opened/unopened split."""
-    return (await stock_inventory_outcome(client, product, new_amount, opened_amount)).message
+    """Set the stock amount for a product via inventory and report the opened/unopened split.
+
+    Takes the arguments of ``stock_inventory_outcome`` and returns its message.
+    """
+    outcome = await stock_inventory_outcome(
+        client,
+        product,
+        new_amount,
+        opened_amount,
+        price=price,
+        best_before_date=best_before_date,
+        location_id=location_id,
+        location=location,
+        shopping_location_id=shopping_location_id,
+    )
+    return outcome.message
 
 
 async def stock_open_outcome(

@@ -3,8 +3,10 @@
 import asyncio
 from unittest.mock import AsyncMock, patch
 
+import httpx
 import pytest
 
+from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.stock import (
     stock_add,
     stock_barcode,
@@ -17,7 +19,7 @@ from grocy_mcp.core.stock import (
     stock_search,
     stock_transfer,
 )
-from grocy_mcp.exceptions import GrocyValidationError
+from grocy_mcp.exceptions import GrocyNotFoundError, GrocyValidationError
 
 
 @pytest.fixture
@@ -521,6 +523,124 @@ async def test_stock_inventory_skips_inventory_when_amount_unchanged(mock_client
     mock_client.inventory_stock.assert_not_called()
     mock_client.open_stock.assert_called_once_with(1, 1)
     assert "unopened 1, opened 1" in result
+
+
+async def test_stock_inventory_books_the_stock_it_adds_with_the_details_given(mock_client):
+    mock_client.get_stock_product.side_effect = [
+        {"stock_amount": 1, "stock_amount_opened": 0},
+        {"stock_amount": 3, "stock_amount_opened": 0},
+    ]
+    with (
+        patch("grocy_mcp.core.stock.resolve_product", return_value=1),
+        patch("grocy_mcp.core.stock.resolve_location", return_value=4) as resolve_loc,
+    ):
+        result = await stock_inventory(
+            mock_client,
+            "Milk",
+            3.0,
+            price=2.25,
+            best_before_date="2027-05-05",
+            location="Freezer",
+        )
+    resolve_loc.assert_called_once_with(mock_client, "Freezer")
+    mock_client.inventory_stock.assert_called_once_with(
+        1, 3.0, price=2.25, best_before_date="2027-05-05", location_id=4
+    )
+    assert "Inventory updated" in result and "not used" not in result
+
+
+@pytest.mark.parametrize(
+    ("before", "written"), [(3, True), (2, False)], ids=["lowered", "unchanged"]
+)
+async def test_stock_inventory_says_the_details_were_not_used_unless_it_adds_stock(
+    mock_client, before, written
+):
+    mock_client.get_stock_product.side_effect = [
+        {"stock_amount": before, "stock_amount_opened": 0},
+        {"stock_amount": 2, "stock_amount_opened": 0},
+    ]
+    mock_client.get_stock_locations.return_value = []
+    with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
+        result = await stock_inventory(mock_client, "Milk", 2.0, price=1.5, shopping_location_id=2)
+    assert mock_client.inventory_stock.called is written
+    assert (
+        "The price and store given were not used: they apply only to stock an inventory adds."
+        in result
+    )
+
+
+@pytest.mark.parametrize(
+    ("details", "message"),
+    [
+        ({"price": -0.5}, "price"),
+        ({"price": float("nan")}, "price"),
+        ({"best_before_date": "2027-1-31"}, "best_before_date must be formatted as YYYY-MM-DD"),
+        ({"location": "Freezer", "location_id": 4}, "either location or location_id"),
+    ],
+)
+async def test_stock_inventory_refuses_bad_details_before_any_request(
+    mock_client, details, message
+):
+    with (
+        patch("grocy_mcp.core.stock.resolve_product", return_value=1) as resolve,
+        pytest.raises(GrocyValidationError, match=message),
+    ):
+        await stock_inventory(mock_client, "Milk", 2.0, **details)
+    resolve.assert_not_called()
+    mock_client.inventory_stock.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("book", "unknown", "message"),
+    [
+        (
+            lambda c: stock_add(c, "1", 1.0, best_before_date="2027-01-01", location="999"),
+            "/objects/locations/999",
+            "Location 999 does not exist",
+        ),
+        (
+            lambda c: stock_add(c, "1", 1.0, shopping_location_id=999),
+            "/objects/shopping_locations/999",
+            r"Store \(shopping location\) 999 does not exist",
+        ),
+        (
+            lambda c: stock_inventory(c, "1", 5.0, best_before_date="2027-01-01", location_id=999),
+            "/objects/locations/999",
+            "Location 999 does not exist",
+        ),
+        (
+            lambda c: stock_inventory(c, "1", 5.0, shopping_location_id=999),
+            "/objects/shopping_locations/999",
+            r"Store \(shopping location\) 999 does not exist",
+        ),
+    ],
+    ids=["add-location", "add-store", "inventory-location", "inventory-store"],
+)
+async def test_new_stock_is_not_booked_to_a_location_or_store_that_does_not_exist(
+    base_url, api_key, mock_api, book, unknown, message
+):
+    # Grocy would store either ID as given; no write route exists, so a write fails the test
+    mock_api.get(unknown).mock(
+        return_value=httpx.Response(404, json={"error_message": "Object not found"})
+    )
+    async with GrocyClient(base_url, api_key) as client:
+        with (
+            patch("grocy_mcp.core.stock.resolve_product", return_value=1),
+            pytest.raises(GrocyNotFoundError, match=message),
+        ):
+            await book(client)
+
+
+async def test_a_location_found_by_name_is_not_looked_up_again(base_url, api_key, mock_api):
+    # no route for /objects/locations/4: a second lookup would fail the test
+    add = mock_api.post("/stock/products/1/add").mock(return_value=httpx.Response(200, json=[]))
+    async with GrocyClient(base_url, api_key) as client:
+        with (
+            patch("grocy_mcp.core.stock.resolve_product", return_value=1),
+            patch("grocy_mcp.core.stock.resolve_location", return_value=4),
+        ):
+            await stock_add(client, "1", 1.0, location="Freezer")
+    assert add.called
 
 
 class _FakeStockClient:
@@ -1422,6 +1542,9 @@ class _RacingStock:
     async def add_stock(self, product_id, amount, **kwargs):
         await self.removed.wait()  # the add arrives just after the removal
         self.stock[kwargs.get("location_id", 2)][1] += amount
+
+    async def get_object(self, entity, obj_id):
+        return {"id": obj_id}
 
 
 async def test_a_concurrent_add_cannot_hide_the_inventory_removal_report():
