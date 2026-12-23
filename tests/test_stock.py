@@ -511,10 +511,13 @@ async def test_stock_inventory_cannot_unopen(mock_client):
         {"stock_amount": 3, "stock_amount_opened": 2},
         {"stock_amount": 2, "stock_amount_opened": 2},
     ]
-    with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
-        result = await stock_inventory(mock_client, "Milk", 2.0, opened_amount=1)
+    with (
+        patch("grocy_mcp.core.stock.resolve_product", return_value=1),
+        pytest.raises(GrocyValidationError) as error,
+    ):
+        await stock_inventory(mock_client, "Milk", 2.0, opened_amount=1)
     mock_client.open_stock.assert_not_called()
-    assert "cannot un-open" in result
+    assert "cannot un-open" in str(error.value)
 
 
 @pytest.mark.parametrize("opened", [-1, 3, float("nan")])
@@ -769,19 +772,20 @@ async def test_stock_inventory_overlapping_calls_do_not_double_open():
 
 
 async def test_stock_inventory_reports_actual_split_when_opening_fails(mock_client):
-    from grocy_mcp.exceptions import GrocyValidationError
-
     mock_client.get_stock_product.side_effect = [
         {"stock_amount": 3, "stock_amount_opened": 1},
         {"stock_amount": 2, "stock_amount_opened": 0},
         {"stock_amount": 2, "stock_amount_opened": 0},
     ]
     mock_client.open_stock.side_effect = GrocyValidationError("Validation error: boom")
-    with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
-        result = await stock_inventory(mock_client, "Milk", 2.0, opened_amount=1)
-    assert "unopened 2, opened 0" in result
-    assert "inventory was applied" in result
-    assert "boom" not in result
+    with (
+        patch("grocy_mcp.core.stock.resolve_product", return_value=1),
+        pytest.raises(GrocyValidationError) as error,
+    ):
+        await stock_inventory(mock_client, "Milk", 2.0, opened_amount=1)
+    assert "unopened 2, opened 0" in str(error.value)
+    assert "inventory was applied" in str(error.value)
+    assert "boom" not in str(error.value)
 
 
 async def test_stock_inventory_rereads_split_after_opening(mock_client):
@@ -790,10 +794,13 @@ async def test_stock_inventory_rereads_split_after_opening(mock_client):
         {"stock_amount": 2, "stock_amount_opened": 0},
         {"stock_amount": 2, "stock_amount_opened": 2},
     ]
-    with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
-        result = await stock_inventory(mock_client, "Milk", 2.0, opened_amount=1)
-    assert "unopened 0, opened 2" in result
-    assert "cannot un-open" in result
+    with (
+        patch("grocy_mcp.core.stock.resolve_product", return_value=1),
+        pytest.raises(GrocyValidationError) as error,
+    ):
+        await stock_inventory(mock_client, "Milk", 2.0, opened_amount=1)
+    assert "unopened 0, opened 2" in str(error.value)
+    assert "cannot un-open" in str(error.value)
 
 
 def test_stock_inventory_locks_work_across_successive_event_loops():

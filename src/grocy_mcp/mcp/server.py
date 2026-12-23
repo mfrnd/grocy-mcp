@@ -801,8 +801,9 @@ def create_mcp_server(
         stock; to take stock from one specific location use stock_consume with from_location
         instead. Give `opened_amount` for the right split: 2 in all with 1 opened leaves one
         unopened and one opened pack. The reply always shows the resulting unopened and
-        opened amounts. Grocy cannot un-open units: if more are open than `opened_amount`,
-        the reply says so.
+        opened amounts. An inventory that is only partly carried out is an error that says
+        what was written, such as the amount set but fewer units opened than `opened_amount`, or
+        more, since Grocy cannot un-open units.
 
         For a product with tare weight handling the amounts are net, the container left out,
         and a `new_amount` of 0 empties one. Grocy cannot open such a

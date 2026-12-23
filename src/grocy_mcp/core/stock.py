@@ -749,6 +749,11 @@ async def stock_inventory(
     """Set the stock amount for a product via inventory and report the opened/unopened split.
 
     Takes the arguments of ``stock_inventory_outcome`` and returns its message.
+
+    Raises:
+        GrocyValidationError: The inventory was refused, or only partly carried out: the
+            requested ``opened_amount`` was not reached or a step after the first write failed.
+            The message then says what was written.
     """
     outcome = await stock_inventory_outcome(
         client,
@@ -762,6 +767,8 @@ async def stock_inventory(
         shopping_location_id=shopping_location_id,
         shopping_location=shopping_location,
     )
+    if not outcome.ok:
+        raise GrocyValidationError(outcome.message)
     return outcome.message
 
 
