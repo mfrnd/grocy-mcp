@@ -231,7 +231,7 @@ class GrocyKeyVerifier(TokenVerifier):
         except GrocyAuthError:
             return None
         except GrocyError as e:
-            # Grocy did not answer: the caller is refused too, and the log says why
+            # Grocy did not answer, or the key cannot be one: refused too, and the log says why
             _log.warning("Checking a caller's key against Grocy failed: %s", _one_line(e))
             return None
         return AccessToken(
@@ -588,10 +588,14 @@ def create_mcp_server(
     ) -> str:
         """Consume stock for a product (reduces the quantity on hand).
 
-        Without `from_location` Grocy picks the entry itself (opened first, then earliest
-        due), which may not be the one actually used. Give `from_location` to take from a
-        specific location, e.g. the freezer; if that location holds less than `amount`,
-        nothing is consumed and the error says where the stock is.
+        Without `from_location` Grocy picks the entry itself (at the product's default
+        consume location first, if it has one, then opened, then earliest due), which may not
+        be the one actually used. Give `from_location` to take from a specific location, e.g.
+        the freezer; if that location holds less than `amount`, nothing is consumed and the
+        error says where the stock is.
+
+        A parent product gives only its own stock, not that of its child products: for more
+        than its own nothing is consumed and the error says so; consume the child instead.
 
         For a product with tare weight handling `amount` is net, the container left out.
         Grocy's rounding can refuse a consume of all its stock with an error about the tare

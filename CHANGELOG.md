@@ -154,9 +154,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `opened_amount` it did not reach, or a step that failed after the new amount was booked, as an
   ordinary reply, so `grocy stock inventory` exited 0 and the MCP tool's result did not show an
   error. It now raises a validation error with the same message, which says what was written
-- **The help of `stock_inventory` says which units a lower amount takes**: it said opened units go
-  first, whatever their location, but Grocy takes those at the product's default consume location
-  before any other, where the product has one
+- **The help says which units Grocy takes first**: the help of `stock_consume` and
+  `stock_inventory` and the reply of a lower inventory said opened units go first, but Grocy takes
+  those at the product's default consume location before any other, where the product has one
+- **A consume of more than a parent product's own stock is refused**: Grocy checks the amount
+  against the stock with the child products but takes only the parent's own, so `stock_consume` (and
+  `grocy stock consume` and the `consume` action of `workflow_stock_apply`) said "Consumed 5" when 1
+  was taken. It now consumes nothing and says how much the parent holds of its own
+- **An API key with a stray space or line break is no longer printed**: such a key cannot be sent
+  to Grocy, and the error about it quoted the key, on stderr of the CLI and the server and, with
+  `--auth passthrough`, in the server's log for a caller's key. The key is now refused without
+  naming it. One with a character outside ASCII ended in a traceback, and with `--auth passthrough`
+  in a `500`, which is a `401` now
 
 ## [0.4.1] - 2026-12-21
 

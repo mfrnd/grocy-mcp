@@ -410,6 +410,10 @@ async def stock_consume(
     With ``from_location`` the stock is taken from that location only. If it holds less than
     ``amount``, nothing is consumed and the error lists where the stock is.
 
+    A parent product gives only its own stock: Grocy checks the amount against the stock with
+    the child products but takes none of theirs, so a request for more than the parent's own
+    stock would be cut short without an error. It is refused before anything is consumed.
+
     The amount is net, also for a product with tare weight handling: ``exact_amount`` tells
     Grocy so, and it changes nothing for other products.
     """
@@ -440,6 +444,17 @@ async def stock_consume(
                 )
             options["location_id"] = location_id
             where = f" from '{from_location}'"
+        else:
+            info = await client.get_stock_product(product_id)
+            own = split_amounts(info)[0]
+            # Compared as Grocy compares, so that a float residue in the stock refuses nothing
+            if is_truthy_value(info.get("has_childs")) and round(amount, 2) > round(own, 2):
+                raise GrocyValidationError(
+                    f"Cannot consume {format_amount(amount)} of '{product}': it holds "
+                    f"{format_amount(own)} of its own, and Grocy does not take the stock of its "
+                    "child products for it. Nothing was consumed; consume a child product by its "
+                    "own name or ID, as stock_info lists them."
+                )
         if spoiled:
             options["spoiled"] = True
         await client.consume_stock(product_id, amount, **options)
@@ -566,9 +581,10 @@ def _removed_from(
     text = " Stock removed from: " + ", ".join(lost) + "."
     if len(before) > 1:
         text += (
-            " Grocy chose these units itself (opened first, then the earliest best-before date, "
-            "then the earliest purchase date), not by location; to take stock from a specific "
-            "location use stock_consume with from_location."
+            " Grocy chose these units itself (those at the product's default consume location "
+            "first, if it has one, then opened ones, then the earliest best-before date, then the "
+            "earliest purchase date); to take stock from a specific location use stock_consume "
+            "with from_location."
         )
     return text
 

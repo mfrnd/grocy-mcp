@@ -79,6 +79,14 @@ def test_a_refused_key_exits_before_the_protocol(start, mock_api, capsys):
     assert capsys.readouterr().out == ""
 
 
+@pytest.mark.parametrize("key", [f" {KEY}", f"{KEY}\r", f"{KEY}ü"])
+def test_a_key_no_header_can_carry_exits_without_naming_it(start, mock_api, capsys, key):
+    with pytest.raises(SystemExit, match="holds a space, a line break") as stop:
+        start(GROCY_API_KEY=key)
+    assert not mock_api.calls
+    assert KEY not in str(stop.value) + capsys.readouterr().err
+
+
 def test_a_missing_key_exits_before_any_request(start, mock_api, capsys):
     with pytest.raises(SystemExit, match="API key not configured"):
         start()
@@ -225,7 +233,7 @@ async def _grocy_version(client: Client) -> str:
     return str(result.data).splitlines()[1]
 
 
-async def test_passthrough_refuses_a_request_without_a_valid_key(monkeypatch, mock_api):
+async def test_passthrough_refuses_a_request_without_a_valid_key(monkeypatch, mock_api, caplog):
     _grocy_per_key(mock_api, info_used=False)
     body = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
     async with _passthrough_app(monkeypatch) as app, _http(app) as http:
@@ -235,8 +243,15 @@ async def test_passthrough_refuses_a_request_without_a_valid_key(monkeypatch, mo
             "/mcp", json=body, headers={"Remote-User": "anna", "X-Forwarded-User": "anna"}
         )
         wrong = await http.post("/mcp", json=body, headers={"Authorization": "Bearer nope"})
+        not_ascii = await http.post(
+            "/mcp", json=body, headers={"Authorization": "Bearer schlüssel".encode("latin-1")}
+        )
+        asked = len(mock_api.calls)
+        # a valid key after one space too many; the HTTP library's error would quote it
+        spaced = await http.post("/mcp", json=body, headers={"Authorization": "Bearer  key-anna"})
+        assert len(mock_api.calls) == asked and "key-anna" not in caplog.text
         health = await http.get("/healthz")
-    for response in (missing, forwarded, wrong):
+    for response in (missing, forwarded, wrong, not_ascii, spaced):
         assert response.status_code == 401
         assert response.headers["www-authenticate"].startswith("Bearer")
     assert health.status_code == 200

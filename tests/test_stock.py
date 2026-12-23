@@ -107,6 +107,28 @@ async def test_stock_consume(mock_client):
         assert result
 
 
+@pytest.mark.parametrize(
+    ("amount", "taken"), [(1.0, True), (1.5, False)], ids=["its own", "more than its own"]
+)
+async def test_stock_consume_of_a_parent_takes_no_more_than_its_own_stock(
+    mock_client, amount, taken
+):
+    # Grocy accepts up to the 11 it counts with the children, and then takes only the parent's 1;
+    # the residue below 1 is what repeated bookings leave
+    mock_client.get_stock_product.return_value = {
+        "stock_amount": 0.9999999999999998,
+        "stock_amount_aggregated": 11,
+        "has_childs": True,
+    }
+    with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
+        if taken:
+            await stock_consume(mock_client, "Cheese", amount)
+        else:
+            with pytest.raises(GrocyValidationError, match="holds 1 of its own"):
+                await stock_consume(mock_client, "Cheese", amount)
+    assert mock_client.consume_stock.called is taken
+
+
 async def test_stock_search(mock_client):
     result = await stock_search(mock_client, "Milk")
     assert "Milk" in result
@@ -1499,7 +1521,7 @@ async def test_inventory_decrease_across_locations_names_where_stock_was_removed
         result = await stock_inventory(mock_client, "Beef", 3.0)
     assert "Stock removed from: Fridge 1." in result
     assert "Grocy chose these units itself" in result
-    assert "opened first, then the earliest best-before date" in result
+    assert "default consume location first" in result
     assert "stock_consume with from_location" in result
 
 

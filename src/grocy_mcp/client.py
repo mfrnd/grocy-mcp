@@ -73,6 +73,12 @@ class GrocyClient:
     """Thin async wrapper around the Grocy REST API."""
 
     def __init__(self, base_url: str, api_key: str) -> None:
+        # The HTTP library refuses such a key too, but with the key in its message
+        if not re.fullmatch(r"[!-~]+", api_key):
+            raise GrocyValidationError(
+                "The Grocy API key is empty or holds a space, a line break or another character "
+                "that no Grocy key has"
+            )
         self._base = base_url.rstrip("/") + "/api"
         self._client = httpx.AsyncClient(
             base_url=self._base,
