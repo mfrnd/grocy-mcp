@@ -18,7 +18,24 @@ services:
 A request without a key that Grocy accepts gets `401`, and each caller can do what its Grocy user
 may do. Setting `GROCY_API_KEY`, `GROCY_API_KEY_FILE` or a config file key in this mode refuses to
 start, so a leftover key cannot turn into one shared by every caller. `GET /healthz` answers `200`
-without a key and without calling Grocy, for a health check.
+without a key and without calling Grocy, for a health check. The image has no `curl`; its Python
+makes the request, with `http.client`, which ignores proxy settings such as `HTTP_PROXY`:
+
+```yaml
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import http.client
+          connection = http.client.HTTPConnection("127.0.0.1", 8000, timeout=3)
+          connection.request("GET", "/healthz")
+          raise SystemExit(connection.getresponse().status != 200)
+```
+
+The server also runs with `read_only: true` and `cap_drop: [ALL]`, as the smoke test of every
+build checks.
 
 ## Command
 
@@ -61,7 +78,9 @@ that name gets no updates.
 
 Every pull request builds the image for both architectures and smoke-tests it, as part of the
 gate, and publishes nothing. The image installs exactly the runtime dependency versions pinned in
-`uv.lock` (hash-checked), and is built with the uv and the build backend, hatchling, that
-`uv.lock` pins, also hash-checked. The installed package carries the `LICENSE`.
+`uv.lock` (hash-checked) into a virtual environment at `/opt/venv`, and is built with the uv and
+the build backend, hatchling, that `uv.lock` pins, also hash-checked. The installed package
+carries the `LICENSE`. The server runs as the user `grocy`, uid and gid 10001, which cannot write
+to `/opt/venv`.
 
 To build the image locally: `docker build -t grocy-mcp-ng .`.

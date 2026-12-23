@@ -52,8 +52,9 @@ dev = [
     "tree-sitter-python>=0.25",
 ]
 
-# Nothing installs these groups; they exist to be locked, so that Dependabot moves them with the
-# rest of uv.lock.
+# Tools, not dependencies of the package: locked so that Dependabot moves them with the rest of
+# uv.lock. The development environment leaves them out; the image build installs `ci` into an
+# environment of its own and passes `build` to `uv build`.
 [dependency-groups]
 # The uv the workflows run (`astral-sh/setup-uv` reads `version-file: uv.lock`) and the image is
 # built with.

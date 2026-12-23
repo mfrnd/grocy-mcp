@@ -212,6 +212,8 @@ jobs:
         with:
           platforms: arm64
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # Only the multi-platform build writes the cache: a write replaces the whole cache of its
+      # scope, and one from this amd64-only build would drop the arm64 layers (as in docker.yml).
       - name: Build for the smoke test
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -219,7 +221,6 @@ jobs:
           load: true
           tags: grocy-mcp:smoke
           cache-from: type=gha
-          cache-to: type=gha,mode=max
       - name: Smoke test
         run: bash .github/scripts/smoke-image.sh grocy-mcp:smoke
       - name: Build (amd64, arm64)
