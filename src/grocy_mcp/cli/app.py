@@ -81,6 +81,8 @@ from grocy_mcp.core.meal_plan import (
     workflow_meal_plan_shopping_preview_text,
 )
 from grocy_mcp.core.products import (
+    product_barcode_lookup,
+    product_barcode_lookup_data,
     product_copy_data,
     product_create_data,
     product_details,
@@ -1940,6 +1942,41 @@ def cmd_product_copy(
     if result.get("rename_error"):
         typer.echo(f"Error: {result['rename_error']}", err=True)
         raise typer.Exit(1)
+
+
+@product_app.command("barcode-lookup")
+def cmd_product_barcode_lookup(
+    barcode: str = typer.Argument(..., help='The exact barcode string (e.g. "5000112637922").'),
+) -> None:
+    """Ask Grocy's external barcode lookup plugin what it knows about a barcode.
+
+    Grocy makes the request, to the plugin's source on the internet (Open Food Facts for
+    OpenFoodFactsBarcodeLookupPlugin), and creates nothing. The reply gives the name and image URL
+    the plugin found, or says that it found nothing. The Open Food Facts plugin looks up only the
+    digits of a barcode and drops its other characters, and it also reports nothing found when its
+    site answers with an error. The location and units in the reply are set by the plugin: the
+    plugins Grocy ships take Grocy's presets for a new product, or else the first location and unit,
+    not data of the item. Names from public databases can be poor, partial or in another language:
+    settle the name, unit and location before product_create, then add the barcode with
+    entity_create on product_barcodes, with the product ID in product_create's reply. It does not
+    look at Grocy's own products: stock_barcode finds a barcode Grocy already knows. The key's user
+    needs the permission to edit master data, and Grocy needs a lookup plugin configured
+    (STOCK_BARCODE_LOOKUP_PLUGIN).
+    """
+    if _output_json:
+
+        async def _inner_json():
+            async with _client() as client:
+                return await product_barcode_lookup_data(client, barcode)
+
+        _exec_json(_inner_json())
+        return
+
+    async def _inner():
+        async with _client() as client:
+            return await product_barcode_lookup(client, barcode)
+
+    _exec(_inner())
 
 
 # ---------------------------------------------------------------------- Chore

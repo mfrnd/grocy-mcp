@@ -9,6 +9,7 @@ import ssl
 from collections.abc import Sequence
 from datetime import datetime, timezone, tzinfo
 from typing import Any, Self
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -134,17 +135,28 @@ class GrocyClient:
         await self._client.aclose()
 
     async def _request(
-        self, method: str, path: str, *, retry: bool | None = None, **kwargs: Any
+        self,
+        method: str,
+        path: str,
+        *,
+        retry: bool | None = None,
+        acts: bool | None = None,
+        **kwargs: Any,
     ) -> httpx.Response:
         """Send a request, retrying a transient failure only when that cannot repeat an action.
 
         Grocy's writes are not idempotent: after a timeout or a gateway error the first attempt
         may already have been applied, and sending it again would, for example, book the stock
         twice. So only reads are retried, plus any request whose connection was never made.
-        `retry=False` is for the GET endpoints that act, such as printing a label.
+        `retry=False` is for the GET endpoints that act, such as printing a label, or that have
+        Grocy ask a slow service on the internet, which a retry would ask again. `acts` says
+        whether a failure without a reply may have left the action applied, and so adds that
+        note to the error; it is `not retry` unless given, `acts=False` for such a lookup.
         """
         if retry is None:
             retry = method == "GET"
+        if acts is None:
+            acts = not retry
         attempt = 0
         while True:
             can_retry = attempt < _MAX_RETRIES
@@ -160,7 +172,7 @@ class GrocyClient:
                 if retry and can_retry:
                     await asyncio.sleep(_RETRY_BACKOFF)
                     continue
-                hint = "" if retry else f" {_MAYBE_APPLIED}"
+                hint = f" {_MAYBE_APPLIED}" if acts else ""
                 raise GrocyServerError(f"Connection failed: {e or type(e).__name__}.{hint}") from e
 
             if resp.status_code in _TRANSIENT_CODES:
@@ -168,9 +180,8 @@ class GrocyClient:
                     await asyncio.sleep(_RETRY_BACKOFF)
                     continue
                 if not retry:
-                    raise GrocyServerError(
-                        f"Server error ({resp.status_code}): {resp.text} {_MAYBE_APPLIED}"
-                    )
+                    hint = f" {_MAYBE_APPLIED}" if acts else ""
+                    raise GrocyServerError(f"Server error ({resp.status_code}): {resp.text}{hint}")
 
             self._raise_for_status(resp)
             return resp
@@ -350,6 +361,21 @@ class GrocyClient:
 
     async def get_stock_by_barcode(self, barcode: str) -> dict:
         resp = await self._request("GET", f"/stock/products/by-barcode/{barcode}")
+        return self._json(resp)
+
+    async def get_external_barcode_lookup(self, barcode: str) -> dict | None:
+        """Ask Grocy's barcode lookup plugin about a barcode; None when it finds nothing.
+
+        Always with `add=false`: Grocy then only reports what the plugin found and creates no
+        product. Not retried, since the plugin may ask a slow service on the internet.
+        """
+        resp = await self._request(
+            "GET",
+            f"/stock/barcodes/external-lookup/{quote(barcode, safe='')}",
+            params={"add": "false"},
+            retry=False,
+            acts=False,
+        )
         return self._json(resp)
 
     # --- Shopping Lists ---
@@ -574,4 +600,8 @@ class GrocyClient:
 
     async def get_system_info(self) -> dict:
         resp = await self._request("GET", "/system/info")
+        return self._json(resp)
+
+    async def get_system_config(self) -> dict:
+        resp = await self._request("GET", "/system/config")
         return self._json(resp)

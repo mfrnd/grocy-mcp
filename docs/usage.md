@@ -86,6 +86,21 @@ ignores a condition such as `id!<3`, cuts a value off at a `{` and reads `%` and
 or `!~` as wildcards; such a condition is refused with what to change, and so is a field the
 entity does not have or one named after a word of SQL, such as `group`.
 
+### "Add a product from a scanned barcode"
+
+1. `stock_barcode("4006381333931")` — check whether Grocy knows the barcode already
+2. If not: `product_barcode_lookup("4006381333931")` — ask Grocy's barcode lookup plugin, such
+   as the Open Food Facts one; Grocy makes the request to the internet and creates nothing
+3. Settle the name with the user: names from public databases can be poor or in another
+   language. The plugin sets the location and units in the reply; the plugins Grocy ships take
+   Grocy's presets for a new product, or else the first location and unit, not data of the item
+4. `product_create("Pencil, HB", "Piece", "Office")` — create the product
+5. `entity_create("product_barcodes", '{"product_id": 51, "barcode": "4006381333931"}')` — add
+   the barcode to it, with the product ID from `product_create`'s reply
+
+The lookup needs a plugin set as `STOCK_BARCODE_LOOKUP_PLUGIN` in Grocy's `config.php`, and a key
+whose user may edit master data.
+
 Flows that start from a receipt or a photo are in [Workflows](./workflows.md).
 
 ## Times and time zones
@@ -197,6 +212,7 @@ grocy shopping-list add "Oat Milk" --amount 2 --list-id 2 --note "for breakfast"
 grocy product details "Milk, whole"
 grocy product create "Milk, whole" --stock-unit Pack --location Fridge --min-stock-amount 2
 grocy product copy "Milk, whole" --name "Oat milk"
+grocy product barcode-lookup 5000112637922
 grocy product list --userfield-set shop_ids --field userfields.shop_ids
 
 # Recipes and chores

@@ -76,6 +76,7 @@ from grocy_mcp.core.meal_plan import (
     workflow_meal_plan_shopping_preview_data,
 )
 from grocy_mcp.core.products import (
+    product_barcode_lookup,
     product_copy_data,
     product_create_data,
     product_details,
@@ -318,12 +319,14 @@ _CORE_PREFIXES = ("discover_", "system_")
 """Tools in the `core` set, which no `--toolsets` leaves out: discovery and system information."""
 
 # What a tool does to Grocy, told to clients as MCP tool annotations so that they can, for
-# instance, let read-only tools run without asking. Every tool talks to one Grocy and nothing
-# else, so none is open-world.
+# instance, let read-only tools run without asking. A tool talks to one Grocy and nothing else,
+# so it is not open-world, unless Grocy passes its request on to the internet.
 # The hints go by their camelCase names, which `mcp` 1.x (with FastMCP 3) also knows: there a
 # snake_case name is kept as an unknown extra field and never reaches a client.
 READ_ONLY = ToolAnnotations.model_validate({"readOnlyHint": True, "openWorldHint": False})
 """Changes nothing in Grocy."""
+READ_ONLY_OPEN_WORLD = ToolAnnotations.model_validate({"readOnlyHint": True, "openWorldHint": True})
+"""Changes nothing in Grocy, but has Grocy ask a service on the internet."""
 ADDITIVE = ToolAnnotations.model_validate(
     {
         "readOnlyHint": False,
@@ -1354,6 +1357,29 @@ def create_mcp_server(
         """
         async with _get_client() as client:
             return await product_copy_data(client, product, name)
+
+    @tool(READ_ONLY_OPEN_WORLD, "stock")
+    async def product_barcode_lookup_tool(barcode: str) -> str:
+        """Ask Grocy's external barcode lookup plugin what it knows about a barcode.
+
+        Grocy makes the request, to the plugin's source on the internet (Open Food Facts for
+        OpenFoodFactsBarcodeLookupPlugin), and creates nothing. The reply gives the name and image
+        URL the plugin found, or says that it found nothing. The Open Food Facts plugin looks up
+        only the digits of a barcode and drops its other characters, and it also reports nothing
+        found when its site answers with an error. The location and units in the reply are set by
+        the plugin: the plugins Grocy ships take Grocy's presets for a new product, or else the
+        first location and unit, not data of the item. Names from public databases can be poor,
+        partial or in another language: settle the name, unit and location with the user before
+        product_create, then add the barcode with entity_create on product_barcodes, with the
+        product ID in product_create's reply. It does not look at Grocy's own products:
+        stock_barcode finds a barcode Grocy already knows. The key's user needs the permission to
+        edit master data, and Grocy needs a lookup plugin configured (STOCK_BARCODE_LOOKUP_PLUGIN).
+
+        Args:
+            barcode: The exact barcode string (e.g. "5000112637922").
+        """
+        async with _get_client() as client:
+            return await product_barcode_lookup(client, barcode)
 
     # ------------------------------------------------------------------ Chore
 

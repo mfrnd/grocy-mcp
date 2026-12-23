@@ -418,7 +418,8 @@ async def test_annotations_agree_with_what_each_tool_name_says_it_does():
         assert tool.annotations is not None, tool.name
         # As a client receives them
         hints = tool.annotations.model_dump(by_alias=True)
-        assert hints["openWorldHint"] is False, tool.name
+        # Only the barcode lookup has Grocy reach beyond itself, to the internet
+        assert hints["openWorldHint"] is (tool.name == "product_barcode_lookup"), tool.name
         words = tool.name.split("_")
         if tool.name.endswith(_ONLY_READING) and "add" not in words:
             assert hints["readOnlyHint"] is True, tool.name

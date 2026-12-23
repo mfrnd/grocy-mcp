@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import difflib
+import json
 import math
 import re
 import unicodedata
@@ -16,7 +17,7 @@ from grocy_mcp.core.descriptions import DescriptionFormat, description_from_groc
 from grocy_mcp.core.locks import keyed_lock, new_registry
 from grocy_mcp.core.resolve import resolve_product
 from grocy_mcp.core.utils import format_amount, format_due_date, tidy_amount
-from grocy_mcp.exceptions import GrocyError, GrocyValidationError
+from grocy_mcp.exceptions import GrocyError, GrocyServerError, GrocyValidationError
 
 _USERFIELDS_PREFIX = "userfields."
 
@@ -864,4 +865,128 @@ async def product_details(
     description = description_from_grocy(data["description"], description_format)
     if description:
         lines += ["  Description:", description]
+    return "\n".join(lines)
+
+
+_LOOKUP_KEYS = (
+    "name",
+    "location_id",
+    "qu_id_purchase",
+    "qu_id_stock",
+    "__qu_factor_purchase_to_stock",
+    "__barcode",
+    "__image_url",
+)
+
+_PRESET_PLUGINS = ("OpenFoodFactsBarcodeLookupPlugin", "DemoBarcodeLookupPlugin")
+"""The plugins Grocy ships, which set the location and units from Grocy's presets."""
+
+
+def _grocy_message(error: GrocyError) -> str:
+    """Grocy's `error_message` out of an error for a 400, or the error's text."""
+    body = str(error).removeprefix("Validation error: ")
+    try:
+        message = json.loads(body).get("error_message")
+    except (ValueError, AttributeError):
+        return body
+    return message if isinstance(message, str) else body
+
+
+async def product_barcode_lookup_data(client: GrocyClient, barcode: str) -> dict:
+    """Ask Grocy's external barcode lookup plugin what it knows about a barcode.
+
+    Grocy makes the request to the plugin's source on the internet, always with `add=false`, so
+    no product is created. The plugin sets `location_id`, `qu_id_purchase` and `qu_id_stock`;
+    they are returned under `set_by_plugin`, with their names. The plugins Grocy ships take them
+    from the presets for new products in the user settings, or else the first location and
+    quantity unit, which `grocy_presets` marks; a plugin of the user's own may take them from the
+    item. Other product fields a plugin returns are kept in `fields`. Grocy does not look at its
+    own products' barcodes for this.
+
+    Raises:
+        GrocyValidationError: The barcode is blank, holds "/" or is "." or "..", which Grocy's
+            route cannot take, or Grocy has no lookup plugin configured, or none of that name.
+        GrocyServerError: The plugin failed, for example as its site could not be reached.
+    """
+    if not barcode.strip():
+        raise GrocyValidationError("barcode must not be blank.")
+    if "/" in barcode or barcode in (".", ".."):
+        raise GrocyValidationError(
+            f"Barcode '{barcode}' cannot be looked up: Grocy's barcode lookup takes no '/' and "
+            "no barcode '.' or '..'."
+        )
+    plugin = (await client.get_system_config()).get("STOCK_BARCODE_LOOKUP_PLUGIN")
+    if plugin == "":
+        raise GrocyValidationError(
+            "Grocy has no barcode lookup plugin configured: set STOCK_BARCODE_LOOKUP_PLUGIN in "
+            "Grocy's config.php, e.g. to OpenFoodFactsBarcodeLookupPlugin."
+        )
+    try:
+        found = await client.get_external_barcode_lookup(barcode)
+    except GrocyValidationError as e:
+        message = _grocy_message(e)
+        if re.fullmatch(r"Plugin .* was not found", message):
+            raise GrocyValidationError(
+                f"The barcode lookup plugin {plugin} set as STOCK_BARCODE_LOOKUP_PLUGIN in "
+                "Grocy's config.php does not exist in Grocy: it is neither one of Grocy's "
+                "plugins nor in its data/plugins folder."
+            ) from e
+        # Grocy answers 400 to any other exception of the plugin's, and the request itself was
+        # fine
+        name = f" {plugin}" if plugin else ""
+        raise GrocyServerError(f"Grocy's barcode lookup plugin{name} failed: {message}") from e
+    result: dict[str, Any] = {"barcode": barcode, "plugin": plugin or None, "found": bool(found)}
+    if not found:
+        return result
+    locations = {loc["id"]: loc.get("name") for loc in await client.get_objects("locations")}
+    units = {u["id"]: u.get("name") for u in await client.get_objects("quantity_units")}
+    result["name"] = found.get("name")
+    result["image_url"] = found.get("__image_url") or None
+    if found.get("__barcode") not in (None, barcode):
+        result["plugin_barcode"] = found["__barcode"]
+    result["set_by_plugin"] = {
+        "location_id": found.get("location_id"),
+        "location": locations.get(found.get("location_id")),
+        "qu_id_purchase": found.get("qu_id_purchase"),
+        "qu_purchase": units.get(found.get("qu_id_purchase")),
+        "qu_id_stock": found.get("qu_id_stock"),
+        "qu_stock": units.get(found.get("qu_id_stock")),
+        "qu_factor_purchase_to_stock": found.get("__qu_factor_purchase_to_stock"),
+    }
+    result["grocy_presets"] = plugin in _PRESET_PLUGINS
+    result["fields"] = {k: v for k, v in found.items() if k not in _LOOKUP_KEYS}
+    return result
+
+
+def _lookup_ref(name: Any, item_id: Any) -> str:
+    """An item the plugin set, as `[id] name` like the other product tools write it."""
+    return f"[{item_id}] {name}" if name is not None else f"[{item_id}] (not found)"
+
+
+async def product_barcode_lookup(client: GrocyClient, barcode: str) -> str:
+    """Report what Grocy's external barcode lookup plugin knows about a barcode, as text."""
+    data = await product_barcode_lookup_data(client, barcode)
+    by = f"the lookup plugin {data['plugin']}" if data["plugin"] else "the lookup plugin"
+    if not data["found"]:
+        return f"Barcode {barcode}: nothing found by {by}. Nothing was created."
+    values = data["set_by_plugin"]
+    lines = [f"Barcode {barcode}: {by} names it '{data['name']}'."]
+    if "plugin_barcode" in data:
+        lines.append(f"  Barcode as the plugin gives it: {data['plugin_barcode']}")
+    lines.append(f"  Image: {data['image_url'] or 'none'}")
+    presets = (
+        " (Grocy's presets for a new product, not data of the item)"
+        if data["grocy_presets"]
+        else ""
+    )
+    lines.append(
+        f"  Set by the plugin{presets}: location "
+        f"{_lookup_ref(values['location'], values['location_id'])}, purchase unit "
+        f"{_lookup_ref(values['qu_purchase'], values['qu_id_purchase'])}, stock unit "
+        f"{_lookup_ref(values['qu_stock'], values['qu_id_stock'])}, purchase to stock factor "
+        f"{values['qu_factor_purchase_to_stock']}."
+    )
+    for key, value in data["fields"].items():
+        lines.append(f"  {key}: {value}")
+    lines.append("Nothing was created.")
     return "\n".join(lines)
