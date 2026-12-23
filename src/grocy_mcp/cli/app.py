@@ -2089,7 +2089,9 @@ def cmd_chore_execute(
 ) -> None:
     """Mark a chore as done.
 
-    This records an execution and advances the next scheduled time from it.
+    This records an execution and advances the next scheduled time from it. A chore that
+    consumes a product takes it from stock; if too little is there, Grocy consumes nothing but
+    records the chore as done all the same, and the error says so.
     """
 
     async def _inner():

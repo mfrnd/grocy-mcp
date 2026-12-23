@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the second of two equal adds of 1 took both away, and undoing an add of 5 of which 2 were
   consumed took 3, while the reply (also of `grocy stock undo`) was only "Undid booking 17". It
   now gives the amount removed, and how to correct it
+- **`chore_execute` says when a failed chore was recorded as done**: Grocy records the execution
+  before it consumes the chore's product, and keeps it when that fails, such as when too little is
+  in stock. `chore_execute` (and `grocy chore execute`) gave only Grocy's error, so that trying
+  again recorded the chore a second time. The error now says that it was recorded, and where to see
+  whether the product was consumed. `chore_undo` says in the same way when a failed undo was saved
 
 ## [0.5.0] - 2026-12-23
 
