@@ -14,6 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tools by it can let them run without asking; the others carry `destructiveHint` and
   `idempotentHint` as they delete, overwrite or only add. None is open-world, since each talks to
   one Grocy only
+- **`--allowed-hosts` names the hosts the HTTP transport takes**: on `127.0.0.1`, the default,
+  the server answered a request for any other host name with `421 Misdirected Request`, as a
+  guard against DNS rebinding, so a reverse proxy on the same machine that passes on its public
+  host name was refused, and only FastMCP's own `FASTMCP_HTTP_ALLOWED_HOSTS`, a JSON list, allowed
+  it. `--allowed-hosts` (or `GROCY_MCP_ALLOWED_HOSTS`) takes the names comma-separated, with `*`
+  and `?` as wildcards, and checks them at any `--host`, also `0.0.0.0` in the container image,
+  which otherwise takes any name. `docs/troubleshooting.md` explains the `421` and the `403` a
+  browser client can get behind a proxy that ends HTTPS
 
 ### Fixed
 
