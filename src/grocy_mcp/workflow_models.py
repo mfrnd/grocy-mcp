@@ -205,8 +205,10 @@ class StockInventoryAction(_StockActionBase):
     best_before_date: str | None = None
     location_id: int | None = None
     location: NameOrId | None = None
+    purchased_date: str | None = None
     shopping_location_id: int | None = None
     shopping_location: NameOrId | None = None
+    note: str | None = None
 
     @field_validator("new_amount")
     @classmethod

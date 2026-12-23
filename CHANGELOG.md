@@ -23,16 +23,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `?` as wildcards, and checks them at any `--host`, also `0.0.0.0` in the container image,
   which otherwise takes any name. `docs/troubleshooting.md` explains the `421` and the `403` a
   browser client can get behind a proxy that ends HTTPS
-- **An inventory books the stock it adds with its details**: `stock_inventory` (and
-  `grocy stock inventory` and the `inventory` action of `workflow_stock_apply`) takes
-  `best_before_date`, `location` or `location_id`, `price` and `shopping_location` or
-  `shopping_location_id`, checked as `stock_add` checks them. They apply to the stock entry Grocy
-  adds when the new amount is higher than the current one; without them Grocy uses the product's
-  last price and store, its default best-before days (its default days after freezing when the
-  location given is a freezer) and its default location. An inventory that lowers the amount or
-  leaves it unchanged does not use them, and the reply says so. A location or store ID given must
-  exist, and one that does not is refused, also when the details would not be used. The
-  best-before date was proposed in yoktobit's fork
+- **An inventory books the stock it adds with its details**: `stock_inventory` (and `grocy stock
+  inventory` and the `inventory` action of `workflow_stock_apply`) takes `best_before_date`,
+  `location` or `location_id`, `price`, `purchased_date`, `shopping_location` or
+  `shopping_location_id`, and `note`, checked as `stock_add` checks them. They apply to the stock
+  entry Grocy adds when the new amount is higher than the current one; without them Grocy uses the
+  product's last price and store, its default best-before days (its default days after freezing when
+  the location given is a freezer), its default location and today as the purchase date. An
+  inventory that lowers the amount or leaves it unchanged does not use them, and the reply says so.
+  A location or store ID given must exist, and one that does not is refused, also when the details
+  would not be used. The best-before date was proposed in yoktobit's fork
 - **One record of any entity, and lists filtered on its fields**: `entity_details` (`grocy entity
   details ENTITY OBJ_ID`) returns one record of any Grocy entity with all its fields and
   userfields, such as a product barcode, a recipe ingredient or a `stock_log` entry. `entity_list`
@@ -154,6 +154,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `opened_amount` it did not reach, or a step that failed after the new amount was booked, as an
   ordinary reply, so `grocy stock inventory` exited 0 and the MCP tool's result did not show an
   error. It now raises a validation error with the same message, which says what was written
+- **The help of `stock_inventory` says which units a lower amount takes**: it said opened units go
+  first, whatever their location, but Grocy takes those at the product's default consume location
+  before any other, where the product has one
 
 ## [0.4.1] - 2026-12-21
 
