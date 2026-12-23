@@ -1040,3 +1040,149 @@ async def test_product_details_data_keeps_grocy_values_and_groups_the_stock():
     client = _details_client(product, {"quantity_units": _UNITS, "locations": _LOCATIONS})
     with patch("grocy_mcp.core.products.resolve_product", return_value=23):
         assert (await product_details_data(client, "23"))["stock"] is None
+
+
+_OFF = {"STOCK_BARCODE_LOOKUP_PLUGIN": "OpenFoodFactsBarcodeLookupPlugin"}
+_CAN = {
+    "name": "330ml Can",
+    "location_id": 2,
+    "qu_id_purchase": 2,
+    "qu_id_stock": 3,
+    "__qu_factor_purchase_to_stock": 1,
+    "__barcode": "5000112637922",
+    "__image_url": "https://images.example/can.jpg",
+}
+
+
+def _grocy_with_lookup(mock_api, answer, config=_OFF, status=200):
+    """Mock the config and the lookup; the names only for a found item, which needs them."""
+    mock_api.get("/system/config").respond(200, json=config)
+    if status == 200 and answer is not None:
+        mock_api.get("/objects/locations").respond(200, json=[{"id": 2, "name": "Fridge"}])
+        mock_api.get("/objects/quantity_units").respond(
+            200, json=[{"id": 2, "name": "Piece"}, {"id": 3, "name": "Can"}]
+        )
+    return mock_api.get(url__regex=r"/stock/barcodes/external-lookup/").respond(
+        status, content=json.dumps(answer), headers={"content-type": "application/json"}
+    )
+
+
+async def test_product_barcode_lookup_resolves_the_names_and_creates_nothing(grocy, mock_api):
+    from grocy_mcp.core.products import product_barcode_lookup_data
+
+    lookup = _grocy_with_lookup(mock_api, {**_CAN, "description": "Cola"})
+    result = await product_barcode_lookup_data(grocy, "5000112637922")
+    assert lookup.calls.last.request.url.params["add"] == "false"
+    assert result == {
+        "barcode": "5000112637922",
+        "plugin": "OpenFoodFactsBarcodeLookupPlugin",
+        "found": True,
+        "name": "330ml Can",
+        "image_url": "https://images.example/can.jpg",
+        "set_by_plugin": {
+            "location_id": 2,
+            "location": "Fridge",
+            "qu_id_purchase": 2,
+            "qu_purchase": "Piece",
+            "qu_id_stock": 3,
+            "qu_stock": "Can",
+            "qu_factor_purchase_to_stock": 1,
+        },
+        "grocy_presets": True,
+        "fields": {"description": "Cola"},
+    }
+
+
+async def test_product_barcode_lookup_gives_the_plugin_barcode_only_when_it_differs(
+    grocy, mock_api
+):
+    from grocy_mcp.core.products import product_barcode_lookup, product_barcode_lookup_data
+
+    _grocy_with_lookup(mock_api, {**_CAN, "__barcode": "05000112637922", "__image_url": ""})
+    result = await product_barcode_lookup_data(grocy, "5000112637922")
+    assert result["plugin_barcode"] == "05000112637922" and result["image_url"] is None
+    text = await product_barcode_lookup(grocy, "5000112637922")
+    assert "05000112637922" in text and "[2] Fridge" in text and "[3] Can" in text
+
+
+async def test_product_barcode_lookup_claims_grocy_presets_only_for_grocy_s_plugins(
+    grocy, mock_api
+):
+    from grocy_mcp.core.products import product_barcode_lookup_data
+
+    _grocy_with_lookup(mock_api, _CAN, config={"STOCK_BARCODE_LOOKUP_PLUGIN": "MyShopPlugin"})
+    result = await product_barcode_lookup_data(grocy, "5000112637922")
+    assert result["plugin"] == "MyShopPlugin" and result["grocy_presets"] is False
+
+
+async def test_product_barcode_lookup_needs_no_names_when_nothing_is_found(grocy, mock_api):
+    from grocy_mcp.core.products import product_barcode_lookup_data
+
+    # a Grocy that does not say which plugin it has; the names are not mocked
+    _grocy_with_lookup(mock_api, None, config={})
+    result = await product_barcode_lookup_data(grocy, "123")
+    assert result == {"barcode": "123", "plugin": None, "found": False}
+
+
+async def test_product_barcode_lookup_refuses_when_no_plugin_is_configured(grocy, mock_api):
+    from grocy_mcp.core.products import product_barcode_lookup_data
+
+    mock_api.get("/system/config").respond(200, json={"STOCK_BARCODE_LOOKUP_PLUGIN": ""})
+    # the lookup is not mocked: a request for it fails the test
+    with pytest.raises(GrocyValidationError):
+        await product_barcode_lookup_data(grocy, "123")
+
+
+async def test_product_barcode_lookup_reports_a_failing_plugin_as_grocy_s_error(grocy, mock_api):
+    from grocy_mcp.core.products import product_barcode_lookup_data
+    from grocy_mcp.exceptions import GrocyServerError
+
+    message = "cURL error 6: Could not resolve host: world.openfoodfacts.org"
+    _grocy_with_lookup(mock_api, {"error_message": message}, status=400)
+    with pytest.raises(GrocyServerError) as raised:
+        await product_barcode_lookup_data(grocy, "5000112637922")
+    assert message in str(raised.value) and "OpenFoodFactsBarcodeLookupPlugin" in str(raised.value)
+    assert '{"error_message"' not in str(raised.value)
+
+
+async def test_product_barcode_lookup_asks_a_slow_service_once(grocy, mock_api):
+    from grocy_mcp.client import _MAYBE_APPLIED
+    from grocy_mcp.exceptions import GrocyServerError
+
+    lookup = mock_api.get(url__regex=r"/stock/barcodes/external-lookup/").respond(504)
+    with pytest.raises(GrocyServerError) as raised:
+        await grocy.get_external_barcode_lookup("5000112637922")
+    assert lookup.call_count == 1
+    # not retried, yet a lookup is not an action that may have been carried out
+    assert _MAYBE_APPLIED not in str(raised.value)
+
+
+async def test_product_barcode_lookup_refuses_a_plugin_name_grocy_does_not_have(grocy, mock_api):
+    from grocy_mcp.core.products import product_barcode_lookup_data
+
+    message = "Plugin OpenFoodFactsPlugin was not found"
+    config = {"STOCK_BARCODE_LOOKUP_PLUGIN": "OpenFoodFactsPlugin"}
+    _grocy_with_lookup(mock_api, {"error_message": message}, config=config, status=400)
+    with pytest.raises(GrocyValidationError) as raised:
+        await product_barcode_lookup_data(grocy, "5000112637922")
+    # a setting to correct, not a plugin that failed
+    assert "OpenFoodFactsPlugin" in str(raised.value)
+
+
+async def test_product_barcode_lookup_encodes_the_barcode_in_the_path(grocy, mock_api):
+    from grocy_mcp.core.products import product_barcode_lookup_data
+
+    lookup = _grocy_with_lookup(mock_api, None)
+    await product_barcode_lookup_data(grocy, "A 1?#%")
+    assert lookup.calls.last.request.url.raw_path.startswith(
+        b"/api/stock/barcodes/external-lookup/A%201%3F%23%25?"
+    )
+
+
+@pytest.mark.parametrize("barcode", ["  ", "12/34", ".", ".."])
+async def test_product_barcode_lookup_refuses_a_barcode_grocy_cannot_take(grocy, mock_api, barcode):
+    from grocy_mcp.core.products import product_barcode_lookup_data
+
+    with pytest.raises(GrocyValidationError):
+        await product_barcode_lookup_data(grocy, barcode)
+    assert not mock_api.calls

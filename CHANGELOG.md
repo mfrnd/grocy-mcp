@@ -12,8 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Tool annotations**: every MCP tool says what it does to Grocy through the MCP tool
   annotations. The tools that only read carry `readOnlyHint`, so that a client that approves
   tools by it can let them run without asking; the others carry `destructiveHint` and
-  `idempotentHint` as they delete, overwrite or only add. None is open-world, since each talks to
-  one Grocy only
+  `idempotentHint` as they delete, overwrite or only add. Only `product_barcode_lookup` is
+  open-world, since Grocy passes its request on to the internet; the others talk to one Grocy
+  only
 - **`--allowed-hosts` names the hosts the HTTP transport takes**: on `127.0.0.1`, the default,
   the server answered a request for any other host name with `421 Misdirected Request`, as a
   guard against DNS rebinding, so a reverse proxy on the same machine that passes on its public
@@ -58,6 +59,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it takes `location` beside `location_id`. Only an exact name is taken, and any other is refused
   with the closest stores; a store given both ways is refused. `entity_list` with
   `shopping_locations` lists the stores
+- **Barcode lookup**: `product_barcode_lookup(barcode)` (and `grocy product barcode-lookup`)
+  asks Grocy's external barcode lookup plugin, such as the Open Food Facts one, what it knows
+  about a barcode Grocy does not have: the name and image URL, with the location and units the
+  plugin sets, by name; the plugins Grocy ships take them from Grocy's presets for a new
+  product, or else the first location and unit, which the reply then says. Grocy makes the
+  request to the internet, so the tool is marked open-world; it always sends `add=false`, so
+  nothing is created, and leaves creating the product to `product_create` and adding the
+  barcode to `entity_create`. A plugin that fails, such as on a connection error, is reported
+  as failed, and a plugin name in Grocy's config that names no plugin is reported as such. It
+  is in the `product` and `stock` toolsets
 
 ### Changed
 

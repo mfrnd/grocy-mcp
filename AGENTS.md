@@ -132,8 +132,10 @@ Grocy covers that have no first-class tools are reached through the generic enti
   as its MCP annotations: `READ_ONLY` changes nothing, `ADDITIVE` only adds, `IDEMPOTENT`
   overwrites or deletes so that a repeat changes nothing more, `DESTRUCTIVE` takes away or
   overwrites again on each call (consume, transfer, edit a stock entry, execute a chore, which
-  may consume stock). Grocy decides what an endpoint does: `GET /calendar/ical/sharing-link`
-  creates a key, so classify by what Grocy writes, not by the HTTP method
+  may consume stock), and `READ_ONLY_OPEN_WORLD` changes nothing but has Grocy ask a service on
+  the internet (the external barcode lookup). Grocy decides what an endpoint does:
+  `GET /calendar/ical/sharing-link` creates a key, so classify by what Grocy writes, not by the
+  HTTP method
 - **CLI commands**: one Typer group per toolset, the function of a command named `cmd_` and its
   tool's name (`cmd_recipe_list`); `server.py` and `cli/app.py` have the same sections in the same
   order
