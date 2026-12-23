@@ -1187,6 +1187,10 @@ async def stock_undo(client: GrocyClient, booking_id: int) -> str:
 
     The booking's product is looked up first so the undo runs under the same per-product lock as
     consume, transfer, inventory, opening and entry edits; otherwise it could race with them.
+
+    Grocy adds stock alike in every detail to the entry it has, under one `stock_id`, and the undo
+    of either booking deletes that whole entry, or what is left of it. The answer says so when
+    that is another amount than the booking's.
     """
     try:
         booking = await client.get_object("stock_log", booking_id)
@@ -1195,11 +1199,26 @@ async def stock_undo(client: GrocyClient, booking_id: int) -> str:
             f"Could not undo booking {booking_id}: it does not exist. "
             "Booking IDs are the numbers in brackets in stock_journal."
         ) from e
+    amount = float(booking.get("amount") or 0)
+    adds = booking.get("transaction_type") in ("purchase", "inventory-correction") and amount > 0
+    removed = amount
     async with _product_lock(booking["product_id"]):
+        if adds:
+            entries = await client.get_objects("stock", f"stock_id={booking['stock_id']}")
+            removed = sum(float(entry.get("amount") or 0) for entry in entries)
         try:
             await client.undo_booking(booking_id)
         except GrocyValidationError as e:
             raise GrocyValidationError(
                 f"Could not undo booking {booking_id}: it may already be undone ({e})."
             ) from e
-    return f"Undid booking {booking_id}."
+    text = f"Undid booking {booking_id}."
+    if abs(removed - amount) > _AMOUNT_EPSILON:
+        text += (
+            f" Grocy removed {format_amount(removed)} from stock, not the {format_amount(amount)} "
+            "of this booking: it keeps stock added with the same details as one entry, and the "
+            "undo removes what is left of that entry (opening a part makes the rest an entry of "
+            "its own). Compare stock_info with what is really there, and correct the amount with "
+            "stock_inventory."
+        )
+    return text
