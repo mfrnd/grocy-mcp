@@ -41,8 +41,12 @@ def start(monkeypatch, mock_api):
     )
     monkeypatch.setattr("sys.argv", ["grocy-mcp", "--transport", "stdio"])
 
+    # OpenSSL on Windows needs it to create a TLS context
+    system = {name: os.environ[name] for name in ("SYSTEMROOT",) if name in os.environ}
+
     def run(**env: str) -> MagicMock:
-        with patch.dict(os.environ, {"GROCY_URL": "http://grocy.test", **env}, clear=True):
+        given = {**system, "GROCY_URL": "http://grocy.test", **env}
+        with patch.dict(os.environ, given, clear=True):
             server_module.main()
         return mcp
 
