@@ -17,7 +17,12 @@ from grocy_mcp.core.products import (
     split_amounts,
     userfield_contains,
 )
-from grocy_mcp.core.resolve import is_numeric_id, resolve_location, resolve_product
+from grocy_mcp.core.resolve import (
+    is_numeric_id,
+    resolve_location,
+    resolve_product,
+    resolve_shopping_location,
+)
 from grocy_mcp.core.utils import (
     format_amount,
     format_due_date,
@@ -210,9 +215,14 @@ _DETAIL_NAMES = {
 
 
 def _check_booking_details(
-    price: float | None, location: str | None, location_id: int | None, **dates: str | None
+    price: float | None,
+    location: str | None,
+    location_id: int | None,
+    shopping_location: str | None,
+    shopping_location_id: int | None,
+    **dates: str | None,
 ) -> None:
-    """Refuse a bad price, date or location choice of new stock before any request."""
+    """Refuse a bad price, date, location or store choice of new stock before any request."""
     if price is not None and not (math.isfinite(price) and price >= 0):
         raise GrocyValidationError("price must be a finite number that is not negative.")
     for field, value in dates.items():
@@ -220,6 +230,10 @@ def _check_booking_details(
             raise GrocyValidationError(f"{field} must be formatted as YYYY-MM-DD.")
     if location is not None and location_id is not None:
         raise GrocyValidationError("Pass either location or location_id, not both.")
+    if shopping_location is not None and shopping_location_id is not None:
+        raise GrocyValidationError(
+            "Pass either shopping_location or shopping_location_id, not both."
+        )
 
 
 async def check_booking_ids(
@@ -257,6 +271,32 @@ async def check_booking_ids(
             ) from None
 
 
+async def _booking_ids(
+    client: GrocyClient,
+    location: str | None,
+    location_id: int | None,
+    shopping_location: str | None,
+    shopping_location_id: int | None,
+) -> tuple[int | None, int | None]:
+    """The location and store IDs to book new stock with, each given by name or by ID.
+
+    A name is resolved against the list of locations or stores, which shows it exists; an ID,
+    also one given as digits in place of a name, is looked up by `check_booking_ids`.
+    """
+    if location is not None:
+        location_id = await resolve_location(client, location)
+    if shopping_location is not None:
+        shopping_location_id = await resolve_shopping_location(client, shopping_location)
+    await check_booking_ids(
+        client,
+        location_id if location is None or is_numeric_id(location.strip()) else None,
+        shopping_location_id
+        if shopping_location is None or is_numeric_id(shopping_location.strip())
+        else None,
+    )
+    return location_id, shopping_location_id
+
+
 async def stock_add(
     client: GrocyClient,
     product: str,
@@ -268,6 +308,7 @@ async def stock_add(
     purchased_date: str | None = None,
     shopping_location_id: int | None = None,
     note: str | None = None,
+    shopping_location: str | None = None,
     **kwargs,
 ) -> str:
     """Add stock for a product, optionally with price, dates, location, store and a note.
@@ -283,22 +324,21 @@ async def stock_add(
         purchased_date: Purchase date as YYYY-MM-DD.
         shopping_location_id: Store (shopping location) ID.
         note: Note stored on the new stock entry; a blank one is left out.
+        shopping_location: Store name or numeric ID, as an alternative to
+            ``shopping_location_id``.
     """
     _check_booking_details(
         price,
         location,
         location_id,
+        shopping_location,
+        shopping_location_id,
         best_before_date=best_before_date,
         purchased_date=purchased_date,
     )
     product_id = await resolve_product(client, product)
-    if location is not None:
-        location_id = await resolve_location(client, location)
-    # A name was resolved against the list of locations; an ID was not looked up
-    await check_booking_ids(
-        client,
-        location_id if location is None or is_numeric_id(location) else None,
-        shopping_location_id,
+    location_id, shopping_location_id = await _booking_ids(
+        client, location, location_id, shopping_location, shopping_location_id
     )
     options = {
         "price": price,
@@ -501,6 +541,7 @@ async def stock_inventory_outcome(
     location_id: int | None = None,
     location: str | None = None,
     shopping_location_id: int | None = None,
+    shopping_location: str | None = None,
 ) -> StockOutcome:
     """Set the stock amount via inventory and report the opened/unopened split.
 
@@ -524,6 +565,8 @@ async def stock_inventory_outcome(
         location_id: Location ID for the stock the inventory adds.
         location: Location name or numeric ID, as an alternative to ``location_id``.
         shopping_location_id: Store (shopping location) ID of the stock the inventory adds.
+        shopping_location: Store name or numeric ID, as an alternative to
+            ``shopping_location_id``.
     """
     if not (math.isfinite(new_amount) and new_amount >= 0):
         raise GrocyValidationError("new_amount must be a finite number that is not negative.")
@@ -531,16 +574,18 @@ async def stock_inventory_outcome(
         math.isfinite(opened_amount) and 0 <= opened_amount <= new_amount
     ):
         raise GrocyValidationError("opened_amount must be between 0 and new_amount.")
-    _check_booking_details(price, location, location_id, best_before_date=best_before_date)
+    _check_booking_details(
+        price,
+        location,
+        location_id,
+        shopping_location,
+        shopping_location_id,
+        best_before_date=best_before_date,
+    )
 
     product_id = await resolve_product(client, product)
-    if location is not None:
-        location_id = await resolve_location(client, location)
-    # A name was resolved against the list of locations; an ID was not looked up
-    await check_booking_ids(
-        client,
-        location_id if location is None or is_numeric_id(location) else None,
-        shopping_location_id,
+    location_id, shopping_location_id = await _booking_ids(
+        client, location, location_id, shopping_location, shopping_location_id
     )
     details = {
         k: v
@@ -647,6 +692,7 @@ async def stock_inventory(
     location_id: int | None = None,
     location: str | None = None,
     shopping_location_id: int | None = None,
+    shopping_location: str | None = None,
 ) -> str:
     """Set the stock amount for a product via inventory and report the opened/unopened split.
 
@@ -662,6 +708,7 @@ async def stock_inventory(
         location_id=location_id,
         location=location,
         shopping_location_id=shopping_location_id,
+        shopping_location=shopping_location,
     )
     return outcome.message
 

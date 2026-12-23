@@ -146,7 +146,7 @@ from grocy_mcp.core.stock import (
     stock_transfer,
     stock_undo,
 )
-from grocy_mcp.core.stock_journal import stock_journal
+from grocy_mcp.core.stock_journal import booking_place_names, stock_journal
 from grocy_mcp.core.stock_usage import stock_usage_stats_data
 from grocy_mcp.core.system import (
     entity_create,
@@ -347,7 +347,15 @@ async def _stock_journal_json(client: GrocyClient, product: str | None = None) -
         entries = [e for e in entries if e.get("product_id") == product_id]
 
     entries.sort(key=lambda e: e.get("row_created_timestamp", ""), reverse=True)
-    return entries[:50]
+    entries = entries[:50]
+    locations, stores = await booking_place_names(client, entries)
+    for entry in entries:
+        for field, names in (("location_id", locations), ("shopping_location_id", stores)):
+            obj_id = entry.get(field)
+            entry[field.removesuffix("_id") + "_name"] = (
+                None if obj_id is None else names.get(int(obj_id))
+            )
+    return entries
 
 
 async def _task_list_json(client: GrocyClient, show_done: bool) -> list[dict]:
@@ -507,6 +515,14 @@ def cmd_stock_add(
             " IDs."
         ),
     ),
+    shopping_location: str | None = typer.Option(
+        None,
+        "--shopping-location",
+        help=(
+            "Optional store name or numeric ID, instead of --shopping-location-id (not both);"
+            " entity_list with shopping_locations lists the stores."
+        ),
+    ),
     note: str | None = typer.Option(
         None,
         "--note",
@@ -530,6 +546,7 @@ def cmd_stock_add(
                 location=location,
                 purchased_date=purchased_date,
                 shopping_location_id=shopping_location_id,
+                shopping_location=shopping_location,
                 note=note,
             )
 
@@ -936,6 +953,14 @@ def cmd_stock_inventory(
             " with shopping_locations lists the IDs."
         ),
     ),
+    shopping_location: str | None = typer.Option(
+        None,
+        "--shopping-location",
+        help=(
+            "Optional store name or numeric ID, instead of --shopping-location-id (not both);"
+            " entity_list with shopping_locations lists the stores."
+        ),
+    ),
 ) -> None:
     """Correct the stock level for a product by setting an absolute quantity.
 
@@ -944,11 +969,12 @@ def cmd_stock_inventory(
 
     When the amount goes up Grocy adds the difference as a new stock entry, and
     --price, --best-before-date, --location (or --location-id) and
-    --shopping-location-id apply to it as they do in stock_add; without them Grocy
-    uses the product's last price and store, its default best-before days (its default
-    days after freezing when the location given is a freezer) and its default location.
-    When the amount goes down or stays the same they are not used, and the reply says so;
-    a location or store ID that does not exist is refused even then.
+    --shopping-location (or --shopping-location-id) apply to it as they do in
+    stock_add; without them Grocy uses the product's last price and store, its default
+    best-before days (its default days after freezing when the location given is a
+    freezer) and its default location. When the amount goes down or stays the same they
+    are not used, and the reply says so; a location or store ID that does not exist is
+    refused even then.
 
     When the amount goes down Grocy chooses the units itself: opened ones first, then
     the earliest best-before date, then the earliest purchase date, whatever their
@@ -972,6 +998,7 @@ def cmd_stock_inventory(
                 location_id=location_id,
                 location=location,
                 shopping_location_id=shopping_location_id,
+                shopping_location=shopping_location,
             )
 
     _exec(_inner())
@@ -1067,9 +1094,10 @@ def cmd_stock_journal(
 
     Shows the 50 most recent stock changes (purchases, consumption,
     transfers, inventory corrections), newest first (bookings in the same second are
-    ordered by booking ID). Spoiled consumes are marked "(spoiled)". Optionally filter by
-    product. The number in brackets on each line is the booking ID that stock_undo
-    takes.
+    ordered by booking ID). Spoiled consumes are marked "(spoiled)". Each line names the
+    location, the price per stock unit ("price 1.5 each") and the store of the booking,
+    where Grocy recorded them. Optionally filter by product. The number in brackets on
+    each line is the booking ID that stock_undo takes.
     """
     if _output_json:
 
@@ -3451,9 +3479,10 @@ def cmd_workflow_stock_apply(
             'two optional) {"action": "open", "product": "Milk", "amount": 1}  (amount defaults to'
             ' 1) {"action": "inventory", "product": "Milk", "new_amount": 2, "opened_amount": 1}  '
             "(optional, as for stock_inventory: opened_amount, price, best_before_date, location or "
-            'location_id, shopping_location_id) {"action": "transfer", "product": "Milk", '
-            '"amount": 1, "to_location": "Freezer", "from_location": "Fridge"}  (from_location '
-            "optional) Locations are given by name or ID too. At most 100 actions."
+            "location_id, shopping_location or shopping_location_id) "
+            '{"action": "transfer", "product": "Milk", "amount": 1, "to_location": "Freezer", '
+            '"from_location": "Fridge"}  (from_location optional) Locations and stores are given '
+            "by name or ID too. At most 100 actions."
         ),
     ),
 ) -> None:

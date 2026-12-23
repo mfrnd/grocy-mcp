@@ -532,6 +532,7 @@ def create_mcp_server(
         location: NameOrId | None = None,
         purchased_date: str | None = None,
         shopping_location_id: int | None = None,
+        shopping_location: NameOrId | None = None,
         note: str | None = None,
     ) -> str:
         """Add stock for a product (e.g. after a purchase).
@@ -549,6 +550,9 @@ def create_mcp_server(
             purchased_date: Optional purchase date, YYYY-MM-DD.
             shopping_location_id: Optional store (shopping location) ID; entity_list with
                 shopping_locations lists the IDs.
+            shopping_location: Optional store name or numeric ID, instead of
+                `shopping_location_id` (not both); entity_list with shopping_locations lists
+                the stores.
             note: Optional note stored on the new stock entry (e.g. "from the market");
                 it shows in Grocy's stock entries and in stock_entries.
         """
@@ -563,6 +567,7 @@ def create_mcp_server(
                 location=location,
                 purchased_date=purchased_date,
                 shopping_location_id=shopping_location_id,
+                shopping_location=shopping_location,
                 note=note,
             )
 
@@ -762,6 +767,7 @@ def create_mcp_server(
         location_id: int | None = None,
         location: NameOrId | None = None,
         shopping_location_id: int | None = None,
+        shopping_location: NameOrId | None = None,
     ) -> str:
         """Correct the stock level for a product by setting an absolute quantity.
 
@@ -770,11 +776,12 @@ def create_mcp_server(
 
         When the amount goes up Grocy adds the difference as a new stock entry, and
         `price`, `best_before_date`, `location` (or `location_id`) and
-        `shopping_location_id` apply to it as they do in stock_add; without them Grocy
-        uses the product's last price and store, its default best-before days (its default
-        days after freezing when the location given is a freezer) and its default location.
-        When the amount goes down or stays the same they are not used, and the reply says so;
-        a location or store ID that does not exist is refused even then.
+        `shopping_location` (or `shopping_location_id`) apply to it as they do in
+        stock_add; without them Grocy uses the product's last price and store, its default
+        best-before days (its default days after freezing when the location given is a
+        freezer) and its default location. When the amount goes down or stays the same they
+        are not used, and the reply says so; a location or store ID that does not exist is
+        refused even then.
 
         When the amount goes down Grocy chooses the units itself: opened ones first, then
         the earliest best-before date, then the earliest purchase date, whatever their
@@ -799,6 +806,9 @@ def create_mcp_server(
                 (not both).
             shopping_location_id: Optional store (shopping location) ID of the stock the
                 inventory adds; entity_list with shopping_locations lists the IDs.
+            shopping_location: Optional store name or numeric ID, instead of
+                `shopping_location_id` (not both); entity_list with shopping_locations lists
+                the stores.
         """
         async with _get_client() as client:
             return await stock_inventory(
@@ -811,6 +821,7 @@ def create_mcp_server(
                 location_id=location_id,
                 location=location,
                 shopping_location_id=shopping_location_id,
+                shopping_location=shopping_location,
             )
 
     @tool(DESTRUCTIVE)
@@ -867,9 +878,10 @@ def create_mcp_server(
 
         Shows the 50 most recent stock changes (purchases, consumption,
         transfers, inventory corrections), newest first (bookings in the same second are
-        ordered by booking ID). Spoiled consumes are marked "(spoiled)". Optionally filter by
-        product. The number in brackets on each line is the booking ID that stock_undo
-        takes.
+        ordered by booking ID). Spoiled consumes are marked "(spoiled)". Each line names the
+        location, the price per stock unit ("price 1.5 each") and the store of the booking,
+        where Grocy recorded them. Optionally filter by product. The number in brackets on
+        each line is the booking ID that stock_undo takes.
 
         Args:
             product: Optional product name or ID to filter by.
@@ -2236,10 +2248,11 @@ def create_mcp_server(
                 {"action": "open", "product": "Milk", "amount": 1}  (amount defaults to 1)
                 {"action": "inventory", "product": "Milk", "new_amount": 2,
                  "opened_amount": 1}  (optional, as for stock_inventory: opened_amount,
-                 price, best_before_date, location or location_id, shopping_location_id)
+                 price, best_before_date, location or location_id, shopping_location or
+                 shopping_location_id)
                 {"action": "transfer", "product": "Milk", "amount": 1,
                  "to_location": "Freezer", "from_location": "Fridge"}  (from_location optional)
-                Locations are given by name or ID too. At most 100 actions.
+                Locations and stores are given by name or ID too. At most 100 actions.
         """
         parsed_actions = _parse_json_arg(actions, "actions")
         async with _get_client() as client:
