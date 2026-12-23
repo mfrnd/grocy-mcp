@@ -1,39 +1,32 @@
-# Deletes GitHub Actions cache entries, so that the repository stays below its cache limit. Past
-# the limit GitHub evicts the entries read longest ago, whichever they are, and an evicted layer
-# that the Docker layer cache still lists fails the next image build instead of being rebuilt.
+# Deletes the GitHub Actions cache entries of a pull request when it is closed. Its runs write them
+# under its merge ref, which no other ref reads, so they are of no use from then on, but would count
+# towards the repository's cache limit until GitHub removes them.
 #
-# **A closed pull request**: its entries are deleted. A run of a pull request writes its entries
-# under the pull request's merge ref, which no other ref reads, so they are of no use once it is
-# merged or closed. The run for a pull request from a fork, or for one that Dependabot closes, gets
-# a token that may not delete them, so it is skipped and the weekly run deletes them.
+# **Nothing else is deleted here**: GitHub itself removes an entry that was not accessed for 7 days,
+# and past the limit the entries accessed longest ago. That covers the image layers that a build of
+# main replaced, and the entries of a pull request from a fork, or of one that Dependabot closes,
+# whose run gets a token that may not delete them and is skipped.
 #
-# **Weekly, and when started by hand**: the Docker layer cache (`type=gha`) of every ref is deleted
-# whole, and every other entry that no run has read for 7 days. The layer cache keeps an entry for
-# each layer and an index of them, written again by each build; it never deletes a layer itself, and
-# grows with each build of main by the layers that changed. A build reads a layer only when it needs
-# its content, so the time it was last read does not say whether the index still lists it. Deleted
-# together, the index first, the next build finds no index and builds every layer again, once a
-# week.
+# **Why that is enough for the Docker layer cache** (`type=gha`): a build that writes the cache
+# looks up every layer its new index lists, and GitHub counts a lookup as an access. So the layers
+# in use stay recent, and only the replaced ones age. A layer that is gone all the same is built
+# again: BuildKit checks that a cached layer exists before it uses it or lists it again.
 #
-# **Actions write and nothing more**: deleting a cache entry needs `actions: write`. No job checks
-# out the repository or runs its code.
+# **Actions write and nothing more**: deleting a cache entry needs `actions: write`. The job does
+# not check out the repository or run its code.
 
 name: cache cleanup
 
 on:
   pull_request:
     types: [closed]
-  schedule:
-    - cron: "23 4 * * 1"
-  workflow_dispatch:
 
 permissions: {}
 
 jobs:
   pull-request:
     if: >-
-      github.event_name == 'pull_request'
-      && github.event.pull_request.head.repo.full_name == github.repository
+      github.event.pull_request.head.repo.full_name == github.repository
       && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -46,42 +39,3 @@ jobs:
           GH_REPO: ${{ github.repository }}
           REF: refs/pull/${{ github.event.pull_request.number }}/merge
         run: gh cache delete --all --ref "$REF" --succeed-on-no-caches
-
-  weekly:
-    if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    permissions:
-      actions: write
-    steps:
-      - name: Delete the layer caches and the entries not read for 7 days
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          cutoff=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)
-          list() {
-            gh api --paginate "repos/$GH_REPO/actions/caches?per_page=100" \
-              --jq ".actions_caches[] | $1 | .id"
-          }
-          # The indexes first: a run that ends early, such as at the token's rate limit, leaves
-          # layers that no index lists, which is harmless, rather than an index without its layers.
-          list 'select(.key | startswith("index-buildkit-"))' > delete.txt
-          list 'select(.key | startswith("buildkit-"))' >> delete.txt
-          # The timestamps are UTC in one ISO 8601 form, so comparing them as strings orders them.
-          other='(.key | test("^(index-)?buildkit-") | not)'
-          list "select($other and .last_accessed_at < \"$cutoff\")" >> delete.txt
-          echo "Deleting $(wc -l < delete.txt) entries"
-          # An entry deleted meanwhile, by a pull request's run or by GitHub, is not an error.
-          failed=0
-          while read -r id; do
-            gh cache delete "$id" || failed=$((failed + 1))
-          done < delete.txt
-          # A build that ran meanwhile may have written an index that lists layers deleted since.
-          list 'select(.key | startswith("index-buildkit-"))' > again.txt
-          while read -r id; do
-            gh cache delete "$id" || failed=$((failed + 1))
-          done < again.txt
-          if [ "$failed" -gt 0 ]; then
-            echo "::warning::$failed entries could not be deleted; the next run tries again"
-          fi
