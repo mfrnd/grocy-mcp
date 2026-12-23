@@ -203,6 +203,23 @@ def test_stock_journal_json_output():
     assert [entry["id"] for entry in data] == [2, 1]
 
 
+def test_stock_journal_json_orders_same_second_bookings_newest_first():
+    with patch("grocy_mcp.cli.app._client") as mock_client_factory:
+        mock_client = MagicMock()
+        # Grocy returns them oldest first
+        mock_client.get_objects = AsyncMock(
+            return_value=[
+                {"id": i, "product_id": 1, "row_created_timestamp": "2026-04-01 10:00:00"}
+                for i in range(1, 61)
+            ]
+        )
+        mock_client_factory.return_value.__aenter__.return_value = mock_client
+        result = runner.invoke(app, ["--json", "stock", "journal"])
+
+    # the cut at 50 drops the oldest
+    assert [entry["id"] for entry in json.loads(result.output)] == list(range(60, 10, -1))
+
+
 def test_stock_journal_json_names_the_location_and_store(base_url, api_key, mock_api):
     mock_api.get("/objects/stock_log").mock(
         return_value=httpx.Response(

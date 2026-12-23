@@ -881,10 +881,10 @@ def create_mcp_server(
 
         Shows the 50 most recent stock changes (purchases, consumption,
         transfers, inventory corrections), newest first (bookings in the same second are
-        ordered by booking ID). Spoiled consumes are marked "(spoiled)". Each line names the
-        location, the price per stock unit ("price 1.5 each") and the store of the booking,
-        where Grocy recorded them. Optionally filter by product. The number in brackets on
-        each line is the booking ID that stock_undo takes.
+        ordered by booking ID). Spoiled consumes are marked "(spoiled)", bookings that were
+        undone "(undone)". Each line names the location, the price per stock unit ("price 1.5
+        each") and the store of the booking, where Grocy recorded them. Optionally filter by
+        product. The number in brackets on each line is the booking ID that stock_undo takes.
 
         Args:
             product: Optional product name or ID to filter by.

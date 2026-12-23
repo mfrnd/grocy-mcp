@@ -148,7 +148,7 @@ from grocy_mcp.core.stock import (
     stock_transfer,
     stock_undo,
 )
-from grocy_mcp.core.stock_journal import booking_place_names, stock_journal
+from grocy_mcp.core.stock_journal import booking_place_names, newest_first, stock_journal
 from grocy_mcp.core.stock_usage import stock_usage_stats_data
 from grocy_mcp.core.system import (
     entity_create,
@@ -348,8 +348,7 @@ async def _stock_journal_json(client: GrocyClient, product: str | None = None) -
         product_id = await resolve_product(client, product)
         entries = [e for e in entries if e.get("product_id") == product_id]
 
-    entries.sort(key=lambda e: e.get("row_created_timestamp", ""), reverse=True)
-    entries = entries[:50]
+    entries = newest_first(entries)[:50]
     locations, stores = await booking_place_names(client, entries)
     for entry in entries:
         for field, names in (("location_id", locations), ("shopping_location_id", stores)):
@@ -1096,10 +1095,10 @@ def cmd_stock_journal(
 
     Shows the 50 most recent stock changes (purchases, consumption,
     transfers, inventory corrections), newest first (bookings in the same second are
-    ordered by booking ID). Spoiled consumes are marked "(spoiled)". Each line names the
-    location, the price per stock unit ("price 1.5 each") and the store of the booking,
-    where Grocy recorded them. Optionally filter by product. The number in brackets on
-    each line is the booking ID that stock_undo takes.
+    ordered by booking ID). Spoiled consumes are marked "(spoiled)", bookings that were
+    undone "(undone)". Each line names the location, the price per stock unit ("price 1.5
+    each") and the store of the booking, where Grocy recorded them. Optionally filter by
+    product. The number in brackets on each line is the booking ID that stock_undo takes.
     """
     if _output_json:
 

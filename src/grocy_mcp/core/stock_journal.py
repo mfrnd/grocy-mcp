@@ -47,6 +47,25 @@ def _place(entry: dict, locations: dict[int, str], stores: dict[int, str]) -> st
     return f" — {', '.join(parts)}" if parts else ""
 
 
+def newest_first(entries: list[dict]) -> list[dict]:
+    """Sort journal entries newest first.
+
+    Bookings made within the same second share a timestamp, and a reverse sort keeps equal items
+    in the order Grocy returned them, so ties are broken by booking ID.
+
+    Args:
+        entries: `stock_log` rows.
+
+    Returns:
+        The rows as a new list, newest first.
+    """
+    return sorted(
+        entries,
+        key=lambda e: (e.get("row_created_timestamp") or "", int(e.get("id") or 0)),
+        reverse=True,
+    )
+
+
 async def stock_journal(client: GrocyClient, product: str | None = None) -> str:
     """Return recent stock journal entries, optionally filtered by product."""
     entries = await client.get_objects("stock_log")
@@ -67,14 +86,7 @@ async def stock_journal(client: GrocyClient, product: str | None = None) -> str:
     # Float residue (e.g. 2.2e-16 from opening or transferring) is not a real movement
     visible = [e for e in entries if tidy_amount(e.get("amount")) != 0.0]
     hidden = len(entries) - len(visible)
-    entries = visible
-
-    # Newest first. Bookings made within the same second share a timestamp, and a reverse sort
-    # keeps equal items in their original (oldest-first) order, so break ties by booking ID.
-    entries.sort(
-        key=lambda e: (e.get("row_created_timestamp") or "", int(e.get("id") or 0)), reverse=True
-    )
-    entries = entries[:50]
+    entries = newest_first(visible)[:50]
     locations, stores = await booking_place_names(client, entries)
 
     lines = ["Stock journal (most recent first):"]
@@ -84,10 +96,11 @@ async def stock_journal(client: GrocyClient, product: str | None = None) -> str:
         amount = format_amount(tidy) if tidy is not None else entry.get("amount", "?")
         txn_type = entry.get("transaction_type", "?")
         spoiled = " (spoiled)" if int(entry.get("spoiled") or 0) else ""
+        undone = " (undone)" if int(entry.get("undone") or 0) else ""
         timestamp = entry.get("row_created_timestamp", "?")
         place = _place(entry, locations, stores)
         lines.append(
-            f"  [{entry.get('id', '?')}] {prod_name} — {txn_type} {amount}{spoiled}{place}"
+            f"  [{entry.get('id', '?')}] {prod_name} — {txn_type} {amount}{spoiled}{undone}{place}"
             f" — {timestamp}"
         )
 
