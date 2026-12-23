@@ -20,7 +20,9 @@ from tests.shopping_fakes import (
     FLOUR,
     GRAM,
     MILK,
+    OAT_MILK,
     PACK,
+    PIECE,
     SALT,
     TODAY,
     a_line_appears_while_writing,
@@ -270,21 +272,117 @@ async def test_the_apply_refuses_a_raise_that_does_not_add_up(change, message):
     client.update_shopping_list_item.assert_not_called()
 
 
-async def test_a_parent_and_its_child_needed_together_are_named():
-    client = fake_grocy(
-        [planned_meal(1, "2026-12-22")], [recipe_row(7, EGGS, 1), recipe_row(7, MILK, 1)]
-    )
+def _oat_milk_under_milk(client, **fields) -> None:
+    """Make Oat milk a child product of Milk in `client`'s Grocy."""
     products = client.get_objects.side_effect("products")
-    products[MILK - 1]["parent_product_id"] = EGGS
+    products[OAT_MILK - 1].update(parent_product_id=MILK, **fields)
+
+
+def _available(preview: dict) -> dict[str, float]:
+    return {item["product_name"]: item["available"] for item in preview["products"]}
+
+
+async def test_a_parent_needed_with_its_child_gets_only_what_the_child_leaves():
+    # 3 cartons of oat milk: the porridge takes 2, the pancakes' milk counts on the third
+    rows = [recipe_row(7, MILK, 2), recipe_row(7, OAT_MILK, 2)]
+    client = fake_grocy([planned_meal(1, "2026-12-22")], rows, stock={OAT_MILK: 3})
+    _oat_milk_under_milk(client)
 
     preview = await workflow_meal_plan_shopping_preview_data(client)
 
-    assert preview["warnings"] == [
-        (
-            "'Milk' and its parent 'Eggs' are both needed and counted apart, though the "
-            "parent's stock holds the child's: check them."
-        )
+    assert to_buy(preview) == {"Milk": 1}
+    assert _available(preview) == {"Milk": 1, "Oat milk": 3}
+    assert preview["warnings"] == []
+
+
+async def test_a_parent_needed_before_the_window_uses_its_childs_stock_first():
+    meals = [planned_meal(1, "2026-12-22", recipe_id=8), planned_meal(2, "2026-12-28")]
+    recipes = [
+        {"id": 7, "name": "Porridge", "base_servings": 1, "desired_servings": 1},
+        {"id": 8, "name": "Pancakes", "base_servings": 1, "desired_servings": 1},
     ]
+    rows = [recipe_row(8, MILK, 3), recipe_row(7, OAT_MILK, 2)]
+    client = fake_grocy(meals, rows, stock={OAT_MILK: 3}, recipes=recipes)
+    _oat_milk_under_milk(client)
+
+    preview = await workflow_meal_plan_shopping_preview_data(client, start_date="2026-12-28")
+
+    assert to_buy(preview) == {"Oat milk": 2}
+
+
+@pytest.mark.parametrize(
+    ("conversions", "milk", "warned"),
+    [
+        # a pack of oat milk is 2 pieces: the pack left over covers 2 of the 3
+        ([{"product_id": OAT_MILK, "from_qu_id": PACK, "to_qu_id": PIECE, "factor": 2}], 1, False),
+        # without a conversion Grocy counts the pack as 1 piece
+        ([], 2, True),
+    ],
+)
+async def test_a_child_in_another_unit_counts_for_its_parent_through_a_conversion(
+    conversions, milk, warned
+):
+    rows = [recipe_row(7, MILK, 3), recipe_row(7, OAT_MILK, 1, qu_id=PACK)]
+    client = fake_grocy(
+        [planned_meal(1, "2026-12-22")], rows, stock={OAT_MILK: 2}, conversions=conversions
+    )
+    _oat_milk_under_milk(client, qu_id_stock=PACK)
+
+    preview = await workflow_meal_plan_shopping_preview_data(client)
+
+    assert to_buy(preview) == {"Milk": milk}
+    assert len(preview["warnings"]) == int(warned)
+
+
+@pytest.mark.parametrize(
+    ("earlier_milk", "some", "eggs"),
+    [
+        # the oat milk covers the earlier meal, the eggs stay for the window's
+        (2, 0, None),
+        # the same for eggs the window only needs some of
+        (2, 1, None),
+        # the earlier meal needs more than the oat milk: it comes first, and takes an egg
+        (3, 0, 1),
+    ],
+)
+async def test_a_parent_needed_before_the_window_spares_what_the_windows_children_need(
+    earlier_milk, some, eggs
+):
+    meals = [planned_meal(1, "2026-12-22", recipe_id=8), planned_meal(2, "2026-12-28")]
+    recipes = [
+        {"id": 7, "name": "Omelette", "base_servings": 1, "desired_servings": 1},
+        {"id": 8, "name": "Pancakes", "base_servings": 1, "desired_servings": 1},
+    ]
+    eggs_row = recipe_row(7, EGGS, 2, only_check_single_unit_in_stock=some)
+    rows = [recipe_row(8, MILK, earlier_milk), eggs_row]
+    client = fake_grocy(meals, rows, stock={EGGS: 2, OAT_MILK: 2}, recipes=recipes)
+    _oat_milk_under_milk(client)
+    client.get_objects.side_effect("products")[EGGS - 1]["parent_product_id"] = MILK
+
+    preview = await workflow_meal_plan_shopping_preview_data(client, start_date="2026-12-28")
+
+    assert to_buy(preview) == ({"Eggs": eggs} if eggs else {})
+
+
+async def test_a_parent_its_own_stock_covers_gets_no_warning_about_a_childs_unit():
+    client = fake_grocy(
+        [planned_meal(1, "2026-12-22")], [recipe_row(7, MILK, 1)], stock={MILK: 5, OAT_MILK: 2}
+    )
+    _oat_milk_under_milk(client, qu_id_stock=PACK)
+
+    preview = await workflow_meal_plan_shopping_preview_data(client)
+
+    assert preview["warnings"] == []
+
+
+async def test_a_child_that_only_needs_some_is_ordered_when_its_parent_takes_the_rest():
+    rows = [recipe_row(7, MILK, 3), recipe_row(7, OAT_MILK, 1, only_check_single_unit_in_stock=1)]
+    client = fake_grocy([planned_meal(1, "2026-12-22")], rows, stock={OAT_MILK: 3})
+    _oat_milk_under_milk(client)
+
+    preview = await workflow_meal_plan_shopping_preview_data(client)
+
+    assert to_buy(preview) == {"Oat milk": 1}
 
 
 async def test_meals_before_the_window_use_stock_and_then_list_lines_first():
