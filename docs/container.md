@@ -20,6 +20,9 @@ may do. Setting `GROCY_API_KEY`, `GROCY_API_KEY_FILE` or a config file key in th
 start, so a leftover key cannot turn into one shared by every caller. `GET /healthz` answers `200`
 without a key and without calling Grocy, for a health check.
 
+The server also runs with `read_only: true` and `cap_drop: [ALL]`, as the smoke test of every
+build checks.
+
 ## Command
 
 No `command:` is needed; the default is
