@@ -62,7 +62,10 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
 
       # Build a single-platform copy first and run it, so a broken image fails here and is never
-      # pushed. The multi-platform build below reuses the layer cache from this one.
+      # pushed. It reads the GitHub Actions cache but does not write it: a write replaces the
+      # whole cache of its scope, and one from this amd64-only build would drop the arm64 layers
+      # that the multi-platform build below writes, so that arm64 would be built from scratch on
+      # every run. The multi-platform build then finds the amd64 layers of this one in the builder.
       - name: Build for the smoke test
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -70,7 +73,6 @@ jobs:
           load: true
           tags: grocy-mcp:smoke
           cache-from: type=gha
-          cache-to: type=gha,mode=max
 
       - name: Smoke test
         run: bash .github/scripts/smoke-image.sh grocy-mcp:smoke
