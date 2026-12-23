@@ -34,6 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   children need only when nothing else is left. Each product's entry in `products` gives the
   stock its meals can count on as `available`; a child in another unit than its parent with no
   unit conversion gets a warning, since its stock counts for the parent as it is, as in Grocy
+- **A ticked shopping-list line is named only when it matters**: the meal-plan and recipe
+  shopping warned that a ticked line counts as bought even when stock alone covered the need.
+  The warning now comes only when the ticked lines keep something from being ordered
 
 ## [0.4.1] - 2026-12-21
 
