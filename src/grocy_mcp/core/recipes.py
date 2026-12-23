@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from grocy_mcp.client import GrocyClient
+from grocy_mcp.client import NO_AUTO_LIST, GrocyClient
 from grocy_mcp.core.descriptions import (
     LIST_DESCRIPTION_LENGTH,
     DescriptionFormat,
@@ -249,7 +249,16 @@ async def recipe_consume(client: GrocyClient, recipe: str, allow_partial: bool =
                 raise type(error)(
                     f"The ingredients of recipe '{name}' were deducted, but Grocy then failed: "
                     f"{error} Do not consume it again. If it produces a product, check in "
-                    "stock_journal whether that was booked, and add it with stock_add if not."
+                    "stock_journal whether and how much of it was booked, and add the rest with "
+                    "stock_add."
+                ) from error
+            if NO_AUTO_LIST in str(error):
+                # Here the list comes before the end of the transaction, which is rolled back
+                raise type(error)(
+                    f"Recipe '{name}' was not consumed and nothing was deducted: Grocy could not "
+                    "add products below their minimum stock to the shopping list, as the list "
+                    "chosen for that in Grocy's stock settings does not exist. Choose another one "
+                    "there."
                 ) from error
             raise
 

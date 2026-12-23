@@ -482,6 +482,46 @@ async def test_batch_reports_a_redirected_write_as_failed(client, mock_api):
     assert "redirect" in result["results"][0]["error"]
 
 
+async def test_a_saved_write_is_no_failure_when_only_the_automatic_shopping_list_is_gone(
+    client, mock_api, caplog
+):
+    gone = httpx.Response(400, json={"error_message": "Shopping list does not exist"})
+    for path in ("consume", "open", "inventory"):
+        mock_api.post(f"/stock/products/1/{path}").mock(return_value=gone)
+    mock_api.put("/objects/products/1").mock(return_value=gone)
+    for write in (
+        client.consume_stock(1, 1.0),
+        client.open_stock(1, 1.0),
+        client.inventory_stock(1, 2.0),
+        client.update_object("products", 1, {"name": "Milk"}),
+    ):
+        caplog.clear()
+        await write
+        assert "does not exist. Choose another one" in caplog.text
+
+    # Grocy's error lacks the ID of the created product, so the newest one is read
+    mock_api.post("/objects/products").mock(return_value=gone)
+    mock_api.get("/objects/products").respond(200, json=[{"id": 7, "name": "Milk"}])
+    assert await client.create_object("products", {"name": "Milk"}) == 7
+    with pytest.raises(GrocyValidationError, match="The product was created"):
+        await client.create_object("products", {"name": "Bread"})
+    mock_api.get("/objects/products").respond(400)
+    with pytest.raises(GrocyValidationError, match="The product was created"):
+        await client.create_object("products", {"name": "Milk"})
+    with pytest.raises(GrocyValidationError, match="Shopping list does not exist"):
+        await client.create_object("products", {})  # Grocy creates nothing from no fields
+
+
+async def test_a_missing_shopping_list_stays_an_error_where_the_request_names_it(client, mock_api):
+    gone = httpx.Response(400, json={"error_message": "Shopping list does not exist"})
+    mock_api.post("/stock/shoppinglist/clear").mock(return_value=gone)
+    mock_api.put("/objects/shopping_list/1").mock(return_value=gone)
+    with pytest.raises(GrocyValidationError, match="Shopping list does not exist"):
+        await client.clear_shopping_list(9)
+    with pytest.raises(GrocyValidationError, match="Shopping list does not exist"):
+        await client.update_object("shopping_list", 1, {"shopping_list_id": 9})
+
+
 async def test_successful_statuses_without_a_body_still_work(client, mock_api):
     mock_api.put("/userfields/products/87").mock(return_value=httpx.Response(204))
     mock_api.post("/stock/products/1/open").mock(return_value=httpx.Response(200, text=""))

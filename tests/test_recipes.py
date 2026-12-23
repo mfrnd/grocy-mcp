@@ -215,7 +215,7 @@ async def test_recipe_consume_refuses_a_recipe_that_produces_an_inactive_product
     ("after", "said"),
     [
         ([{"id": 8}], "ingredients of recipe 'Pancakes' were deducted, but Grocy then failed"),
-        ([{"id": 7}], "^tare weight$"),
+        ([{"id": 7}], "nothing was deducted: Grocy could not add products"),
         (GrocyServerError("down"), "could not be checked"),
     ],
     ids=["deducted", "not deducted", "unknown"],
@@ -232,7 +232,7 @@ async def test_a_failed_recipe_consume_says_whether_the_ingredients_are_gone(
         return found
 
     mock_client.get_objects.side_effect = rows
-    mock_client.consume_recipe.side_effect = error("tare weight")
+    mock_client.consume_recipe.side_effect = error("Shopping list does not exist")
     with (
         patch("grocy_mcp.core.recipes.resolve_recipe", return_value=1),
         pytest.raises(error, match=said),

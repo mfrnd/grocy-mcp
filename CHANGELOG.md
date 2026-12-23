@@ -24,6 +24,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (and `grocy recipe consume`) gave only Grocy's error, so that trying again deducted them a second
   time. A recipe that produces an inactive product is now refused before anything is deducted, and
   after another failure the error says that the ingredients were deducted
+- **A booking is no longer reported as failed when only the automatic shopping list failed**: Grocy
+  can add products below their minimum stock to a shopping list after a consume, an open, a lower
+  inventory and a change of a product. When that list was deleted, it saves the write and answers
+  "Shopping list does not exist", so `stock_consume`, `stock_open`, `stock_inventory`,
+  `workflow_stock_apply` and creating or updating a product reported a failure, and trying again
+  booked a second time. They now succeed, with a warning about the setting in the log. Grocy does
+  not consume a recipe then, and `recipe_consume` names the setting
 
 ## [0.5.0] - 2026-12-23
 
