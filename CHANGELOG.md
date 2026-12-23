@@ -161,6 +161,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   against the stock with the child products but takes only the parent's own, so `stock_consume` (and
   `grocy stock consume` and the `consume` action of `workflow_stock_apply`) said "Consumed 5" when 1
   was taken. It now consumes nothing and says how much the parent holds of its own
+- **An API key with a stray space or line break is no longer printed**: such a key cannot be sent
+  to Grocy, and the error about it quoted the key, on stderr of the CLI and the server and, with
+  `--auth passthrough`, in the server's log for a caller's key. The key is now refused without
+  naming it. One with a character outside ASCII ended in a traceback, and with `--auth passthrough`
+  in a `500`, which is a `401` now
 
 ## [0.4.1] - 2026-12-21
 

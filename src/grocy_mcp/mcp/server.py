@@ -231,7 +231,7 @@ class GrocyKeyVerifier(TokenVerifier):
         except GrocyAuthError:
             return None
         except GrocyError as e:
-            # Grocy did not answer: the caller is refused too, and the log says why
+            # Grocy did not answer, or the key cannot be one: refused too, and the log says why
             _log.warning("Checking a caller's key against Grocy failed: %s", _one_line(e))
             return None
         return AccessToken(
