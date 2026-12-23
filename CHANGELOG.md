@@ -85,6 +85,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   GitHub Actions cache entries of a pull request when it is closed. No other run can read them, and
   they were almost half of the repository's cache, which was past its limit. GitHub itself removes
   the entries that are no longer accessed
+- **The container image installs into a virtual environment built by uv**: the dependencies
+  `uv.lock` pins and the package are in `/opt/venv`, put there by the uv the lock pins, so pip no
+  longer runs as root into the image's system Python. The group of the user `grocy` is now 10001,
+  like its user ID, instead of 999. The image builds faster, most of all for `linux/arm64`, and
+  a change under `src/` no longer installs the dependencies again
 
 ### Fixed
 

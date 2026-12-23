@@ -61,7 +61,9 @@ that name gets no updates.
 
 Every pull request builds the image for both architectures and smoke-tests it, as part of the
 gate, and publishes nothing. The image installs exactly the runtime dependency versions pinned in
-`uv.lock` (hash-checked), and is built with the uv and the build backend, hatchling, that
-`uv.lock` pins, also hash-checked. The installed package carries the `LICENSE`.
+`uv.lock` (hash-checked) into a virtual environment at `/opt/venv`, and is built with the uv and
+the build backend, hatchling, that `uv.lock` pins, also hash-checked. The installed package
+carries the `LICENSE`. The server runs as the user `grocy`, uid and gid 10001, which cannot write
+to `/opt/venv`.
 
 To build the image locally: `docker build -t grocy-mcp-ng .`.

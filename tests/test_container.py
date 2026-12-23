@@ -56,7 +56,7 @@ def test_testbed_runs_on_the_python_the_image_has():
     gate = (ROOT / ".github" / "workflows" / "gate.yml").read_text()
     pyproject = (ROOT / "pyproject.toml").read_text()
     bases = set(re.findall(r"^FROM python:(\d+\.\d+)-slim@sha256:", DOCKERFILE, flags=re.MULTILINE))
-    assert len(bases) == 1, f"both stages must use one digest-pinned python image, found {bases}"
+    assert len(bases) == 1, f"the stages must share one digest-pinned python image, found {bases}"
     (image_python,) = bases
     assert f'\n  IMAGE_PYTHON_VERSION: "{image_python}"\n' in gate
     testbed_job = gate.split("\n  testbed:\n")[1].split("\n  build:\n")[0]
