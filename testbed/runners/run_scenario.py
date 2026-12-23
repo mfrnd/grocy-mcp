@@ -368,12 +368,43 @@ async def _create_recipes(client: GrocyClient, plan: dict) -> None:
             )
 
 
+async def _create_products(client: GrocyClient, plan: dict) -> None:
+    """Create the parent products a scenario's plan names, over its children; book its stock.
+
+    A parent takes the location and units of its first child. The scenario runs on a fresh
+    reset: a second run finds the parent's name taken.
+    """
+    products = await _product_map(client)
+    for item in plan.get("parents", []):
+        children = [products[" ".join(name.casefold().split())] for name in item["children"]]
+        first = await client.get_object("products", children[0])
+        parent_id = await client.create_object(
+            "products",
+            {
+                "name": item["name"],
+                **{
+                    field: first[field]
+                    for field in ("location_id", "qu_id_stock", "qu_id_purchase", "qu_id_consume")
+                    if field in first
+                },
+            },
+        )
+        for child_id in children:
+            await client.update_object("products", child_id, {"parent_product_id": parent_id})
+    products = await _product_map(client)
+    for item in plan.get("stock", []):
+        await client.add_stock(
+            products[" ".join(item["product"].casefold().split())], item["amount"]
+        )
+
+
 async def _meal_plan_setup(config: TestbedConfig, plan: dict) -> list[dict]:
     """Prepare the recipes of a meal-plan scenario; return its meals with their real days.
 
     The days count from today on the Grocy server, so the meals are always still to come.
     """
     async with GrocyClient(config.grocy_base_url, config.grocy_api_key) as client:
+        await _create_products(client, plan)
         await _create_recipes(client, plan)
         today = (await client.get_local_time()).date()
     meals = [
@@ -386,15 +417,18 @@ async def _meal_plan_setup(config: TestbedConfig, plan: dict) -> list[dict]:
 
 async def _meal_plan_shopping_flow(
     mode: str,
-    manifest: ScenarioManifest,
+    meals: list[dict],
     config: TestbedConfig,
     shopping_list_id: int | None,
     mcp_transport: str,
 ) -> tuple[object, list[dict], list[dict]]:
-    """Plan the meals, preview, apply every action, and preview again: nothing more to add."""
+    """Plan the meals, preview, apply every action, and preview again: nothing more to add.
+
+    `meals` come from `_meal_plan_setup`, run before the state is captured, so the stock and
+    products it creates are not counted as the workflow's changes.
+    """
     if shopping_list_id is None:
         raise RuntimeError("Meal-plan shopping scenarios require a configured shopping list.")
-    meals = await _meal_plan_setup(config, read_json(manifest.input_asset))
     last_day = meals.pop()["last_day"]
 
     if mode == "cli":
@@ -517,6 +551,11 @@ async def run_scenario(
     # Set env vars once for the entire scenario run so that the in-process
     # MCP runner (and any code reading config from env) sees consistent values.
     with temporary_env({"GROCY_URL": config.grocy_base_url, "GROCY_API_KEY": config.grocy_api_key}):
+        meal_plan = (
+            await _meal_plan_setup(config, read_json(manifest.input_asset))
+            if manifest.task_type == "meal_plan_shopping"
+            else None
+        )
         async with GrocyClient(config.grocy_base_url, config.grocy_api_key) as client:
             state_before = await capture_state(client, shopping_names)
             shopping_list_id = await _resolve_shopping_list_id(client, manifest, confirmation)
@@ -537,7 +576,7 @@ async def run_scenario(
             )
         elif manifest.task_type == "meal_plan_shopping":
             preview_output, confirmation_actions, apply_actions = await _meal_plan_shopping_flow(
-                mode, manifest, config, shopping_list_id, mcp_transport
+                mode, meal_plan or [], config, shopping_list_id, mcp_transport
             )
         elif manifest.task_type == "recipe_shopping":
             preview_output, confirmation_actions, apply_actions = await _recipe_shopping_flow(
