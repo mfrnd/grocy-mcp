@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-23
+
+Breaking changes, in short: the amounts of products with tare weight handling are net everywhere,
+so a caller that sent gross amounts to `stock_add`, `stock_consume`, `stock_inventory`,
+`workflow_stock_apply` or `workflow_stock_intake_apply` leaves the container out now; `stock_open`
+ends in an error, and its command in exit code 1, when it is refused, and so does
+`stock_inventory` when it is only partly carried out or does not reach `opened_amount`; new stock
+is refused for a location or store ID that does not exist, and a consume of more than a parent
+product's own stock is refused; and the container's user has the group ID 10001 instead of 999,
+which matters for a mounted file that only that group may read. Each is described below.
+
 ### Added
 
 - **Tool annotations**: every MCP tool says what it does to Grocy through the MCP tool
@@ -122,13 +133,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   schema that they take a string or an integer; `true` and `false` are still refused, also as a
   recipe ingredient's product, which took them as the names "True" and "False". Reported in
   Mohammad Abaeiani's fork
-- **New stock is booked only to a location and store that exist**: Grocy checks the location of
-  added stock only when no best-before date is given and never checks the store, so `stock_add`
-  and `workflow_stock_intake_apply` (and their commands) stored an unknown `location_id` (also a
-  `location` given as digits) or `shopping_location_id` as a reference to nothing. They now look
-  up a location or store ID given before writing, and refuse one that does not exist with an
-  error naming the ID and the tool that lists them; `workflow_stock_intake_apply` checks the IDs
-  of all its items before it adds anything
+- **Breaking: new stock is booked only to a location and store that exist**: Grocy checks the
+  location of added stock only when no best-before date is given and never checks the store, so
+  `stock_add` and `workflow_stock_intake_apply` (and their commands) stored an unknown `location_id`
+  (also a `location` given as digits) or `shopping_location_id` as a reference to nothing. They now
+  look up a location or store ID given before writing, and refuse one that does not exist with an
+  error naming the ID and the tool that lists them; `workflow_stock_intake_apply` checks the IDs of
+  all its items before it adds anything
 - **The testbed jobs no longer fail on a rate limit of ghcr.io**: the gate's testbed jobs failed
   at the first `retry-after` that ghcr.io answered a pull of the demo Grocy image with, which
   neither `docker pull` nor `docker compose pull` waits for. They now try a failed pull again
@@ -137,30 +148,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a booking that had been undone like any other. Its line now says "(undone)". `grocy --json stock
   journal` also listed bookings made in the same second oldest first, so that its limit of 50
   entries could drop the newest of them; it now orders them by booking ID, as the text does
-- **Products with tare weight handling are booked in net amounts**: Grocy reads the amount of an
-  add, of a consume and of an inventory of such a product as a gross weight, container included,
-  while it reports its stock net. `stock_consume` was refused or took the wrong amount, `stock_add`
-  was refused or booked the stock and the tare weight less than given, and `stock_inventory` was
-  refused or set the wrong amount; `workflow_stock_intake_apply` and `workflow_stock_apply` (and the
-  commands of all of them) did the same. Every amount they take is now net: a consume tells Grocy
-  so, an inventory adds the tare weight, and an add adds the product's stock and tare weight, read
-  just before. Grocy cannot open such a product, so `stock_open` now says so without asking Grocy,
-  and an inventory refuses an `opened_amount` above 0 for one
-- **A refused open is an error**: `stock_open` reported a refused open, for too little unopened
-  stock, a product with tare weight handling or a refusal by Grocy, as an ordinary reply, so
-  `grocy stock open` exited 0 and the MCP tool's result did not show an error. It now raises a
+- **Breaking: products with tare weight handling are booked in net amounts**: Grocy reads the amount
+  of an add, of a consume and of an inventory of such a product as a gross weight, container
+  included, while it reports its stock net. `stock_consume` was refused or took the wrong amount,
+  `stock_add` was refused or booked the stock and the tare weight less than given, and
+  `stock_inventory` was refused or set the wrong amount; `workflow_stock_intake_apply` and
+  `workflow_stock_apply` (and the commands of all of them) did the same. Every amount they take is
+  now net: a consume tells Grocy so, an inventory adds the tare weight, and an add adds the
+  product's stock and tare weight, read just before. Grocy cannot open such a product, so
+  `stock_open` now says so without asking Grocy, and an inventory refuses an `opened_amount` above 0
+  for one
+- **Breaking: a refused open is an error**: `stock_open` reported a refused open, for too little
+  unopened stock, a product with tare weight handling or a refusal by Grocy, as an ordinary reply,
+  so `grocy stock open` exited 0 and the MCP tool's result did not show an error. It now raises a
   validation error with the same message; nothing is opened, as before
-- **An inventory that is only partly carried out is an error**: `stock_inventory` reported an
-  `opened_amount` it did not reach, or a step that failed after the new amount was booked, as an
+- **Breaking: an inventory that is only partly carried out is an error**: `stock_inventory` reported
+  an `opened_amount` it did not reach, or a step that failed after the new amount was booked, as an
   ordinary reply, so `grocy stock inventory` exited 0 and the MCP tool's result did not show an
   error. It now raises a validation error with the same message, which says what was written
 - **The help says which units Grocy takes first**: the help of `stock_consume` and
   `stock_inventory` and the reply of a lower inventory said opened units go first, but Grocy takes
   those at the product's default consume location before any other, where the product has one
-- **A consume of more than a parent product's own stock is refused**: Grocy checks the amount
-  against the stock with the child products but takes only the parent's own, so `stock_consume` (and
-  `grocy stock consume` and the `consume` action of `workflow_stock_apply`) said "Consumed 5" when 1
-  was taken. It now consumes nothing and says how much the parent holds of its own
+- **Breaking: a consume of more than a parent product's own stock is refused**: Grocy checks the
+  amount against the stock with the child products but takes only the parent's own, so
+  `stock_consume` (and `grocy stock consume` and the `consume` action of `workflow_stock_apply`)
+  said "Consumed 5" when 1 was taken. It now consumes nothing and says how much the parent holds of
+  its own
 - **An API key with a stray space or line break is no longer printed**: such a key cannot be sent
   to Grocy, and the error about it quoted the key, on stderr of the CLI and the server and, with
   `--auth passthrough`, in the server's log for a caller's key. The key is now refused without
