@@ -7,7 +7,7 @@ build-backend = "hatchling.build"
 # commands, the import name `grocy_mcp` and the config folder keep the original's names.
 name = "grocy-mcp-ng"
 # The one place the version is set; `uv version` changes it and `uv.lock` together.
-version = "0.5.0"
+version = "0.6.0"
 description = "MCP server and CLI for Grocy with workflow tools, planning helpers, and household automation surfaces"
 # The README with its relative links made absolute, for PyPI (see `tool.hatch.metadata.hooks`).
 dynamic = ["readme"]

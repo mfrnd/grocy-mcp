@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-23
+
+One breaking change: `recipe_create_by_name` ends in an error, and its command in exit code 1, when
+an ingredient could not be added. The recipe exists then, and the error names what is missing.
+
 ### Fixed
 
 - **`stock_undo` says when it removed another amount than the booking's**: Grocy keeps stock added
@@ -36,11 +41,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   deactivated, `stock_open` said that Grocy refused, and trying again opened more. It now says how
   many were opened, `workflow_stock_apply` marks the action as partly applied, and Grocy's reason
   for refusing an open is given, also by `stock_inventory`
-- **`recipe_create` names the ingredients Grocy refused**: when an ingredient failed, such as for an
-  unknown field, `recipe_create` (and `grocy recipe create`) stopped with Grocy's error and did not
-  say that the recipe existed with the ingredients before it, so that trying again made a second
-  one. It now adds the others, and the error names the failed ones and says that the recipe exists.
-  `recipe_create_by_name` said so too, but as an ordinary reply; it is an error now as well
+- **Breaking: a recipe created without all its ingredients is an error that names them**: when an
+  ingredient failed, such as for an unknown field, `recipe_create` (and `grocy recipe create`)
+  stopped with Grocy's error and did not say that the recipe existed with the ingredients before
+  it, so that trying again made a second one. It now adds the others, and the error names the
+  failed ones and says that the recipe exists. `recipe_create_by_name` (and `grocy recipe
+  create-by-name`) said so too, but as an ordinary reply, with exit code 0; it is an error now as
+  well. Both stop at a server error, and name the ingredients not tried
 - **Adding to a product without stock of its own leaves no booking behind**: Grocy writes the
   booking to the journal before it refuses the stock entry of a product set to have no stock of its
   own. `stock_add`, a higher `stock_inventory`, `workflow_stock_intake_apply` and `recipe_consume`
