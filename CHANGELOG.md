@@ -43,6 +43,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   guard refuses a value that starts with `=`, `<`, `>` or `~`, as in `name==Milk`. `!=`, `!~` and
   the comparisons never match a field without a value (null), as in Grocy. Without conditions
   `entity_list` lists what it listed before. Proposed in James Polley's fork
+- **Product details**: `product_details` (`grocy product details`) shows a product's settings,
+  barcodes, unit conversions and stock, each item it refers to by name and ID: its product group,
+  default location, consume location and store, its parent product or its child products, its
+  four quantity units, min stock amount, due type and default days, its settings for stock,
+  minimums and freezing, its barcodes with their unit, amount and store and its own unit
+  conversions. For an active product it adds the amount in stock and opened, the next due date
+  and the stock value, for a parent each with its active child products, the last and average
+  price and when it was last purchased and used. `--json` gives the same as data, the stock under
+  `stock`, null for an inactive product. The description is in `description_format`, as in
+  `recipe_details`. Proposed in James Polley's fork
+
+### Changed
+
+- **`stock_info` names the product by ID and its parent**: `stock_info` (`grocy stock info`)
+  names the product as `[id] name` and, for a child product, its parent product
 
 ### Fixed
 

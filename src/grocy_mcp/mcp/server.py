@@ -75,7 +75,12 @@ from grocy_mcp.core.meal_plan import (
     workflow_meal_plan_shopping_apply_data,
     workflow_meal_plan_shopping_preview_data,
 )
-from grocy_mcp.core.products import product_copy_data, product_create_data, product_list_data
+from grocy_mcp.core.products import (
+    product_copy_data,
+    product_create_data,
+    product_details,
+    product_list_data,
+)
 from grocy_mcp.core.recipes import (
     recipe_add_ingredient,
     recipe_add_to_shopping_list,
@@ -509,7 +514,7 @@ def create_mcp_server(
         that hold the stock, the default location (where new stock goes, not necessarily
         where it is) and the next best-before date. For a parent product the amounts and the
         date count its child products, the locations are its own, and each child's own stock
-        is listed.
+        is listed. For a child product it names the parent product.
 
         Args:
             product: Product name (e.g. "Milk") or numeric product ID.
@@ -1247,6 +1252,32 @@ def create_mcp_server(
             return await product_list_data(
                 client, fields, userfields_set, userfields_match, userfields_contains
             )
+
+    @tool(READ_ONLY, "stock")
+    async def product_details_tool(
+        product: NameOrId, description_format: DescriptionFormat = "markdown"
+    ) -> str:
+        """Show a product's settings, barcodes, unit conversions and stock, items by name and ID.
+
+        Gives its product group, default location, consume location and store, its parent
+        or child products, its four quantity units (stock, purchase, consume, price), min
+        stock amount, due type and default days, its settings for stock, minimums and
+        freezing, its barcodes and its own unit conversions. For an active product it adds
+        the amount in stock and opened, the next due date and the stock value, for a parent
+        each with its active child products, the last and average price and when it was
+        last purchased and used. Grocy keeps prices per stock unit; the price per price unit
+        is derived from them. Grocy gives no stock details for an inactive product. For the
+        stock per location and each child's own stock, use stock_info.
+
+        Args:
+            product: Product name (e.g. "Milk") or numeric product ID.
+            description_format: How the description is shown: "markdown" (the default),
+                "plain" or "html", Grocy's own value. Markdown and plain text are converted
+                from Grocy's HTML as far as they can say it: underline, colours, font sizes and
+                alignment become plain text, an embedded video a link.
+        """
+        async with _get_client() as client:
+            return await product_details(client, product, description_format)
 
     @tool(ADDITIVE, "stock")
     async def product_create_tool(

@@ -1695,3 +1695,31 @@ async def test_stock_barcode_of_a_parent_counts_and_lists_its_child_products(moc
     )
     assert "Old milk" not in result
     assert "another unit" not in result
+
+
+async def test_stock_info_of_a_child_product_names_its_parent(mock_client):
+    mock_client.get_stock_product.return_value = {
+        **_info(2, 0, name="Whole milk"),
+        "product": {"id": 11, "name": "Whole milk", "parent_product_id": 7},
+    }
+    mock_client.get_stock_locations.return_value = []
+    mock_client.get_objects.return_value = [{"id": 7, "name": "Milk"}]
+    with patch("grocy_mcp.core.stock.resolve_product", return_value=11):
+        result = await stock_info(mock_client, "Whole milk")
+    assert result.splitlines()[:3] == [
+        "Product: [11] Whole milk",
+        "  Parent product: [7] Milk",
+        "  In stock: 2 Pack",
+    ]
+
+
+async def test_stock_info_of_a_product_without_parent_names_none(mock_client):
+    mock_client.get_stock_product.return_value = {
+        **_info(2, 0),
+        "product": {"id": 7, "name": "Minced beef", "parent_product_id": None},
+    }
+    mock_client.get_stock_locations.return_value = []
+    with patch("grocy_mcp.core.stock.resolve_product", return_value=7):
+        result = await stock_info(mock_client, "Minced beef")
+    assert "Parent product" not in result
+    mock_client.get_objects.assert_not_awaited()

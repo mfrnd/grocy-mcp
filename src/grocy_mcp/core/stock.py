@@ -8,7 +8,15 @@ from dataclasses import dataclass
 
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.locks import keyed_lock, new_registry
-from grocy_mcp.core.products import is_truthy_value, userfield_contains
+from grocy_mcp.core.products import (
+    ChildStock,
+    child_stock,
+    is_reference_set,
+    is_truthy_value,
+    other_unit_note,
+    split_amounts,
+    userfield_contains,
+)
 from grocy_mcp.core.resolve import is_numeric_id, resolve_location, resolve_product
 from grocy_mcp.core.utils import (
     format_amount,
@@ -132,62 +140,11 @@ def product_lock(product_id: int) -> asyncio.Lock:
     return _product_lock(product_id)
 
 
-def _split_amounts(info: dict, with_children: bool = False) -> tuple[float, float, float]:
-    """Return (total, opened, unopened) amounts from a stock product details response.
-
-    The product's own stock, which is what consuming, opening and inventory change; with
-    `with_children`, a parent product's stock together with that of its child products.
-    """
-    suffix = "_aggregated" if with_children else ""
-    total = float(info.get(f"stock_amount{suffix}") or 0)
-    opened = float(info.get(f"stock_amount_opened{suffix}") or 0)
-    return total, opened, max(total - opened, 0.0)
-
-
-@dataclass
-class _Children:
-    lines: list[str]
-    due: list[str]
-    other_unit: bool
-
-
-async def _child_stock(client: GrocyClient, parent: dict) -> _Children:
-    """The stock of each active child product of a parent, their due dates and units.
-
-    Grocy gives a parent only the due date and the stock locations of its own stock, so each
-    child is read on its own, in its own stock unit. Inactive children are left out, as Grocy
-    leaves them out of the parent's total (and refuses to give their stock).
-    """
-    parent_unit = (parent.get("product") or {}).get("qu_id_stock")
-    lines, due, other_unit = [], [], False
-    parent_id = (parent.get("product") or {}).get("id")
-    for child in await client.get_objects("products", f"parent_product_id={parent_id}"):
-        if str(child.get("active", 1)) == "0":
-            continue
-        if str(child.get("qu_id_stock")) != str(parent_unit):
-            other_unit = True
-        info = await client.get_stock_product(int(child["id"]))
-        total, opened, _ = _split_amounts(info)
-        unit = (info.get("quantity_unit_stock") or {}).get("name", "")
-        text = f"{format_amount(total)} {unit}".rstrip()
-        if opened:
-            text += f" ({format_amount(opened)} opened)"
-        if total and info.get("next_due_date"):
-            due.append(str(info["next_due_date"])[:10])
-            text += f", next best before {format_due_date(info['next_due_date'])}"
-        lines.append(f"    [{child['id']}] {child.get('name', '?')}: {text}")
-    return _Children(lines, due, other_unit)
-
-
-def _children_lines(children: _Children, unit: str) -> list[str]:
+def _children_lines(children: ChildStock, unit: str) -> list[str]:
     """The child products' lines of a parent's stock answer, with a note on mixed units."""
     lines = ["  Child products:", *children.lines]
     if children.other_unit:
-        lines.append(
-            f"  A child product in another unit counts in the total in {unit} only where a unit "
-            "conversion applies to the child (the parent's own do not); without one, Grocy adds "
-            "its amount as it is."
-        )
+        lines.append(other_unit_note(unit))
     return lines
 
 
@@ -199,7 +156,7 @@ async def stock_info(client: GrocyClient, product: str) -> str:
     product_data = info.get("product") or {}
     name = product_data.get("name", f"Product {product_id}")
     parent = is_truthy_value(info.get("has_childs"))
-    total, opened, unopened = _split_amounts(info, with_children=parent)
+    total, opened, unopened = split_amounts(info, with_children=parent)
     unit = (info.get("quantity_unit_stock") or {}).get("name", "unknown")
     default_location = (info.get("location") or {}).get("name", "unknown")
     where = []
@@ -211,9 +168,9 @@ async def stock_info(client: GrocyClient, product: str) -> str:
     children = None
     due = [str(info["next_due_date"])[:10]] if info.get("next_due_date") else []
     if parent:
-        own = format_amount(_split_amounts(info)[0])
+        own = format_amount(split_amounts(info)[0])
         in_stock += f" with its child products ({own} of its own)"
-        children = await _child_stock(client, info)
+        children = await child_stock(client, info)
         due += children.due
     if not total:
         best_before = "nothing in stock"
@@ -221,8 +178,13 @@ async def stock_info(client: GrocyClient, product: str) -> str:
         best_before = format_due_date(min(due)) if due else "unknown"
     locations = "Stock locations of its own" if parent else "Stock locations"
 
-    lines = [
-        f"Product: {name}",
+    lines = [f"Product: [{product_data.get('id', product_id)}] {name}"]
+    parent_id = product_data.get("parent_product_id")
+    if is_reference_set(parent_id):
+        found = await client.get_objects("products", f"id={parent_id}")
+        parent_name = found[0].get("name", "?") if found else "(not found)"
+        lines.append(f"  Parent product: [{parent_id}] {parent_name}")
+    lines += [
         f"  In stock: {in_stock}",
         f"  Unopened: {format_amount(unopened)}",
         f"  Opened: {format_amount(opened)}",
@@ -595,7 +557,7 @@ async def stock_inventory_outcome(
     async with _product_lock(product_id):
         done: list[str] = []  # writes that really happened, so a later failure can say so
         try:
-            total, _, _ = _split_amounts(await client.get_stock_product(product_id))
+            total, _, _ = split_amounts(await client.get_stock_product(product_id))
             removed = ""
             unused = ""
             if details and new_amount < total + _AMOUNT_EPSILON:
@@ -619,7 +581,7 @@ async def stock_inventory_outcome(
                 done.append(f"stock set to {format_amount(new_amount)}")
                 if before:
                     removed = _removed_from(before, await _stock_by_location_id(client, product_id))
-            total, opened, unopened = _split_amounts(await client.get_stock_product(product_id))
+            total, opened, unopened = split_amounts(await client.get_stock_product(product_id))
 
             note = ""
             if opened_amount is not None and opened < opened_amount - _AMOUNT_EPSILON:
@@ -635,7 +597,7 @@ async def stock_inventory_outcome(
                         else f" Opening {missing} more to reach "
                         f"{format_amount(opened_amount)} opened failed."
                     )
-                total, opened, unopened = _split_amounts(await client.get_stock_product(product_id))
+                total, opened, unopened = split_amounts(await client.get_stock_product(product_id))
             if opened_amount is not None and opened > opened_amount + _AMOUNT_EPSILON:
                 note += (
                     f" {format_amount(opened)} are open but {format_amount(opened_amount)} were "
@@ -714,7 +676,7 @@ async def stock_open_outcome(
     async with _product_lock(product_id):
         info = await client.get_stock_product(product_id)
         name = (info.get("product") or {}).get("name", f"Product {product_id}")
-        _, opened, unopened = _split_amounts(info)
+        _, opened, unopened = split_amounts(info)
 
         if unopened < amount - _AMOUNT_EPSILON:
             return StockOutcome(
@@ -942,10 +904,10 @@ async def stock_barcode(client: GrocyClient, barcode: str) -> str:
     if not is_truthy_value(info.get("has_childs")) or "id" not in product:
         amount = info.get("stock_amount", 0)
         return f"Barcode {barcode}: {name} — {amount} in stock."
-    total = format_amount(_split_amounts(info, with_children=True)[0])
-    own = format_amount(_split_amounts(info)[0])
+    total = format_amount(split_amounts(info, with_children=True)[0])
+    own = format_amount(split_amounts(info)[0])
     unit = (info.get("quantity_unit_stock") or {}).get("name", "")
-    children = await _child_stock(client, info)
+    children = await child_stock(client, info)
     amount = f"{total} {unit}".rstrip()
     lines = [
         f"Barcode {barcode}: {name} — {amount} in stock with its child products ({own} of its own)."

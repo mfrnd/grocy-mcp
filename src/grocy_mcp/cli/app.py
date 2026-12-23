@@ -80,7 +80,13 @@ from grocy_mcp.core.meal_plan import (
     workflow_meal_plan_shopping_preview_data,
     workflow_meal_plan_shopping_preview_text,
 )
-from grocy_mcp.core.products import product_copy_data, product_create_data, product_list_data
+from grocy_mcp.core.products import (
+    product_copy_data,
+    product_create_data,
+    product_details,
+    product_details_data,
+    product_list_data,
+)
 from grocy_mcp.core.recipes import (
     recipe_add_ingredient,
     recipe_add_to_shopping_list,
@@ -179,7 +185,7 @@ shopping_list_app = typer.Typer(help="Shopping lists: view items, add, change an
 recipe_app = typer.Typer(
     help="Recipes: view, check against stock, cook, put on a list, create and edit."
 )
-product_app = typer.Typer(help="Products: list, create and copy.")
+product_app = typer.Typer(help="Products: list, details, create and copy.")
 chore_app = typer.Typer(help="Chores: list, mark done, undo and create.")
 location_app = typer.Typer(help="Storage locations: list and create.")
 task_app = typer.Typer(help="Tasks: list, create, complete, undo and delete.")
@@ -455,7 +461,7 @@ def cmd_stock_info(
     that hold the stock, the default location (where new stock goes, not necessarily
     where it is) and the next best-before date. For a parent product the amounts and the
     date count its child products, the locations are its own, and each child's own stock
-    is listed.
+    is listed. For a child product it names the parent product.
     """
 
     async def _inner():
@@ -1745,6 +1751,50 @@ def cmd_product_list(
             extra = "".join(f"; {key}: {text}" for key, text in values if text is not None)
             lines.append(f"{record.get('name')} (ID {record.get('id')}){extra}")
         return "\n".join(lines)
+
+    _exec(_inner())
+
+
+@product_app.command("details")
+def cmd_product_details(
+    product: str = typer.Argument(..., help='Product name (e.g. "Milk") or numeric product ID.'),
+    description_format: Annotated[
+        DescriptionFormat | None,
+        typer.Option(
+            "--description-format",
+            help=(
+                'How the description is shown: "markdown", "plain" or "html", Grocy\'s own value; '
+                "plain by default, Grocy's own value with --json. Markdown and plain text are "
+                "converted from Grocy's HTML as far as they can say it: underline, colours, font "
+                "sizes and alignment become plain text, an embedded video a link."
+            ),
+        ),
+    ] = None,
+) -> None:
+    """Show a product's settings, barcodes, unit conversions and stock, items by name and ID.
+
+    Gives its product group, default location, consume location and store, its parent
+    or child products, its four quantity units (stock, purchase, consume, price), min
+    stock amount, due type and default days, its settings for stock, minimums and
+    freezing, its barcodes and its own unit conversions. For an active product it adds
+    the amount in stock and opened, the next due date and the stock value, for a parent
+    each with its active child products, the last and average price and when it was
+    last purchased and used. Grocy keeps prices per stock unit; the price per price unit
+    is derived from them. Grocy gives no stock details for an inactive product. For the
+    stock per location and each child's own stock, use stock_info.
+    """
+    if _output_json:
+
+        async def _inner_json():
+            async with _client() as client:
+                return await product_details_data(client, product, description_format)
+
+        _exec_json(_inner_json())
+        return
+
+    async def _inner():
+        async with _client() as client:
+            return await product_details(client, product, description_format or "plain")
 
     _exec(_inner())
 

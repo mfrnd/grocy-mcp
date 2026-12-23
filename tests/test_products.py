@@ -691,3 +691,352 @@ async def test_product_copy_refuses_a_blank_name_before_any_request(grocy, mock_
     with pytest.raises(GrocyValidationError, match="blank"):
         await product_copy_data(grocy, "Milk", "   ")
     assert not mock_api.calls
+
+
+_UNITS = [{"id": 2, "name": "Piece"}, {"id": 3, "name": "Pack"}, {"id": 7, "name": "gram"}]
+_LOCATIONS = [{"id": 2, "name": "Fridge"}, {"id": 3, "name": "Pantry"}]
+_STORES = [{"id": 1, "name": "Local Supermarket"}, {"id": 2, "name": "Farmers Market"}]
+
+
+def _product(product_id, name, **fields):
+    """A product row as `GET /objects/products/{id}` gives it, in grams throughout."""
+    return {
+        "id": product_id,
+        "name": name,
+        "description": None,
+        "active": 1,
+        "product_group_id": None,
+        "location_id": 2,
+        "default_consume_location_id": None,
+        "shopping_location_id": None,
+        "parent_product_id": None,
+        "qu_id_stock": 7,
+        "qu_id_purchase": 7,
+        "qu_id_consume": 7,
+        "qu_id_price": 7,
+        "min_stock_amount": 0,
+        "due_type": 1,
+        "default_best_before_days": 0,
+        "default_best_before_days_after_open": 0,
+        "default_best_before_days_after_freezing": 0,
+        "default_best_before_days_after_thawing": 0,
+        "no_own_stock": 0,
+        "treat_opened_as_out_of_stock": 0,
+        "should_not_be_frozen": 0,
+        "cumulate_min_stock_amount_of_sub_products": 0,
+        **fields,
+    }
+
+
+def _stock(product, **fields):
+    """Grocy's stock details of an active product, which name its locations."""
+    location = next(loc for loc in _LOCATIONS if loc["id"] == product["location_id"])
+    consume = next(
+        (loc for loc in _LOCATIONS if loc["id"] == product["default_consume_location_id"]), None
+    )
+    return {
+        "product": product,
+        "location": location,
+        "default_consume_location": consume,
+        "has_childs": False,
+        "stock_amount": 0,
+        "stock_amount_opened": 0,
+        "stock_value": 0,
+        "next_due_date": None,
+        "last_price": None,
+        "avg_price": None,
+        "qu_conversion_factor_price_to_stock": 1,
+        "last_purchased": None,
+        "last_used": None,
+        **fields,
+    }
+
+
+def _details_client(product, objects, stock=None, child_stock=None):
+    """A client whose `get_objects` answers by entity and query, as Grocy's object API does.
+
+    Only the entities in `objects` can be read, and only the stock of the product and of the
+    children in `child_stock`, so a request for any other one fails.
+    """
+    client = AsyncMock()
+    client.get_object.return_value = product
+    stocks = {product["id"]: stock, **(child_stock or {})}
+
+    async def get_stock_product(product_id):
+        return stocks[product_id]
+
+    client.get_stock_product.side_effect = get_stock_product
+    read = []
+
+    async def get_objects(entity, query=None):
+        read.append(entity)
+        if (entity, query) in objects:
+            return objects[(entity, query)]
+        if query is None and entity in objects:
+            return objects[entity]
+        if query is not None and entity in ("product_barcodes", "quantity_unit_conversions"):
+            return []
+        if entity == "products" and query and query.startswith("parent_product_id="):
+            return []
+        raise AssertionError(f"unexpected read of {entity} ({query})")
+
+    client.get_objects.side_effect = get_objects
+    client.read = read
+    return client
+
+
+def _section(text, heading):
+    """The indented lines under a heading of the details text."""
+    lines = text.splitlines()
+    start = lines.index(f"  {heading}:") + 1
+    end = next((i for i in range(start, len(lines)) if not lines[i].startswith("    ")), len(lines))
+    return [line.strip() for line in lines[start:end]]
+
+
+def _field(text, label):
+    """The value after `label:` on its line of the details text."""
+    prefix = f"  {label}: "
+    return next(line[len(prefix) :] for line in text.splitlines() if line.startswith(prefix))
+
+
+def _parent():
+    return _product(
+        22,
+        "Flour",
+        description="<p>Any <b>wheat</b> flour</p><ul><li>sifted</li></ul>",
+        location_id=3,
+        default_consume_location_id=2,
+        shopping_location_id=1,
+        min_stock_amount=500,
+        due_type=2,
+        default_best_before_days=30,
+        default_best_before_days_after_open=4,
+        default_best_before_days_after_freezing=-1,
+        default_best_before_days_after_thawing=-1,
+        cumulate_min_stock_amount_of_sub_products=1,
+    )
+
+
+def _parent_client(rye_unit=7, rye_active=1, rye_due_type=2):
+    parent = _parent()
+    stock = _stock(
+        parent,
+        has_childs=True,
+        stock_amount=0,
+        stock_amount_opened=0,
+        stock_amount_aggregated=500 if rye_active else 300,
+        stock_amount_opened_aggregated=20,
+        stock_value=0,
+        next_due_date=None,
+        last_price=0.02,
+        avg_price=0.015,
+        last_purchased="2026-12-20",
+    )
+    children = [
+        {"id": 23, "name": "Flour, wheat", "active": 1, "qu_id_stock": 7, "due_type": 2},
+        {
+            "id": 24,
+            "name": "Flour, rye",
+            "active": rye_active,
+            "qu_id_stock": rye_unit,
+            "due_type": rye_due_type,
+        },
+    ]
+    objects = {
+        "quantity_units": _UNITS,
+        "shopping_locations": _STORES,
+        ("products", "parent_product_id=22"): children,
+    }
+    # Grocy gives a parent the due date and value of its own stock only
+    child_stock = {
+        23: {"stock_amount": 300, "stock_value": 6, "next_due_date": "2027-02-01"},
+        24: {"stock_amount": 200, "stock_value": 4, "next_due_date": "2027-01-15"},
+    }
+    if not rye_active:
+        del child_stock[24]  # Grocy refuses the stock of an inactive product
+    return _details_client(parent, objects, stock, child_stock)
+
+
+async def test_product_details_of_a_parent_counts_and_lists_its_child_products():
+    from grocy_mcp.core.products import product_details
+
+    with patch("grocy_mcp.core.products.resolve_product", return_value=22):
+        result = await product_details(_parent_client(rye_active=0), "Flour", "markdown")
+    assert result.splitlines()[0] == "Product: [22] Flour"
+    assert _field(result, "Default location") == "[3] Pantry"
+    assert _field(result, "Default consume location") == "[2] Fridge"
+    assert _field(result, "Default store") == "[1] Local Supermarket"
+    assert _field(result, "Min stock amount") == "500 gram"
+    assert _field(result, "In stock") == "300 gram with its child products (0 of its own)"
+    assert _field(result, "Opened") == "20"
+    # due type 2 is an expiration date; the date and value count the active children
+    assert _field(result, "Next expiration") == "2027-02-01"
+    assert _field(result, "Stock value") == "6 with its child products (0 of its own)"
+    # opening never moves the date past the one the stock had; thawing applies positive days only
+    assert _field(result, "Default expiration days") == "30 days"
+    after_open = _field(result, "Default expiration days after opening")
+    assert after_open == "4 days (never later than the date it had)"
+    assert _field(result, "Default expiration days after freezing") == "never"
+    assert _field(result, "Default expiration days after thawing") == "unchanged"
+    settings = _field(result, "Settings for stock, minimums and freezing")
+    assert "min stock amounts count towards its own" in settings
+    assert _field(result, "Last price") == "0.02 per gram"
+    assert _field(result, "Last used") == "never"
+    assert _section(result, "Child products") == ["[23] Flour, wheat", "[24] Flour, rye (inactive)"]
+    assert "another unit" not in result
+    # the description is last and unindented, so that Markdown stays Markdown
+    assert result.endswith("  Description:\nAny **wheat** flour\n\n- sifted")
+
+
+async def test_product_details_of_a_parent_says_when_an_active_child_has_another_unit():
+    from grocy_mcp.core.products import other_unit_note, product_details
+
+    with patch("grocy_mcp.core.products.resolve_product", return_value=22):
+        result = await product_details(_parent_client(rye_unit=2), "Flour")
+    assert other_unit_note("gram") in result.splitlines()
+    # an active child's earlier date and its value count for the parent
+    assert _field(result, "Next expiration") == "2027-01-15"
+    assert _field(result, "Stock value") == "10 with its child products (0 of its own)"
+
+    with patch("grocy_mcp.core.products.resolve_product", return_value=22):
+        result = await product_details(_parent_client(rye_unit=2, rye_active=0), "Flour")
+    assert other_unit_note("gram") not in result.splitlines()
+
+
+async def test_product_details_of_a_parent_names_a_due_date_of_mixed_type_neutrally():
+    from grocy_mcp.core.products import product_details
+
+    # the rye flour has a best-before date, the parent an expiration date
+    with patch("grocy_mcp.core.products.resolve_product", return_value=22):
+        result = await product_details(_parent_client(rye_due_type=1), "Flour")
+    assert _field(result, "Next due date") == "2027-01-15"
+    assert "Next expiration" not in result
+    # an inactive child's due type does not count
+    with patch("grocy_mcp.core.products.resolve_product", return_value=22):
+        result = await product_details(_parent_client(rye_due_type=1, rye_active=0), "Flour")
+    assert _field(result, "Next expiration") == "2027-02-01"
+
+
+async def test_product_details_of_a_child_names_its_parent_barcodes_and_conversions():
+    from grocy_mcp.core.products import product_details
+
+    child = _product(
+        23,
+        "Flour, wheat",
+        product_group_id=1,
+        parent_product_id=22,
+        qu_id_purchase=3,
+        qu_id_price=3,
+        default_best_before_days_after_freezing=90,
+        should_not_be_frozen=1,
+    )
+    client = _details_client(
+        child,
+        {
+            "quantity_units": _UNITS,
+            "shopping_locations": _STORES,
+            "product_groups": [{"id": 1, "name": "Baking"}],
+            ("products", "id=22"): [{"id": 22, "name": "Flour"}],
+            ("product_barcodes", "product_id=23"): [
+                {"barcode": "4001", "qu_id": 3, "amount": 2, "shopping_location_id": 2},
+                {"barcode": "4002", "qu_id": 7, "amount": None, "note": "loose"},
+            ],
+            ("quantity_unit_conversions", "product_id=23"): [
+                {"from_qu_id": 3, "to_qu_id": 7, "factor": 250},
+                {"from_qu_id": 7, "to_qu_id": 3, "factor": 0.004},
+            ],
+        },
+        _stock(
+            child,
+            stock_amount=450,
+            stock_amount_opened=50,
+            last_price=0.01,
+            qu_conversion_factor_price_to_stock=250,
+        ),
+    )
+    with patch("grocy_mcp.core.products.resolve_product", return_value=23):
+        result = await product_details(client, "Flour, wheat")
+    assert _field(result, "Product group") == "[1] Baking"
+    assert _field(result, "Parent product") == "[22] Flour"
+    assert _field(result, "Default store") == "none"
+    assert _field(result, "Units") == "stock gram, purchase Pack, consume gram, price Pack"
+    # stock added without a date is due today with 0 base days
+    assert _field(result, "Default best-before days").startswith("0 days (")
+    assert _field(result, "Default best-before days after freezing") == "90 days"
+    assert _field(result, "Settings for stock, minimums and freezing") == "should not be frozen"
+    assert _field(result, "In stock") == "450 gram"
+    assert _field(result, "Opened") == "50"
+    # Grocy keeps prices per stock unit; a price unit of its own gets its price first
+    assert _field(result, "Last price") == "2.5 per Pack (0.01 per gram)"
+    assert _field(result, "Average price") == "unknown"
+    assert _section(result, "Barcodes") == [
+        "4001: 2 Pack, store [2] Farmers Market",
+        "4002: unit gram, note: loose",
+    ]
+    assert _section(result, "Unit conversions of this product") == [
+        "1 Pack = 250 gram",
+        "1 gram = 0.004 Pack",
+    ]
+    assert "Child products" not in result and "Description" not in result
+
+
+async def test_product_details_of_an_inactive_product_reads_no_stock():
+    from grocy_mcp.core.products import product_details
+
+    # Grocy answers 400 to the stock details of an inactive product
+    client = _details_client(
+        _product(24, "Flour, rye", active=0, product_group_id=9, shopping_location_id=5),
+        {
+            "quantity_units": _UNITS,
+            "locations": _LOCATIONS,
+            "product_groups": [],
+            "shopping_locations": _STORES,
+        },
+    )
+    with patch("grocy_mcp.core.products.resolve_product", return_value=24):
+        result = await product_details(client, "24")
+    client.get_stock_product.assert_not_awaited()
+    assert _field(result, "Active") == "no"
+    assert _field(result, "Default location") == "[2] Fridge"
+    assert "In stock" not in result and "Last price" not in result
+    # references to items that do not exist (any more) still show their ID
+    assert _field(result, "Product group") == "[9] (not found)"
+    assert _field(result, "Default store") == "[5] (not found)"
+
+
+async def test_product_details_reads_groups_stores_and_locations_only_when_needed():
+    from grocy_mcp.core.products import product_details_data
+
+    product = _product(1, "Salt")
+    client = _details_client(product, {"quantity_units": _UNITS}, _stock(product))
+    with patch("grocy_mcp.core.products.resolve_product", return_value=1):
+        data = await product_details_data(client, "Salt")
+    assert data["product_group"] is None and data["store"] is None
+    assert data["location"] == {"id": 2, "name": "Fridge"}
+    assert not {"product_groups", "shopping_locations", "locations"} & set(client.read)
+
+
+async def test_product_details_data_keeps_grocy_values_and_groups_the_stock():
+    from grocy_mcp.core.products import product_details_data
+
+    product = _product(23, "Flour", description="<p>Fine</p>", qu_id_price=3, no_own_stock=1)
+    stock = _stock(product, stock_amount=450, last_price=0.01)
+    stock["qu_conversion_factor_price_to_stock"] = 250
+    client = _details_client(product, {"quantity_units": _UNITS}, stock)
+    with patch("grocy_mcp.core.products.resolve_product", return_value=23):
+        raw = await product_details_data(client, "23")
+        plain = await product_details_data(client, "23", "plain")
+    assert raw["description"] == "<p>Fine</p>" and plain["description"] == "Fine"
+    assert raw["price_unit"] == {"id": 3, "name": "Pack"}
+    assert raw["default_best_before_days"] == 0 and raw["due_type"] == 1
+    assert raw["no_own_stock"] is True and raw["should_not_be_frozen"] is False
+    assert raw["stock"]["stock_amount"] == 450
+    assert isinstance(raw["stock"]["stock_value"], float)
+    assert raw["stock"]["last_price"] == 0.01
+    assert raw["stock"]["last_price_per_price_unit"] == 2.5
+    assert "stock_amount_aggregated" not in raw["stock"]
+
+    product["active"] = 0
+    client = _details_client(product, {"quantity_units": _UNITS, "locations": _LOCATIONS})
+    with patch("grocy_mcp.core.products.resolve_product", return_value=23):
+        assert (await product_details_data(client, "23"))["stock"] is None
