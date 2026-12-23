@@ -309,6 +309,7 @@ async def test_workflow_stock_apply_runs_every_action_and_reports_each():
         purchased_date=None,
         shopping_location_id=None,
         shopping_location=None,
+        note=None,
     )
     transfer.assert_awaited_once_with(client, "Beef", 1.0, "4", "3")
     assert result["applied_count"] == 4 and result["failed_count"] == 0

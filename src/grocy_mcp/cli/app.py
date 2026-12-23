@@ -977,6 +977,14 @@ def cmd_stock_inventory(
             " entity_list with shopping_locations lists the stores."
         ),
     ),
+    note: str | None = typer.Option(
+        None,
+        "--note",
+        help=(
+            'Optional note stored on the stock entry the inventory adds (e.g. "found in the'
+            " cellar\"); it shows in Grocy's stock entries and in stock_entries."
+        ),
+    ),
 ) -> None:
     """Correct the stock level for a product by setting an absolute quantity.
 
@@ -984,8 +992,8 @@ def cmd_stock_inventory(
     count. This replaces the current amount, not adds to it.
 
     When the amount goes up Grocy adds the difference as a new stock entry, and
-    --price, --best-before-date, --location (or --location-id), --purchased-date and
-    --shopping-location (or --shopping-location-id) apply to it as they do in
+    --price, --best-before-date, --location (or --location-id), --purchased-date,
+    --shopping-location (or --shopping-location-id) and --note apply to it as they do in
     stock_add; without them Grocy uses the product's last price and store, its default
     best-before days (its default days after freezing when the location given is a
     freezer), its default location and today as the purchase date. When the amount goes
@@ -1021,6 +1029,7 @@ def cmd_stock_inventory(
                 purchased_date=purchased_date,
                 shopping_location_id=shopping_location_id,
                 shopping_location=shopping_location,
+                note=note,
             )
 
     _exec(_inner())
@@ -3539,7 +3548,7 @@ def cmd_workflow_stock_apply(
             'two optional) {"action": "open", "product": "Milk", "amount": 1}  (amount defaults to'
             ' 1) {"action": "inventory", "product": "Milk", "new_amount": 2, "opened_amount": 1}  '
             "(optional, as for stock_inventory: opened_amount, price, best_before_date, location or "
-            "location_id, purchased_date, shopping_location or shopping_location_id) "
+            "location_id, purchased_date, shopping_location or shopping_location_id, note) "
             '{"action": "transfer", "product": "Milk", "amount": 1, "to_location": "Freezer", '
             '"from_location": "Fridge"}  (from_location optional) Locations and stores are given '
             "by name or ID too. At most 100 actions."

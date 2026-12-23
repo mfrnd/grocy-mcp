@@ -251,6 +251,7 @@ _DETAIL_NAMES = {
     "location_id": "location",
     "purchased_date": "purchase date",
     "shopping_location_id": "store",
+    "note": "note",
 }
 
 
@@ -584,6 +585,7 @@ async def stock_inventory_outcome(
     purchased_date: str | None = None,
     shopping_location_id: int | None = None,
     shopping_location: str | None = None,
+    note: str | None = None,
 ) -> StockOutcome:
     """Set the stock amount via inventory and report the opened/unopened split.
 
@@ -614,6 +616,7 @@ async def stock_inventory_outcome(
         shopping_location_id: Store (shopping location) ID of the stock the inventory adds.
         shopping_location: Store name or numeric ID, as an alternative to
             ``shopping_location_id``.
+        note: Note stored on the stock entry the inventory adds; a blank one is left out.
     """
     if not (math.isfinite(new_amount) and new_amount >= 0):
         raise GrocyValidationError("new_amount must be a finite number that is not negative.")
@@ -643,6 +646,7 @@ async def stock_inventory_outcome(
             ("location_id", location_id),
             ("purchased_date", purchased_date),
             ("shopping_location_id", shopping_location_id),
+            ("note", (note or "").strip() or None),
         )
         if v is not None
     }
@@ -685,14 +689,14 @@ async def stock_inventory_outcome(
                     removed = _removed_from(before, await _stock_by_location_id(client, product_id))
             total, opened, unopened = split_amounts(await client.get_stock_product(product_id))
 
-            note = ""
+            shortfall = ""
             if opened_amount is not None and opened < opened_amount - _AMOUNT_EPSILON:
                 missing = format_amount(opened_amount - opened)
                 try:
                     await client.open_stock(product_id, opened_amount - opened)
                     done.append(f"{missing} opened")
                 except GrocyValidationError:
-                    note = (
+                    shortfall = (
                         f" The inventory was applied, but opening {missing} more to reach "
                         f"{format_amount(opened_amount)} opened failed."
                         if done
@@ -701,14 +705,16 @@ async def stock_inventory_outcome(
                     )
                 total, opened, unopened = split_amounts(await client.get_stock_product(product_id))
             if opened_amount is not None and opened > opened_amount + _AMOUNT_EPSILON:
-                note += (
+                shortfall += (
                     f" {format_amount(opened)} are open but {format_amount(opened_amount)} were "
                     "requested; Grocy cannot un-open units."
                 )
             elif (
-                opened_amount is not None and opened < opened_amount - _AMOUNT_EPSILON and not note
+                opened_amount is not None
+                and opened < opened_amount - _AMOUNT_EPSILON
+                and not shortfall
             ):
-                note = (
+                shortfall = (
                     f" Only {format_amount(opened)} of the requested "
                     f"{format_amount(opened_amount)} are opened."
                 )
@@ -727,15 +733,15 @@ async def stock_inventory_outcome(
 
     adjusted = any(item.startswith("stock set") for item in done)
     return StockOutcome(
-        ok=not note,
+        ok=not shortfall,
         message=(
             f"{'Inventory updated' if adjusted else 'No inventory change needed'}: "
             f"'{product}' at {new_amount} "
             f"(unopened {format_amount(unopened)}, opened {format_amount(opened)})."
-            f"{removed}{unused}{note}"
+            f"{removed}{unused}{shortfall}"
         ),
         # partial: something was really written even though the request was not met in full
-        partial=bool(note) and bool(done),
+        partial=bool(shortfall) and bool(done),
     )
 
 
@@ -751,6 +757,7 @@ async def stock_inventory(
     purchased_date: str | None = None,
     shopping_location_id: int | None = None,
     shopping_location: str | None = None,
+    note: str | None = None,
 ) -> str:
     """Set the stock amount for a product via inventory and report the opened/unopened split.
 
@@ -773,6 +780,7 @@ async def stock_inventory(
         purchased_date=purchased_date,
         shopping_location_id=shopping_location_id,
         shopping_location=shopping_location,
+        note=note,
     )
     if not outcome.ok:
         raise GrocyValidationError(outcome.message)

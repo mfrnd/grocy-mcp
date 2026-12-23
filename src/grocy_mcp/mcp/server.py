@@ -781,6 +781,7 @@ def create_mcp_server(
         purchased_date: str | None = None,
         shopping_location_id: int | None = None,
         shopping_location: NameOrId | None = None,
+        note: str | None = None,
     ) -> str:
         """Correct the stock level for a product by setting an absolute quantity.
 
@@ -788,8 +789,8 @@ def create_mcp_server(
         count. This replaces the current amount, not adds to it.
 
         When the amount goes up Grocy adds the difference as a new stock entry, and
-        `price`, `best_before_date`, `location` (or `location_id`), `purchased_date` and
-        `shopping_location` (or `shopping_location_id`) apply to it as they do in
+        `price`, `best_before_date`, `location` (or `location_id`), `purchased_date`,
+        `shopping_location` (or `shopping_location_id`) and `note` apply to it as they do in
         stock_add; without them Grocy uses the product's last price and store, its default
         best-before days (its default days after freezing when the location given is a
         freezer), its default location and today as the purchase date. When the amount goes
@@ -828,6 +829,8 @@ def create_mcp_server(
             shopping_location: Optional store name or numeric ID, instead of
                 `shopping_location_id` (not both); entity_list with shopping_locations lists
                 the stores.
+            note: Optional note stored on the stock entry the inventory adds (e.g. "found in
+                the cellar"); it shows in Grocy's stock entries and in stock_entries.
         """
         async with _get_client() as client:
             return await stock_inventory(
@@ -842,6 +845,7 @@ def create_mcp_server(
                 purchased_date=purchased_date,
                 shopping_location_id=shopping_location_id,
                 shopping_location=shopping_location,
+                note=note,
             )
 
     @tool(DESTRUCTIVE)
@@ -2295,7 +2299,7 @@ def create_mcp_server(
                 {"action": "inventory", "product": "Milk", "new_amount": 2,
                  "opened_amount": 1}  (optional, as for stock_inventory: opened_amount,
                  price, best_before_date, location or location_id, purchased_date,
-                 shopping_location or shopping_location_id)
+                 shopping_location or shopping_location_id, note)
                 {"action": "transfer", "product": "Milk", "amount": 1,
                  "to_location": "Freezer", "from_location": "Fridge"}  (from_location optional)
                 Locations and stores are given by name or ID too. At most 100 actions.

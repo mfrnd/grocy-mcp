@@ -25,14 +25,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   browser client can get behind a proxy that ends HTTPS
 - **An inventory books the stock it adds with its details**: `stock_inventory` (and `grocy stock
   inventory` and the `inventory` action of `workflow_stock_apply`) takes `best_before_date`,
-  `location` or `location_id`, `price`, `purchased_date` and `shopping_location` or
-  `shopping_location_id`, checked as `stock_add` checks them. They apply to the stock entry Grocy
-  adds when the new amount is higher than the current one; without them Grocy uses the product's
-  last price and store, its default best-before days (its default days after freezing when the
-  location given is a freezer), its default location and today as the purchase date. An inventory
-  that lowers the amount or leaves it unchanged does not use them, and the reply says so. A location
-  or store ID given must exist, and one that does not is refused, also when the details would not be
-  used. The best-before date was proposed in yoktobit's fork
+  `location` or `location_id`, `price`, `purchased_date`, `shopping_location` or
+  `shopping_location_id`, and `note`, checked as `stock_add` checks them. They apply to the stock
+  entry Grocy adds when the new amount is higher than the current one; without them Grocy uses the
+  product's last price and store, its default best-before days (its default days after freezing when
+  the location given is a freezer), its default location and today as the purchase date. An
+  inventory that lowers the amount or leaves it unchanged does not use them, and the reply says so.
+  A location or store ID given must exist, and one that does not is refused, also when the details
+  would not be used. The best-before date was proposed in yoktobit's fork
 - **One record of any entity, and lists filtered on its fields**: `entity_details` (`grocy entity
   details ENTITY OBJ_ID`) returns one record of any Grocy entity with all its fields and
   userfields, such as a product barcode, a recipe ingredient or a `stock_log` entry. `entity_list`

@@ -530,6 +530,7 @@ async def workflow_stock_apply_data(client: GrocyClient, actions: list[dict] | o
                         purchased_date=act.purchased_date,
                         shopping_location_id=act.shopping_location_id,
                         shopping_location=act.shopping_location,
+                        note=act.note,
                     )
                 if outcome.ok:
                     entry.update(ok=True, message=outcome.message)

@@ -559,6 +559,7 @@ async def test_stock_inventory_books_the_stock_it_adds_with_the_details_given(mo
             best_before_date="2027-05-05",
             location="Freezer",
             purchased_date="2026-12-10",
+            note=" found in the cellar ",
         )
     resolve_loc.assert_called_once_with(mock_client, "Freezer")
     mock_client.inventory_stock.assert_called_once_with(
@@ -568,6 +569,7 @@ async def test_stock_inventory_books_the_stock_it_adds_with_the_details_given(mo
         best_before_date="2027-05-05",
         location_id=4,
         purchased_date="2026-12-10",
+        note="found in the cellar",
     )
     assert "Inventory updated" in result and "not used" not in result
 

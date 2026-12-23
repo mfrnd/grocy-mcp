@@ -208,6 +208,7 @@ class StockInventoryAction(_StockActionBase):
     purchased_date: str | None = None
     shopping_location_id: int | None = None
     shopping_location: NameOrId | None = None
+    note: str | None = None
 
     @field_validator("new_amount")
     @classmethod
