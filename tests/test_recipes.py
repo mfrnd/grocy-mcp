@@ -127,7 +127,7 @@ def _rows(mock_client, positions: list[dict], unchecked: tuple[dict, ...] = ()) 
     """Serve `positions` as the recipe's resolved ingredients; `unchecked` are set not to be
     checked for stock in Grocy."""
     ids = [{"id": position["recipe_pos_id"]} for position in unchecked]
-    mock_client.get_objects.side_effect = lambda entity, *query: (
+    mock_client.get_objects.side_effect = lambda entity, *_, **__: (
         ids if entity == "recipes_pos" else positions
     )
 
@@ -195,6 +195,49 @@ async def test_recipe_consume_refuses_an_ingredient_grocy_finds_short_without_an
     ):
         await recipe_consume(mock_client, "Pancakes")
     mock_client.consume_recipe.assert_not_called()
+
+
+async def test_recipe_consume_refuses_a_recipe_that_produces_an_inactive_product(mock_client):
+    mock_client.get_recipe.return_value = {"id": 1, "name": "Pancakes", "product_id": 9}
+    mock_client.get_object.return_value = {"id": 9, "name": "Batter", "active": 0}
+    mock_client.get_objects.return_value = [_position("Flour", 2, 5)]
+
+    with (
+        patch("grocy_mcp.core.recipes.resolve_recipe", return_value=1),
+        pytest.raises(GrocyValidationError, match="'Batter', which is inactive"),
+    ):
+        await recipe_consume(mock_client, "Pancakes")
+    mock_client.consume_recipe.assert_not_called()
+
+
+@pytest.mark.parametrize("error", [GrocyValidationError, GrocyServerError])
+@pytest.mark.parametrize(
+    ("after", "said"),
+    [
+        ([{"id": 8}], "ingredients of recipe 'Pancakes' were deducted, but Grocy then failed"),
+        ([{"id": 7}], "^tare weight$"),
+        (GrocyServerError("down"), "could not be checked"),
+    ],
+    ids=["deducted", "not deducted", "unknown"],
+)
+async def test_a_failed_recipe_consume_says_whether_the_ingredients_are_gone(
+    mock_client, after, said, error
+):
+    log = iter([[{"id": 7}], after])
+
+    async def rows(entity, *_, **__):
+        found = next(log) if entity == "stock_log" else [_position("Flour", 2, 5)]
+        if isinstance(found, Exception):
+            raise found
+        return found
+
+    mock_client.get_objects.side_effect = rows
+    mock_client.consume_recipe.side_effect = error("tare weight")
+    with (
+        patch("grocy_mcp.core.recipes.resolve_recipe", return_value=1),
+        pytest.raises(error, match=said),
+    ):
+        await recipe_consume(mock_client, "Pancakes")
 
 
 async def test_recipe_consume_reads_the_produced_product_before_it_consumes(mock_client):

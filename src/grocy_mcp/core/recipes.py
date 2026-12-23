@@ -13,6 +13,7 @@ from grocy_mcp.core.descriptions import (
     list_lines,
     with_description,
 )
+from grocy_mcp.core.locks import keyed_lock, new_registry
 from grocy_mcp.core.meal_plan import (
     RERUN,
     Household,
@@ -21,9 +22,22 @@ from grocy_mcp.core.meal_plan import (
     shopping_actions,
     workflow_meal_plan_shopping_apply_data,
 )
+from grocy_mcp.core.products import is_truthy_value
 from grocy_mcp.core.resolve import resolve_product, resolve_recipe
-from grocy_mcp.core.utils import format_amount, id_as_text, tidy_amount
-from grocy_mcp.exceptions import GrocyError, GrocyResolveError, GrocyValidationError
+from grocy_mcp.core.utils import (
+    format_amount,
+    id_as_text,
+    newest_id,
+    tidy_amount,
+)
+from grocy_mcp.exceptions import (
+    GrocyError,
+    GrocyResolveError,
+    GrocyServerError,
+    GrocyValidationError,
+)
+
+_recipe_locks = new_registry()
 
 
 async def recipe_list(
@@ -187,6 +201,11 @@ async def recipe_consume(client: GrocyClient, recipe: str, allow_partial: bool =
     so ingredients that draw on the same stock (one product in two rows, a parent product and
     its child) can each pass and still be short together. The check and the consume are two
     requests: stock that changes in between is consumed as Grocy does it.
+
+    Grocy deducts the ingredients first and then books the product the recipe produces, and does
+    not bring them back when that fails. An inactive product, which it never books, is refused
+    before anything is deducted; after any other failure the error says that the ingredients are
+    gone, so that nobody consumes the recipe a second time.
     """
     recipe_id = await resolve_recipe(client, recipe)
     record = await client.get_recipe(recipe_id)
@@ -204,10 +223,35 @@ async def recipe_consume(client: GrocyClient, recipe: str, allow_partial: bool =
     if record.get("product_id") and record.get("type", "normal") == "normal":
         # read before the consume: a failed read afterwards would report a done consume as failed
         product = await client.get_object("products", int(record["product_id"]))
+        if not is_truthy_value(product.get("active", 1)):
+            raise GrocyValidationError(
+                f"Recipe '{name}' was not consumed: it produces '{product.get('name')}', which is "
+                "inactive, so Grocy could not book it. Nothing was deducted. Activate the product "
+                "or remove it from the recipe first."
+            )
         servings = format_amount(float(record.get("desired_servings") or 1))
         produced = f"Grocy booked {servings} of '{product.get('name')}', which it produces."
 
-    await client.consume_recipe(recipe_id)
+    async with keyed_lock(_recipe_locks, recipe_id):
+        booking = ("stock_log", f"recipe_id={recipe_id}")
+        before = await newest_id(client, *booking)
+        try:
+            await client.consume_recipe(recipe_id)
+        except (GrocyValidationError, GrocyServerError) as error:
+            try:
+                deducted = await newest_id(client, *booking) != before
+            except GrocyError:
+                raise type(error)(
+                    f"{error} Whether Grocy deducted the ingredients of recipe '{name}' all the "
+                    "same could not be checked; see stock_journal before trying again."
+                ) from error
+            if deducted:
+                raise type(error)(
+                    f"The ingredients of recipe '{name}' were deducted, but Grocy then failed: "
+                    f"{error} Do not consume it again. If it produces a product, check in "
+                    "stock_journal whether that was booked, and add it with stock_add if not."
+                ) from error
+            raise
 
     if short:
         lines = [f"Recipe '{name}' consumed with what was in stock; short: {', '.join(short)}."]

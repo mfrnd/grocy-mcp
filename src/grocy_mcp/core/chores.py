@@ -5,7 +5,13 @@ from __future__ import annotations
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.locks import keyed_lock, new_registry
 from grocy_mcp.core.resolve import resolve_chore
-from grocy_mcp.core.utils import NEVER_DATE, grocy_time_input, is_iso_date, parse_datetime
+from grocy_mcp.core.utils import (
+    NEVER_DATE,
+    grocy_time_input,
+    is_iso_date,
+    newest_id,
+    parse_datetime,
+)
 from grocy_mcp.exceptions import GrocyError, GrocyServerError, GrocyValidationError
 
 _chore_locks = new_registry()
@@ -55,14 +61,6 @@ async def chore_overdue(client: GrocyClient) -> str:
     return "\n".join(lines)
 
 
-async def _last_execution(client: GrocyClient, chore_id: int) -> object:
-    """ID of the newest execution in Grocy's log of a chore, None without one."""
-    newest = await client.get_objects(
-        "chores_log", f"chore_id={chore_id}", order="id:desc", limit=1
-    )
-    return newest[0]["id"] if newest else None
-
-
 async def chore_execute(
     client: GrocyClient, chore: str, done_by: int | None = None, tracked_time: str | None = None
 ) -> str:
@@ -89,12 +87,13 @@ async def chore_execute(
                 ) from None
     chore_id = await resolve_chore(client, chore)
     async with keyed_lock(_chore_locks, chore_id):
-        before = await _last_execution(client, chore_id)
+        execution = ("chores_log", f"chore_id={chore_id}")
+        before = await newest_id(client, *execution)
         try:
             await client.execute_chore(chore_id, done_by, tracked_time)
         except (GrocyValidationError, GrocyServerError) as error:
             try:
-                recorded = await _last_execution(client, chore_id) != before
+                recorded = await newest_id(client, *execution) != before
             except GrocyError:
                 raise type(error)(
                     f"{error} Whether Grocy recorded chore '{chore}' as done all the same could "

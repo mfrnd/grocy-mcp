@@ -1481,7 +1481,8 @@ def cmd_recipe_consume(
     product and its child) can each pass and still be short together.
     recipe_consume_preview shows what would be deducted. An ingredient set in Grocy not
     to be checked for stock never refuses; the result names it. When the recipe produces
-    a product, Grocy books it, and the result says so.
+    a product, Grocy books it, and the result says so. When that product is inactive,
+    nothing is consumed.
     """
 
     async def _inner():

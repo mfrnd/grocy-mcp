@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in stock. `chore_execute` (and `grocy chore execute`) gave only Grocy's error, so that trying
   again recorded the chore a second time. The error now says that it was recorded, and where to see
   whether the product was consumed. `chore_undo` says in the same way when a failed undo was saved
+- **`recipe_consume` says when the ingredients are gone although it failed**: Grocy deducts the
+  ingredients and then books the product the recipe produces. When that failed, `recipe_consume`
+  (and `grocy recipe consume`) gave only Grocy's error, so that trying again deducted them a second
+  time. A recipe that produces an inactive product is now refused before anything is deducted, and
+  after another failure the error says that the ingredients were deducted
 
 ## [0.5.0] - 2026-12-23
 
