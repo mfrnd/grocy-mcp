@@ -37,6 +37,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A ticked shopping-list line is named only when it matters**: the meal-plan and recipe
   shopping warned that a ticked line counts as bought even when stock alone covered the need.
   The warning now comes only when the ticked lines keep something from being ordered
+- **An ID sent as a JSON number is taken**: every MCP parameter that takes a name or an ID
+  (`product`, `location`, `from_location`, `to_location`, `product_group`, `recipe`, `chore`,
+  `battery`, `equipment`, `stock_unit`), and the locations in the actions of
+  `workflow_stock_apply` (and `grocy workflow stock-apply`), refused a number such as `5` with
+  "Input should be a valid string", although agents often pass an ID back as a number after a
+  list. A whole number, also as `5.0`, now means its digits, and the parameters say in their
+  schema that they take a string or an integer; `true` and `false` are still refused, also as a
+  recipe ingredient's product, which took them as the names "True" and "False". Reported in
+  Mohammad Abaeiani's fork
 
 ## [0.4.1] - 2026-12-21
 

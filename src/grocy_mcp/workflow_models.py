@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, ValidationInfo, field_validator, model_validator
 
-from grocy_mcp.core.utils import is_iso_date
+from grocy_mcp.core.utils import NameOrId, is_iso_date
 
 
 def _normalize_optional_text(value: str | None) -> str | None:
@@ -163,14 +163,9 @@ def _finite_positive(value: float) -> float:
 
 
 class _StockActionBase(BaseModel):
-    product: str
+    product: NameOrId
 
     model_config = {"extra": "forbid"}
-
-    @field_validator("product", mode="before")
-    @classmethod
-    def product_as_text(cls, value: object) -> object:
-        return str(value) if isinstance(value, int) and not isinstance(value, bool) else value
 
     @field_validator("product")
     @classmethod
@@ -183,7 +178,7 @@ class _StockActionBase(BaseModel):
 class StockConsumeAction(_StockActionBase):
     action: Literal["consume"]
     amount: float
-    from_location: str | None = None
+    from_location: NameOrId | None = None
     spoiled: bool = False
 
     @field_validator("amount")
@@ -218,8 +213,8 @@ class StockInventoryAction(_StockActionBase):
 class StockTransferAction(_StockActionBase):
     action: Literal["transfer"]
     amount: float
-    to_location: str
-    from_location: str | None = None
+    to_location: NameOrId
+    from_location: NameOrId | None = None
 
     @field_validator("amount")
     @classmethod

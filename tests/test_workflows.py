@@ -253,16 +253,23 @@ async def test_workflow_stock_apply_runs_every_action_and_reports_each():
         result = await workflow_stock_apply_data(
             client,
             [
-                {"action": "consume", "product": "Milk", "amount": 1, "from_location": "Freezer"},
+                {"action": "consume", "product": "Milk", "amount": 1, "from_location": 2.0},
                 {"action": "open", "product": 7},
                 {"action": "inventory", "product": "Eggs", "new_amount": 2, "opened_amount": 1},
-                {"action": "transfer", "product": "Beef", "amount": 1, "to_location": "Freezer"},
+                # IDs sent as JSON numbers mean their digits
+                {
+                    "action": "transfer",
+                    "product": "Beef",
+                    "amount": 1,
+                    "to_location": 4,
+                    "from_location": 3,
+                },
             ],
         )
-    consume.assert_awaited_once_with(client, "Milk", 1.0, "Freezer", False)
+    consume.assert_awaited_once_with(client, "Milk", 1.0, "2", False)
     open_.assert_awaited_once_with(client, "7", 1.0)
     inv.assert_awaited_once_with(client, "Eggs", 2.0, 1.0)
-    transfer.assert_awaited_once_with(client, "Beef", 1.0, "Freezer", None)
+    transfer.assert_awaited_once_with(client, "Beef", 1.0, "4", "3")
     assert result["applied_count"] == 4 and result["failed_count"] == 0
     assert [r["ok"] for r in result["results"]] == [True] * 4
 

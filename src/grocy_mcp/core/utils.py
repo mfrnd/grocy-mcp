@@ -4,10 +4,36 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime
-from typing import Any
+from typing import Annotated, Any
+
+from pydantic import BeforeValidator, WithJsonSchema
 
 from grocy_mcp.client import GROCY_TIME_FORMAT, GrocyClient
 from grocy_mcp.exceptions import GrocyValidationError
+
+
+def id_as_text(value: object) -> object:
+    """A JSON number given for a name or ID, as the digits that name the ID.
+
+    A whole number counts, also as a float such as `5.0`, which JSON Schema calls an integer
+    too; `true` and `false` are left as they are, to be refused.
+    """
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return value
+
+
+# A name or an ID, as a tool parameter or a workflow field: an agent that has read an ID as a
+# number may send it as one, and it means the same as its digits.
+NameOrId = Annotated[
+    str,
+    BeforeValidator(id_as_text),
+    WithJsonSchema({"type": ["string", "integer"]}),
+]
 
 _DATETIME_FORMATS = [
     "%Y-%m-%d %H:%M:%S",

@@ -1,11 +1,13 @@
 """Tests for the MCP server."""
 
+import re
 from contextlib import asynccontextmanager
 from importlib import metadata
 from unittest.mock import MagicMock
 
 import pytest
 from fastmcp import Client
+from fastmcp.exceptions import ValidationError
 
 from grocy_mcp.mcp.server import create_mcp_server, main
 
@@ -347,6 +349,54 @@ async def test_recipe_list_tool_gives_excerpts_or_whole_markdown(monkeypatch, le
     assert result.structured_content["result"] == [
         {"id": 1, "name": "Pancakes", "description": description}
     ]
+
+
+@pytest.mark.parametrize(
+    ("given", "resolved"), [(5, "5"), (5.0, "5"), ("5", "5"), ("Milk", "Milk")]
+)
+async def test_a_name_or_id_may_be_sent_as_a_json_number(monkeypatch, given, resolved):
+    seen = []
+
+    @asynccontextmanager
+    async def fake_client():
+        yield object()
+
+    async def fake_stock_info(client, product):
+        seen.append(product)
+        return "ok"
+
+    monkeypatch.setattr("grocy_mcp.mcp.server._get_client", fake_client)
+    monkeypatch.setattr("grocy_mcp.mcp.server.stock_info", fake_stock_info)
+
+    await create_mcp_server().call_tool("stock_info", {"product": given})
+
+    assert seen == [resolved]
+
+
+async def test_a_name_or_id_is_not_taken_from_true_or_false():
+    with pytest.raises(ValidationError):
+        await create_mcp_server().call_tool("stock_info", {"product": True})
+
+
+# "name or ID" in either order, with a few words between, such as "name (e.g. "Milk") or
+# numeric product ID"
+_NAME_OR_ID = re.compile(
+    r"\bname\b.{0,40}?\bor\b.{0,25}?\bid\b|\bid\b.{0,25}?\bor\b.{0,40}?\bname\b",
+    re.DOTALL | re.IGNORECASE,
+)
+
+
+async def test_every_parameter_described_as_a_name_or_id_takes_a_number_too():
+    for tool in await create_mcp_server().list_tools():
+        for name, schema in tool.parameters["properties"].items():
+            description = schema.get("description", "")
+            # a JSON parameter's items are checked by their own models
+            if _NAME_OR_ID.search(description) and not description.startswith("JSON"):
+                types: set[str] = set()
+                for option in schema.get("anyOf", [schema]):
+                    kind = option.get("type")
+                    types.update(kind if isinstance(kind, list) else [kind])
+                assert "integer" in types, (tool.name, name)
 
 
 async def test_every_tool_is_tagged_only_with_known_toolsets():

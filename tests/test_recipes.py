@@ -368,6 +368,23 @@ async def test_recipe_create_by_name_creates_nothing_when_an_ingredient_is_not_f
     mock_client.create_object.assert_not_called()
 
 
+async def test_an_ingredient_given_by_a_numeric_id_resolves_its_digits(mock_client):
+    mock_client.create_object.return_value = 10
+    with patch("grocy_mcp.core.recipes.resolve_product", return_value=5) as resolve:
+        await recipe_create_by_name(mock_client, "Cake", ingredients=[{"product": 5.0}])
+    resolve.assert_awaited_once_with(mock_client, "5")
+
+
+async def test_an_ingredient_given_as_true_creates_nothing(mock_client):
+    with (
+        patch("grocy_mcp.core.recipes.resolve_product", return_value=5) as resolve,
+        pytest.raises(GrocyResolveError),
+    ):
+        await recipe_create_by_name(mock_client, "Cake", ingredients=[{"product": True}])
+    resolve.assert_not_awaited()
+    mock_client.create_object.assert_not_called()
+
+
 async def test_recipe_create_by_name_reports_api_errors_on_ingredient(mock_client):
     mock_client.create_object.side_effect = [10, GrocyServerError("boom"), 99]
     ingredients = [{"product": "Flour", "amount": 2}, {"product": "Egg", "amount": 3}]
