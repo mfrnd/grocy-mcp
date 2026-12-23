@@ -585,6 +585,9 @@ def cmd_stock_consume(
     specific location, e.g. the freezer; if that location holds less than AMOUNT,
     nothing is consumed and the error says where the stock is.
 
+    A parent product gives only its own stock, not that of its child products: for more
+    than its own nothing is consumed and the error says so; consume the child instead.
+
     For a product with tare weight handling AMOUNT is net, the container left out.
     Grocy's rounding can refuse a consume of all its stock with an error about the tare
     weight; stock_inventory to 0 empties it then.

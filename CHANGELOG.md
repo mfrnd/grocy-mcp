@@ -157,6 +157,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The help of `stock_inventory` says which units a lower amount takes**: it said opened units go
   first, whatever their location, but Grocy takes those at the product's default consume location
   before any other, where the product has one
+- **A consume of more than a parent product's own stock is refused**: Grocy checks the amount
+  against the stock with the child products but takes only the parent's own, so `stock_consume` (and
+  `grocy stock consume` and the `consume` action of `workflow_stock_apply`) said "Consumed 5" when 1
+  was taken. It now consumes nothing and says how much the parent holds of its own
 
 ## [0.4.1] - 2026-12-21
 

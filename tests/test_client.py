@@ -437,6 +437,7 @@ async def test_acknowledged_inventory_with_unreadable_body_is_recorded_as_applie
 async def test_batch_does_not_report_an_applied_consume_as_failed(client, mock_api):
     from grocy_mcp.core.workflows import workflow_stock_apply_data
 
+    mock_api.get("/stock/products/1").respond(200, json={"stock_amount": 1})
     consume = mock_api.post("/stock/products/1/consume").mock(
         return_value=httpx.Response(200, text="<html>no json</html>")
     )
@@ -470,6 +471,7 @@ async def test_a_redirected_read_says_redirect_not_unreadable_json(client, mock_
 async def test_batch_reports_a_redirected_write_as_failed(client, mock_api):
     from grocy_mcp.core.workflows import workflow_stock_apply_data
 
+    mock_api.get("/stock/products/1").respond(200, json={"stock_amount": 1})
     mock_api.post("/stock/products/1/consume").mock(
         return_value=httpx.Response(302, headers={"Location": "https://x/login"}, text="<html/>")
     )
