@@ -558,10 +558,16 @@ async def test_stock_inventory_books_the_stock_it_adds_with_the_details_given(mo
             price=2.25,
             best_before_date="2027-05-05",
             location="Freezer",
+            purchased_date="2026-12-10",
         )
     resolve_loc.assert_called_once_with(mock_client, "Freezer")
     mock_client.inventory_stock.assert_called_once_with(
-        1, 3.0, price=2.25, best_before_date="2027-05-05", location_id=4
+        1,
+        3.0,
+        price=2.25,
+        best_before_date="2027-05-05",
+        location_id=4,
+        purchased_date="2026-12-10",
     )
     assert "Inventory updated" in result and "not used" not in result
 
@@ -592,6 +598,7 @@ async def test_stock_inventory_says_the_details_were_not_used_unless_it_adds_sto
         ({"price": -0.5}, "price"),
         ({"price": float("nan")}, "price"),
         ({"best_before_date": "2027-1-31"}, "best_before_date must be formatted as YYYY-MM-DD"),
+        ({"purchased_date": "10.12.2026"}, "purchased_date must be formatted as YYYY-MM-DD"),
         ({"location": "Freezer", "location_id": 4}, "either location or location_id"),
         (
             {"shopping_location": "Market", "shopping_location_id": 2},

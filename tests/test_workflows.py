@@ -306,6 +306,7 @@ async def test_workflow_stock_apply_runs_every_action_and_reports_each():
         best_before_date=None,
         location_id=None,
         location=None,
+        purchased_date=None,
         shopping_location_id=None,
         shopping_location=None,
     )

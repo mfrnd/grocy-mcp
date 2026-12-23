@@ -956,6 +956,11 @@ def cmd_stock_inventory(
         "--location",
         help=("Optional location name or numeric ID, instead of --location-id (not both)."),
     ),
+    purchased_date: str | None = typer.Option(
+        None,
+        "--purchased-date",
+        help="Optional purchase date of the stock the inventory adds, YYYY-MM-DD.",
+    ),
     shopping_location_id: int | None = typer.Option(
         None,
         "--shopping-location-id",
@@ -979,13 +984,13 @@ def cmd_stock_inventory(
     count. This replaces the current amount, not adds to it.
 
     When the amount goes up Grocy adds the difference as a new stock entry, and
-    --price, --best-before-date, --location (or --location-id) and
+    --price, --best-before-date, --location (or --location-id), --purchased-date and
     --shopping-location (or --shopping-location-id) apply to it as they do in
     stock_add; without them Grocy uses the product's last price and store, its default
     best-before days (its default days after freezing when the location given is a
-    freezer) and its default location. When the amount goes down or stays the same they
-    are not used, and the reply says so; a location or store ID that does not exist is
-    refused even then.
+    freezer), its default location and today as the purchase date. When the amount goes
+    down or stays the same they are not used, and the reply says so; a location or store
+    ID that does not exist is refused even then.
 
     When the amount goes down Grocy chooses the units itself: opened ones first, then
     the earliest best-before date, then the earliest purchase date, whatever their
@@ -1013,6 +1018,7 @@ def cmd_stock_inventory(
                 best_before_date=best_before_date,
                 location_id=location_id,
                 location=location,
+                purchased_date=purchased_date,
                 shopping_location_id=shopping_location_id,
                 shopping_location=shopping_location,
             )
@@ -3533,7 +3539,7 @@ def cmd_workflow_stock_apply(
             'two optional) {"action": "open", "product": "Milk", "amount": 1}  (amount defaults to'
             ' 1) {"action": "inventory", "product": "Milk", "new_amount": 2, "opened_amount": 1}  '
             "(optional, as for stock_inventory: opened_amount, price, best_before_date, location or "
-            "location_id, shopping_location or shopping_location_id) "
+            "location_id, purchased_date, shopping_location or shopping_location_id) "
             '{"action": "transfer", "product": "Milk", "amount": 1, "to_location": "Freezer", '
             '"from_location": "Fridge"}  (from_location optional) Locations and stores are given '
             "by name or ID too. At most 100 actions."

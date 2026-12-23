@@ -249,6 +249,7 @@ _DETAIL_NAMES = {
     "price": "price",
     "best_before_date": "best-before date",
     "location_id": "location",
+    "purchased_date": "purchase date",
     "shopping_location_id": "store",
 }
 
@@ -580,6 +581,7 @@ async def stock_inventory_outcome(
     best_before_date: str | None = None,
     location_id: int | None = None,
     location: str | None = None,
+    purchased_date: str | None = None,
     shopping_location_id: int | None = None,
     shopping_location: str | None = None,
 ) -> StockOutcome:
@@ -608,6 +610,7 @@ async def stock_inventory_outcome(
         best_before_date: Best-before date of the stock the inventory adds, as YYYY-MM-DD.
         location_id: Location ID for the stock the inventory adds.
         location: Location name or numeric ID, as an alternative to ``location_id``.
+        purchased_date: Purchase date of the stock the inventory adds, as YYYY-MM-DD.
         shopping_location_id: Store (shopping location) ID of the stock the inventory adds.
         shopping_location: Store name or numeric ID, as an alternative to
             ``shopping_location_id``.
@@ -625,6 +628,7 @@ async def stock_inventory_outcome(
         shopping_location,
         shopping_location_id,
         best_before_date=best_before_date,
+        purchased_date=purchased_date,
     )
 
     product_id = await resolve_product(client, product)
@@ -637,6 +641,7 @@ async def stock_inventory_outcome(
             ("price", price),
             ("best_before_date", best_before_date),
             ("location_id", location_id),
+            ("purchased_date", purchased_date),
             ("shopping_location_id", shopping_location_id),
         )
         if v is not None
@@ -743,6 +748,7 @@ async def stock_inventory(
     best_before_date: str | None = None,
     location_id: int | None = None,
     location: str | None = None,
+    purchased_date: str | None = None,
     shopping_location_id: int | None = None,
     shopping_location: str | None = None,
 ) -> str:
@@ -764,6 +770,7 @@ async def stock_inventory(
         best_before_date=best_before_date,
         location_id=location_id,
         location=location,
+        purchased_date=purchased_date,
         shopping_location_id=shopping_location_id,
         shopping_location=shopping_location,
     )
