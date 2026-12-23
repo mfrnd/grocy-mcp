@@ -112,8 +112,8 @@ time only in that form. The tools follow it:
 ## Descriptions
 
 Grocy keeps the descriptions of products, recipes and equipment as HTML from its editor. The
-recipe and equipment tools show and take them in one of three formats, chosen with
-`description_format` (`--description-format` in the CLI):
+recipe and equipment tools show and take them, and `product_details` shows them, in one of three
+formats, chosen with `description_format` (`--description-format` in the CLI):
 
 - **`markdown`**: converted from Grocy's HTML and back, as far as Markdown can say it. Bold,
   lists, links, pictures and tables stay; underline, colours, font sizes and alignment become
@@ -194,6 +194,7 @@ grocy shopping-list view --list-id 1
 grocy shopping-list add "Oat Milk" --amount 2 --list-id 2 --note "for breakfast"
 
 # Products
+grocy product details "Milk, whole"
 grocy product create "Milk, whole" --stock-unit Pack --location Fridge --min-stock-amount 2
 grocy product copy "Milk, whole" --name "Oat milk"
 grocy product list --userfield-set shop_ids --field userfields.shop_ids

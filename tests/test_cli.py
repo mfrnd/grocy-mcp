@@ -694,6 +694,29 @@ def test_product_copy_reports_a_kept_copy_whose_rename_failed():
     assert "Error: renaming it failed" in result.stderr
 
 
+def test_product_details_json_gives_the_data_with_grocy_html_by_default():
+    from tests.test_products import _UNITS, _details_client, _product, _stock
+
+    product = _product(5, "Rice", description="<p>Long <b>grain</b></p>")
+    client = _details_client(product, {"quantity_units": _UNITS}, _stock(product, stock_amount=2))
+    with (
+        patch("grocy_mcp.cli.app._client") as mock_client_factory,
+        patch("grocy_mcp.core.products.resolve_product", return_value=5),
+    ):
+        mock_client_factory.return_value.__aenter__.return_value = client
+        default = runner.invoke(app, ["--json", "product", "details", "Rice"])
+        markdown = runner.invoke(
+            app, ["--json", "product", "details", "Rice", "--description-format", "markdown"]
+        )
+
+    assert default.exit_code == 0 and markdown.exit_code == 0
+    data = json.loads(default.stdout)
+    assert data["description"] == "<p>Long <b>grain</b></p>"
+    assert data["location"] == {"id": 2, "name": "Fridge"}
+    assert data["stock"]["stock_amount"] == 2
+    assert json.loads(markdown.stdout)["description"] == "Long **grain**"
+
+
 def test_stock_entries_lists_each_entry_on_a_line():
     entries = [
         {

@@ -1,17 +1,21 @@
-"""Bulk product reads, including userfields, for Grocy."""
+"""Product reads, including userfields and one product's details, and product creation."""
 
 from __future__ import annotations
 
+import asyncio
 import difflib
 import math
 import re
 import unicodedata
+from dataclasses import dataclass
 from typing import Any
 from urllib.parse import unquote_plus
 
 from grocy_mcp.client import GrocyClient
+from grocy_mcp.core.descriptions import DescriptionFormat, description_from_grocy, with_description
 from grocy_mcp.core.locks import keyed_lock, new_registry
 from grocy_mcp.core.resolve import resolve_product
+from grocy_mcp.core.utils import format_amount, format_due_date, tidy_amount
 from grocy_mcp.exceptions import GrocyError, GrocyValidationError
 
 _USERFIELDS_PREFIX = "userfields."
@@ -388,3 +392,476 @@ async def product_copy_data(client: GrocyClient, product: str, name: str | None 
         else:
             result["name"] = name
     return result
+
+
+def is_reference_set(item_id: Any) -> bool:
+    """Whether a reference field of Grocy's names an item: unset is null, or 0 in old rows."""
+    return item_id not in (None, "", 0, "0")
+
+
+def other_unit_note(unit: str) -> str:
+    """The note on a parent's total when one of its child products has another stock unit.
+
+    Args:
+        unit: The parent product's stock unit.
+    """
+    return (
+        f"  A child product in another unit counts in the total in {unit} only where a unit "
+        "conversion applies to the child (the parent's own do not); without one, Grocy adds "
+        "its amount as it is."
+    )
+
+
+def split_amounts(info: dict, with_children: bool = False) -> tuple[float, float, float]:
+    """Return (total, opened, unopened) amounts from a stock product details response.
+
+    The product's own stock, which is what consuming, opening and inventory change; with
+    `with_children`, a parent product's stock together with that of its child products.
+    """
+    suffix = "_aggregated" if with_children else ""
+    total = float(info.get(f"stock_amount{suffix}") or 0)
+    opened = float(info.get(f"stock_amount_opened{suffix}") or 0)
+    return total, opened, max(total - opened, 0.0)
+
+
+@dataclass
+class ChildStock:
+    """The stock of a parent's active child products: a line each, due dates, units, value."""
+
+    lines: list[str]
+    due: list[str]
+    other_unit: bool
+    value: float = 0.0
+
+
+async def child_stock(
+    client: GrocyClient, parent: dict, children: list[dict] | None = None
+) -> ChildStock:
+    """The stock of each active child product of a parent, their due dates, units and value.
+
+    Grocy gives a parent only the due date, the value and the stock locations of its own
+    stock, so each child is read on its own, in its own stock unit. Inactive children are left
+    out, as Grocy leaves them out of the parent's total (and refuses to give their stock).
+
+    Args:
+        client: Grocy client.
+        parent: Grocy's stock details of the parent product.
+        children: The parent's child product rows, when already read.
+    """
+    parent_unit = (parent.get("product") or {}).get("qu_id_stock")
+    lines: list[str] = []
+    due: list[str] = []
+    other_unit, value = False, 0.0
+    parent_id = (parent.get("product") or {}).get("id")
+    if children is None:
+        children = await client.get_objects("products", f"parent_product_id={parent_id}")
+    active = [child for child in children if str(child.get("active", 1)) != "0"]
+    infos = await asyncio.gather(*(client.get_stock_product(int(child["id"])) for child in active))
+    for child, info in zip(active, infos, strict=True):
+        if str(child.get("qu_id_stock")) != str(parent_unit):
+            other_unit = True
+        total, opened, _ = split_amounts(info)
+        value += float(info.get("stock_value") or 0)
+        unit = (info.get("quantity_unit_stock") or {}).get("name", "")
+        text = f"{format_amount(total)} {unit}".rstrip()
+        if opened:
+            text += f" ({format_amount(opened)} opened)"
+        if total and info.get("next_due_date"):
+            due.append(str(info["next_due_date"])[:10])
+            text += f", next best before {format_due_date(info['next_due_date'])}"
+        lines.append(f"    [{child['id']}] {child.get('name', '?')}: {text}")
+    return ChildStock(lines, due, other_unit, value)
+
+
+def _named(names: dict[str, str], item_id: Any) -> dict | None:
+    """``{"id", "name"}`` of a referenced item, None when nothing is referenced.
+
+    The name is None when the item is not found, so a dangling reference still shows its ID.
+    """
+    if not is_reference_set(item_id):
+        return None
+    return {"id": item_id, "name": names.get(str(item_id))}
+
+
+def _names(items: list[dict]) -> dict[str, str]:
+    return {str(item["id"]): item.get("name") or "" for item in items if "id" in item}
+
+
+async def _no_items() -> list[dict]:
+    return []
+
+
+_FLAGS = (
+    "no_own_stock",
+    "treat_opened_as_out_of_stock",
+    "should_not_be_frozen",
+    "cumulate_min_stock_amount_of_sub_products",
+)
+_BEST_BEFORE_DAYS = (
+    "default_best_before_days",
+    "default_best_before_days_after_open",
+    "default_best_before_days_after_freezing",
+    "default_best_before_days_after_thawing",
+)
+_STOCK_KEYS = (
+    "stock_amount",
+    "stock_amount_opened",
+    "stock_value",
+    "next_due_date",
+    "last_purchased",
+    "last_used",
+)
+
+
+def _stock_data(info: dict, children: ChildStock | None) -> dict:
+    """The stock part of a product's details, from Grocy's stock details of the product.
+
+    For a parent, `children` is the stock of its active child products: the amounts Grocy
+    sums for the parent, and the due date and value that it gives of the parent's own stock
+    only, are given with the children as well, under ``_aggregated``.
+    """
+    stock: dict[str, Any] = {key: info.get(key) for key in _STOCK_KEYS}
+    stock["stock_value"] = tidy_amount(info.get("stock_value"))
+    if children is not None:
+        stock["stock_amount_aggregated"] = info.get("stock_amount_aggregated")
+        stock["stock_amount_opened_aggregated"] = info.get("stock_amount_opened_aggregated")
+        own_due = [str(info["next_due_date"])[:10]] if info.get("next_due_date") else []
+        stock["next_due_date_aggregated"] = min(own_due + children.due, default=None)
+        own_value = float(info.get("stock_value") or 0)
+        stock["stock_value_aggregated"] = tidy_amount(own_value + children.value)
+    factor = tidy_amount(info.get("qu_conversion_factor_price_to_stock"))
+    for key in ("last_price", "avg_price"):
+        price = tidy_amount(info.get(key))
+        stock[key] = price
+        stock[f"{key}_per_price_unit"] = (
+            tidy_amount(price * factor) if price is not None and factor else None
+        )
+    return stock
+
+
+async def product_details_data(
+    client: GrocyClient, product: str, description_format: DescriptionFormat | None = None
+) -> dict:
+    """Return one product's settings, barcodes, unit conversions and stock.
+
+    Each item the product refers to is given as ``{"id", "name"}``; the other settings keep
+    Grocy's field names and values. ``stock`` holds the stock amounts, value, dates and
+    prices, and is None for an inactive product, whose stock Grocy does not give. Grocy keeps
+    prices per stock unit; the price per price unit is derived from them. The description is
+    in `description_format`, Grocy's HTML without one.
+
+    Args:
+        client: Grocy client.
+        product: Product name or ID.
+        description_format: How the description is given: "plain", "markdown" or "html".
+    """
+    product_id = await resolve_product(client, product)
+    record, units_list, barcodes, conversions, children = await asyncio.gather(
+        client.get_object("products", product_id),
+        client.get_objects("quantity_units"),
+        client.get_objects("product_barcodes", f"product_id={product_id}"),
+        client.get_objects("quantity_unit_conversions", f"product_id={product_id}"),
+        client.get_objects("products", f"parent_product_id={product_id}"),
+    )
+    units = _names(units_list)
+    active = is_truthy_value(record.get("active", 1))
+    store_ids = [record.get("shopping_location_id")]
+    store_ids += [barcode.get("shopping_location_id") for barcode in barcodes]
+    parent_id = record.get("parent_product_id")
+
+    async def stock_or_none() -> dict | None:
+        return await client.get_stock_product(product_id) if active else None
+
+    # An active product's stock details name its locations; an inactive one has none.
+    info, location_list, store_list, group_list, parent_list = await asyncio.gather(
+        stock_or_none(),
+        _no_items() if active else client.get_objects("locations"),
+        client.get_objects("shopping_locations")
+        if any(map(is_reference_set, store_ids))
+        else _no_items(),
+        client.get_objects("product_groups")
+        if is_reference_set(record.get("product_group_id"))
+        else _no_items(),
+        client.get_objects("products", f"id={parent_id}")
+        if is_reference_set(parent_id)
+        else _no_items(),
+    )
+    if info is not None:
+        location_list = [
+            item for item in (info.get("location"), info.get("default_consume_location")) if item
+        ]
+    locations, stores = _names(location_list), _names(store_list)
+
+    data: dict[str, Any] = {
+        "id": record.get("id", product_id),
+        "name": record.get("name"),
+        "active": active,
+        "description": record.get("description"),
+        "product_group": _named(_names(group_list), record.get("product_group_id")),
+        "location": _named(locations, record.get("location_id")),
+        "default_consume_location": _named(locations, record.get("default_consume_location_id")),
+        "store": _named(stores, record.get("shopping_location_id")),
+        "parent_product": _named(_names(parent_list), parent_id),
+        "child_products": [
+            {
+                "id": child["id"],
+                "name": child.get("name"),
+                "active": is_truthy_value(child.get("active", 1)),
+                "stock_unit": _named(units, child.get("qu_id_stock")),
+                "due_type": child.get("due_type"),
+            }
+            for child in children
+            if "id" in child
+        ],
+        "stock_unit": _named(units, record.get("qu_id_stock")),
+        "purchase_unit": _named(units, record.get("qu_id_purchase")),
+        "consume_unit": _named(units, record.get("qu_id_consume")),
+        "price_unit": _named(units, record.get("qu_id_price")),
+        "min_stock_amount": record.get("min_stock_amount"),
+        "due_type": record.get("due_type"),
+        **{key: record.get(key) for key in _BEST_BEFORE_DAYS},
+        **{key: is_truthy_value(record.get(key)) for key in _FLAGS},
+        "barcodes": [
+            {
+                "id": barcode.get("id"),
+                "barcode": barcode.get("barcode"),
+                "unit": _named(units, barcode.get("qu_id")),
+                "amount": barcode.get("amount"),
+                "store": _named(stores, barcode.get("shopping_location_id")),
+                "note": barcode.get("note"),
+            }
+            for barcode in barcodes
+        ],
+        "unit_conversions": [
+            {
+                "id": conversion.get("id"),
+                "from_unit": _named(units, conversion.get("from_qu_id")),
+                "to_unit": _named(units, conversion.get("to_qu_id")),
+                "factor": conversion.get("factor"),
+            }
+            for conversion in conversions
+        ],
+        "stock": None,
+    }
+    if info is not None:
+        kids = None
+        if is_truthy_value(info.get("has_childs")):
+            kids = await child_stock(client, info, children)
+        data["stock"] = _stock_data(info, kids)
+    return with_description(data, description_format)
+
+
+def _ref(ref: dict | None, empty: str = "none") -> str:
+    """An item a product refers to, as ``[id] name``."""
+    if ref is None:
+        return empty
+    return f"[{ref['id']}] {ref['name'] if ref.get('name') else '(not found)'}"
+
+
+def _unit_name(ref: dict | None) -> str:
+    if ref is None:
+        return "none"
+    return ref.get("name") or f"unit {ref['id']}"
+
+
+_DUE_TODAY = "stock added without a date is due today"
+
+
+def _days(value: Any, kind: str) -> str:
+    """Default due days of `kind` as Grocy's API applies them.
+
+    Stock added without a date is due after the base days, today with 0, never with -1; added
+    straight into a freezer, after the freezing days instead (today with 0, never with -1).
+    Opening and thawing change the due date only by a positive number of days, opening never
+    to a later date than the stock had, and moving stock into a freezer by a positive number
+    or -1.
+
+    Args:
+        value: The number of days Grocy keeps.
+        kind: "base", "open", "freezing" or "thawing".
+    """
+    days = tidy_amount(value)
+    if days is None:
+        return "unknown"
+    if days > 0 and kind == "open":
+        # opening never moves the due date past the one the stock had
+        return f"{format_amount(days)} days (never later than the date it had)"
+    if days > 0:
+        return f"{format_amount(days)} days"
+    if kind == "base":
+        return "never" if days == -1 else f"0 days ({_DUE_TODAY})"
+    if kind == "freezing" and days == -1:
+        return "never"
+    if kind == "freezing" and days == 0:
+        return (
+            "unchanged on moving to a freezer; stock added straight into a freezer without a "
+            "date is due today"
+        )
+    return "unchanged"
+
+
+def _price(data: dict, key: str) -> str:
+    stock = data["stock"]
+    per_stock = stock.get(key)
+    if per_stock is None:
+        return "unknown"
+    text = f"{format_amount(per_stock)} per {_unit_name(data['stock_unit'])}"
+    per_price = stock.get(f"{key}_per_price_unit")
+    price_unit = data.get("price_unit")
+    if per_price is not None and price_unit and price_unit != data.get("stock_unit"):
+        text = f"{format_amount(per_price)} per {_unit_name(price_unit)} ({text})"
+    return text
+
+
+def _amount(value: Any) -> str:
+    return format_amount(tidy_amount(value) or 0)
+
+
+def _barcode_line(barcode: dict) -> str:
+    parts = []
+    amount = tidy_amount(barcode.get("amount"))
+    if amount is not None:
+        parts.append(f"{format_amount(amount)} {_unit_name(barcode.get('unit'))}")
+    elif barcode.get("unit"):
+        parts.append(f"unit {_unit_name(barcode.get('unit'))}")
+    if barcode.get("store"):
+        parts.append(f"store {_ref(barcode['store'])}")
+    if barcode.get("note"):
+        parts.append(f"note: {barcode['note']}")
+    details = f": {', '.join(parts)}" if parts else ""
+    return f"    {barcode.get('barcode')}{details}"
+
+
+def _conversion_line(conversion: dict) -> str:
+    factor = tidy_amount(conversion.get("factor"))
+    shown = format_amount(factor) if factor is not None else "?"
+    return (
+        f"    1 {_unit_name(conversion.get('from_unit'))} = {shown} "
+        f"{_unit_name(conversion.get('to_unit'))}"
+    )
+
+
+_FLAG_TEXT = {
+    "no_own_stock": "no stock of its own (only its child products hold stock)",
+    "treat_opened_as_out_of_stock": "opened stock counts as out of stock for the minimum",
+    "should_not_be_frozen": "should not be frozen",
+    "cumulate_min_stock_amount_of_sub_products": (
+        "its child products' min stock amounts count towards its own"
+    ),
+}
+
+
+def _stock_lines(data: dict) -> list[str]:
+    stock, unit = data["stock"], _unit_name(data["stock_unit"])
+    due = "expiration" if str(data.get("due_type")) == "2" else "best before"
+    if "stock_amount_aggregated" in stock:
+        in_stock = (
+            f"{_amount(stock['stock_amount_aggregated'])} {unit} with its child products "
+            f"({_amount(stock['stock_amount'])} of its own)"
+        )
+        opened = _amount(stock["stock_amount_opened_aggregated"])
+    else:
+        in_stock = f"{_amount(stock['stock_amount'])} {unit}"
+        opened = _amount(stock["stock_amount_opened"])
+    lines = [f"  In stock: {in_stock}", f"  Opened: {opened}"]
+    parent_unit = data["stock_unit"]
+    if any(
+        child["active"] and child["stock_unit"] != parent_unit for child in data["child_products"]
+    ):
+        lines.append(other_unit_note(unit))
+    if "stock_amount_aggregated" in stock:
+        # a child's date may be of the other due type than the parent's
+        if any(
+            child["active"] and str(child.get("due_type")) != str(data.get("due_type"))
+            for child in data["child_products"]
+        ):
+            due = "due date"
+        next_due = str(stock.get("next_due_date_aggregated") or "")[:10]
+        value = (
+            f"{_amount(stock['stock_value_aggregated'])} with its child products "
+            f"({_amount(stock['stock_value'])} of its own)"
+        )
+    else:
+        next_due = str(stock.get("next_due_date") or "")[:10]
+        value = _amount(stock["stock_value"])
+    lines += [
+        f"  Next {due}: {format_due_date(next_due) if next_due else 'none'}",
+        f"  Stock value: {value}",
+        f"  Last price: {_price(data, 'last_price')}",
+        f"  Average price: {_price(data, 'avg_price')}",
+        f"  Last purchased: {str(stock['last_purchased'] or 'never')[:10]}",
+        f"  Last used: {str(stock['last_used'] or 'never')[:10]}",
+    ]
+    return lines
+
+
+async def product_details(
+    client: GrocyClient, product: str, description_format: DescriptionFormat = "plain"
+) -> str:
+    """Return one product's settings, barcodes, unit conversions and stock as text.
+
+    The description comes last, unindented and in `description_format`.
+
+    Args:
+        client: Grocy client.
+        product: Product name or ID.
+        description_format: How the description is shown: "plain", "markdown" or "html".
+    """
+    data = await product_details_data(client, product)
+    stock_unit = _unit_name(data["stock_unit"])
+    due = "expiration" if str(data.get("due_type")) == "2" else "best-before"
+    flags = [text for key, text in _FLAG_TEXT.items() if data[key]]
+    lines = [
+        f"Product: {_ref(data)}",
+        f"  Active: {'yes' if data['active'] else 'no'}",
+        f"  Product group: {_ref(data['product_group'])}",
+        f"  Default location: {_ref(data['location'])}",
+        f"  Default consume location: {_ref(data['default_consume_location'])}",
+        f"  Default store: {_ref(data['store'])}",
+    ]
+    if data["parent_product"]:
+        lines.append(f"  Parent product: {_ref(data['parent_product'])}")
+    lines += [
+        (
+            f"  Units: stock {stock_unit}, purchase {_unit_name(data['purchase_unit'])}, "
+            f"consume {_unit_name(data['consume_unit'])}, "
+            f"price {_unit_name(data['price_unit'])}"
+        ),
+        f"  Min stock amount: {_amount(data['min_stock_amount'])} {stock_unit}",
+        f"  Default {due} days: {_days(data['default_best_before_days'], 'base')}",
+        (
+            f"  Default {due} days after opening: "
+            f"{_days(data['default_best_before_days_after_open'], 'open')}"
+        ),
+        (
+            f"  Default {due} days after freezing: "
+            f"{_days(data['default_best_before_days_after_freezing'], 'freezing')}"
+        ),
+        (
+            f"  Default {due} days after thawing: "
+            f"{_days(data['default_best_before_days_after_thawing'], 'thawing')}"
+        ),
+        f"  Settings for stock, minimums and freezing: {'; '.join(flags) if flags else 'none'}",
+    ]
+    if data["stock"] is None:
+        lines.append("  Stock, prices and dates: not given by Grocy for an inactive product")
+    else:
+        lines += _stock_lines(data)
+    if data["barcodes"]:
+        lines += ["  Barcodes:", *map(_barcode_line, data["barcodes"])]
+    else:
+        lines.append("  Barcodes: none")
+    if data["unit_conversions"]:
+        lines += [
+            "  Unit conversions of this product:",
+            *map(_conversion_line, data["unit_conversions"]),
+        ]
+    if data["child_products"]:
+        lines.append("  Child products:")
+        for child in data["child_products"]:
+            state = "" if child["active"] else " (inactive)"
+            lines.append(f"    {_ref(child)}{state}")
+    description = description_from_grocy(data["description"], description_format)
+    if description:
+        lines += ["  Description:", description]
+    return "\n".join(lines)
