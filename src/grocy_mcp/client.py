@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import logging
 import re
 import ssl
 from collections.abc import Sequence
@@ -16,6 +17,7 @@ import httpx
 
 from grocy_mcp.exceptions import (
     GrocyAuthError,
+    GrocyError,
     GrocyNotFoundError,
     GrocyServerError,
     GrocyValidationError,
@@ -30,6 +32,17 @@ _RETRY_BACKOFF = 1.0
 _MAYBE_APPLIED = (
     "The action may still have been carried out; check the current state before trying again."
 )
+
+# Grocy's setting "add products below their minimum stock to the shopping list" runs after a
+# consume, an open, an inventory that lowers the amount and a change of a product has been saved.
+# When the list it names was deleted, Grocy answers the saved write with this error. None of these
+# requests names a list itself, so there the error always means that the write was saved.
+NO_AUTO_LIST = "Shopping list does not exist"
+_AUTO_LIST_HINT = (
+    "Grocy saved this, but could not add products below their minimum stock to the shopping list: "
+    "the list chosen for that in Grocy's stock settings does not exist. Choose another one there."
+)
+_log = logging.getLogger(__name__)
 
 # The Grocy version last seen per Grocy (its API base URL), for `require_version`. A version new
 # enough for a tool is not asked again; an older one is asked again on the next call, so an
@@ -192,6 +205,21 @@ class GrocyClient:
             self._raise_for_status(resp)
             return resp
 
+    async def _write(self, method: str, path: str, data: dict) -> Any:
+        """Send a write that Grocy's automatic shopping list follows, and return its answer.
+
+        The write is done when only that step failed (see `NO_AUTO_LIST`): it is then logged and
+        None returned, since an error would invite a retry that books a second time.
+        """
+        try:
+            resp = await self._request(method, path, json=data)
+        except GrocyValidationError as e:
+            if NO_AUTO_LIST not in str(e):
+                raise
+            _log.warning("%s", _AUTO_LIST_HINT)
+            return None
+        return self._json(resp, required=False)
+
     @staticmethod
     def _json(resp: httpx.Response, *, required: bool = True) -> Any:
         """Decode a JSON body; an unreadable one becomes a GrocyServerError, not a raw
@@ -271,11 +299,31 @@ class GrocyClient:
         return self._json(resp)
 
     async def create_object(self, entity: str, data: dict) -> int:
-        resp = await self._request("POST", f"/objects/{entity}", json=data)
+        try:
+            resp = await self._request("POST", f"/objects/{entity}", json=data)
+        except GrocyValidationError as e:
+            if entity != "products" or not data or NO_AUTO_LIST not in str(e):
+                raise
+            # Grocy's answer lacks the new ID here; product names are unique, so this is it
+            # (an empty record creates nothing, though the list step runs, and is an error)
+            try:
+                newest = await self.get_objects("products", order="id:desc", limit=1)
+            except GrocyError:
+                newest = []
+            if not newest or newest[0].get("name") != data.get("name"):
+                raise GrocyValidationError(
+                    f"The product was created. {_AUTO_LIST_HINT} Do not create it again; "
+                    "product_list gives its ID."
+                ) from e
+            _log.warning("%s", _AUTO_LIST_HINT)
+            return newest[0]["id"]
         return self._json(resp)["created_object_id"]
 
     async def update_object(self, entity: str, obj_id: int, data: dict) -> None:
-        await self._request("PUT", f"/objects/{entity}/{obj_id}", json=data)
+        if entity == "products":
+            await self._write("PUT", f"/objects/{entity}/{obj_id}", data)
+        else:
+            await self._request("PUT", f"/objects/{entity}/{obj_id}", json=data)
 
     async def delete_object(self, entity: str, obj_id: int) -> None:
         await self._request("DELETE", f"/objects/{entity}/{obj_id}")
@@ -305,8 +353,7 @@ class GrocyClient:
 
     async def consume_stock(self, product_id: int, amount: float, **kwargs: Any) -> Any:
         data = {"amount": amount, **kwargs}
-        resp = await self._request("POST", f"/stock/products/{product_id}/consume", json=data)
-        return self._json(resp, required=False)
+        return await self._write("POST", f"/stock/products/{product_id}/consume", data)
 
     async def get_stock_entries(self, product_id: int) -> list[dict]:
         resp = await self._request("GET", f"/stock/products/{product_id}/entries")
@@ -352,13 +399,11 @@ class GrocyClient:
 
     async def inventory_stock(self, product_id: int, new_amount: float, **kwargs: Any) -> Any:
         data = {"new_amount": new_amount, **kwargs}
-        resp = await self._request("POST", f"/stock/products/{product_id}/inventory", json=data)
-        return self._json(resp, required=False)
+        return await self._write("POST", f"/stock/products/{product_id}/inventory", data)
 
     async def open_stock(self, product_id: int, amount: float = 1) -> Any:
         data = {"amount": amount}
-        resp = await self._request("POST", f"/stock/products/{product_id}/open", json=data)
-        return self._json(resp, required=False)
+        return await self._write("POST", f"/stock/products/{product_id}/open", data)
 
     async def get_volatile_stock(self, due_soon_days: int | None = None) -> dict:
         params = {"due_soon_days": due_soon_days} if due_soon_days is not None else None

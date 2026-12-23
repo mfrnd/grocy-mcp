@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from grocy_mcp.client import GrocyClient
+from grocy_mcp.client import NO_AUTO_LIST, GrocyClient
 from grocy_mcp.core.descriptions import (
     LIST_DESCRIPTION_LENGTH,
     DescriptionFormat,
@@ -13,6 +13,7 @@ from grocy_mcp.core.descriptions import (
     list_lines,
     with_description,
 )
+from grocy_mcp.core.locks import keyed_lock, new_registry
 from grocy_mcp.core.meal_plan import (
     RERUN,
     Household,
@@ -21,9 +22,24 @@ from grocy_mcp.core.meal_plan import (
     shopping_actions,
     workflow_meal_plan_shopping_apply_data,
 )
+from grocy_mcp.core.products import is_truthy_value
 from grocy_mcp.core.resolve import resolve_product, resolve_recipe
-from grocy_mcp.core.utils import format_amount, id_as_text, tidy_amount
-from grocy_mcp.exceptions import GrocyError, GrocyResolveError, GrocyValidationError
+from grocy_mcp.core.stock import require_own_stock
+from grocy_mcp.core.utils import (
+    format_amount,
+    id_as_text,
+    newest_id,
+    tidy_amount,
+)
+from grocy_mcp.exceptions import (
+    GrocyAuthError,
+    GrocyError,
+    GrocyResolveError,
+    GrocyServerError,
+    GrocyValidationError,
+)
+
+_recipe_locks = new_registry()
 
 
 async def recipe_list(
@@ -187,6 +203,11 @@ async def recipe_consume(client: GrocyClient, recipe: str, allow_partial: bool =
     so ingredients that draw on the same stock (one product in two rows, a parent product and
     its child) can each pass and still be short together. The check and the consume are two
     requests: stock that changes in between is consumed as Grocy does it.
+
+    Grocy deducts the ingredients first and then books the product the recipe produces, and does
+    not bring them back when that fails. A product it never books, inactive or without stock of
+    its own, is refused before anything is deducted; after any other failure the error says that
+    the ingredients are gone, so that nobody consumes the recipe a second time.
     """
     recipe_id = await resolve_recipe(client, recipe)
     record = await client.get_recipe(recipe_id)
@@ -204,10 +225,45 @@ async def recipe_consume(client: GrocyClient, recipe: str, allow_partial: bool =
     if record.get("product_id") and record.get("type", "normal") == "normal":
         # read before the consume: a failed read afterwards would report a done consume as failed
         product = await client.get_object("products", int(record["product_id"]))
+        if not is_truthy_value(product.get("active", 1)):
+            raise GrocyValidationError(
+                f"Recipe '{name}' was not consumed: it produces '{product.get('name')}', which is "
+                "inactive, so Grocy could not book it. Nothing was deducted. Activate the product "
+                "or remove it from the recipe first."
+            )
+        require_own_stock(product)
         servings = format_amount(float(record.get("desired_servings") or 1))
         produced = f"Grocy booked {servings} of '{product.get('name')}', which it produces."
 
-    await client.consume_recipe(recipe_id)
+    async with keyed_lock(_recipe_locks, recipe_id):
+        booking = ("stock_log", f"recipe_id={recipe_id}")
+        before = await newest_id(client, *booking)
+        try:
+            await client.consume_recipe(recipe_id)
+        except (GrocyValidationError, GrocyServerError) as error:
+            try:
+                deducted = await newest_id(client, *booking) != before
+            except GrocyError:
+                raise type(error)(
+                    f"{error} Whether Grocy deducted the ingredients of recipe '{name}' all the "
+                    "same could not be checked; see stock_journal before trying again."
+                ) from error
+            if deducted:
+                raise type(error)(
+                    f"The ingredients of recipe '{name}' were deducted, but Grocy then failed: "
+                    f"{error} Do not consume it again. If it produces a product, check in "
+                    "stock_journal whether and how much of it was booked, and add the rest with "
+                    "stock_add."
+                ) from error
+            if NO_AUTO_LIST in str(error):
+                # Here the list comes before the end of the transaction, which is rolled back
+                raise type(error)(
+                    f"Recipe '{name}' was not consumed and nothing was deducted: Grocy could not "
+                    "add products below their minimum stock to the shopping list, as the list "
+                    "chosen for that in Grocy's stock settings does not exist. Choose another one "
+                    "there."
+                ) from error
+            raise
 
     if short:
         lines = [f"Recipe '{name}' consumed with what was in stock; short: {', '.join(short)}."]
@@ -371,7 +427,8 @@ async def recipe_create(
     """Create a new recipe with optional ingredients.
 
     Ingredients are dicts with 'product_id' and 'amount' keys; the description is given in
-    `description_format`.
+    `description_format`. An ingredient Grocy refuses does not keep the others out; the error
+    names it and says that the recipe exists.
     """
     recipe_data: dict = {"name": name}
     if description:
@@ -379,14 +436,56 @@ async def recipe_create(
 
     recipe_id = await client.create_object("recipes", recipe_data)
 
-    ingredient_count = 0
-    if ingredients:
-        for ingredient in ingredients:
-            pos_data = {"recipe_id": recipe_id, **ingredient}
-            await client.create_object("recipes_pos", pos_data)
-            ingredient_count += 1
+    positions = [
+        (f"product {ingredient.get('product_id', '?')}", {"recipe_id": recipe_id, **ingredient})
+        for ingredient in ingredients or []
+    ]
+    return await _add_ingredients(client, name, recipe_id, positions)
 
-    return f"Recipe '{name}' created (ID {recipe_id}) with {ingredient_count} ingredient(s)."
+
+async def _add_ingredients(
+    client: GrocyClient, name: str, recipe_id: int, positions: list[tuple[str, dict]]
+) -> str:
+    """Add the ingredients of a recipe just created.
+
+    Raises:
+        GrocyValidationError: An ingredient is missing. The message says that the recipe exists
+            and which ingredients Grocy refused, which it may have added and which were not tried.
+    """
+    added = 0
+    refused: list[str] = []
+    unsure = ""
+    not_tried: list[str] = []
+    for index, (label, position) in enumerate(positions):
+        try:
+            await client.create_object("recipes_pos", position)
+            added += 1
+        except (GrocyAuthError, GrocyServerError) as exc:
+            # The next ones would fail too, each perhaps after a timeout
+            if isinstance(exc, GrocyServerError):
+                unsure = f"{label} ({exc})"
+            else:
+                refused.append(f"{label} ({exc})")
+            not_tried = [later for later, _ in positions[index + 1 :]]
+            break
+        except GrocyError as exc:
+            refused.append(f"{label} ({exc})")
+
+    result = f"Recipe '{name}' created (ID {recipe_id}) with {added} ingredient(s)."
+    if not refused and not unsure:
+        return result
+    lines = [result]
+    if refused:
+        lines.append(f"Failed ingredients: {', '.join(refused)}.")
+    if unsure:
+        lines.append(f"Not confirmed: {unsure}. See recipe_details for whether it was added.")
+    if not_tried:
+        lines.append(f"Not tried: {', '.join(not_tried)}.")
+    lines.append(
+        "Add what is missing with recipe_add_ingredient; creating the recipe again would make a "
+        "second one."
+    )
+    raise GrocyValidationError("\n".join(lines))
 
 
 async def recipe_create_by_name(
@@ -428,20 +527,11 @@ async def recipe_create_by_name(
 
     recipe_id = await client.create_object("recipes", recipe_data)
 
-    ingredient_count = 0
-    failed: list[str] = []
-    for product_name, product_id, amount in resolved:
-        try:
-            pos_data = {"recipe_id": recipe_id, "product_id": product_id, "amount": amount}
-            await client.create_object("recipes_pos", pos_data)
-            ingredient_count += 1
-        except GrocyError as exc:
-            failed.append(f"{product_name} ({exc})")
-
-    result = f"Recipe '{name}' created (ID {recipe_id}) with {ingredient_count} ingredient(s)."
-    if failed:
-        result += f"\nFailed ingredients: {', '.join(failed)}"
-    return result
+    positions = [
+        (label, {"recipe_id": recipe_id, "product_id": product_id, "amount": amount})
+        for label, product_id, amount in resolved
+    ]
+    return await _add_ingredients(client, name, recipe_id, positions)
 
 
 async def recipe_update(

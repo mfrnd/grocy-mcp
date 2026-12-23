@@ -1111,7 +1111,8 @@ def create_mcp_server(
         product and its child) can each pass and still be short together.
         recipe_consume_preview shows what would be deducted. An ingredient set in Grocy not
         to be checked for stock never refuses; the result names it. When the recipe produces
-        a product, Grocy books it, and the result says so.
+        a product, Grocy books it, and the result says so. When that product is inactive or
+        set to have no stock of its own, nothing is consumed.
 
         Args:
             recipe: Recipe name (e.g. "Spaghetti Bolognese") or numeric recipe ID.
@@ -1441,7 +1442,9 @@ def create_mcp_server(
     ) -> str:
         """Mark a chore as done.
 
-        This records an execution and advances the next scheduled time from it.
+        This records an execution and advances the next scheduled time from it. A chore that
+        consumes a product takes it from stock; if too little is there, Grocy consumes nothing but
+        records the chore as done all the same, and the error says so.
 
         Args:
             chore: Chore name (e.g. "Vacuum living room") or numeric chore ID.

@@ -14,6 +14,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the second of two equal adds of 1 took both away, and undoing an add of 5 of which 2 were
   consumed took 3, while the reply (also of `grocy stock undo`) was only "Undid booking 17". It
   now gives the amount removed, and how to correct it
+- **`chore_execute` says when a failed chore was recorded as done**: Grocy records the execution
+  before it consumes the chore's product, and keeps it when that fails, such as when too little is
+  in stock. `chore_execute` (and `grocy chore execute`) gave only Grocy's error, so that trying
+  again recorded the chore a second time. The error now says that it was recorded, and where to see
+  whether the product was consumed. `chore_undo` says in the same way when a failed undo was saved
+- **`recipe_consume` says when the ingredients are gone although it failed**: Grocy deducts the
+  ingredients and then books the product the recipe produces. When that failed, `recipe_consume`
+  (and `grocy recipe consume`) gave only Grocy's error, so that trying again deducted them a second
+  time. A recipe that produces an inactive product is now refused before anything is deducted, and
+  after another failure the error says that the ingredients were deducted
+- **A booking is no longer reported as failed when only the automatic shopping list failed**: Grocy
+  can add products below their minimum stock to a shopping list after a consume, an open, a lower
+  inventory and a change of a product. When that list was deleted, it saves the write and answers
+  "Shopping list does not exist", so `stock_consume`, `stock_open`, `stock_inventory`,
+  `workflow_stock_apply` and creating or updating a product reported a failure, and trying again
+  booked a second time. They now succeed, with a warning about the setting in the log. Grocy does
+  not consume a recipe then, and `recipe_consume` names the setting
+- **`stock_open` says when Grocy opened units before it failed**: Grocy opens the units and then
+  moves them to the default consume location, where the product is set so. When that location was
+  deactivated, `stock_open` said that Grocy refused, and trying again opened more. It now says how
+  many were opened, `workflow_stock_apply` marks the action as partly applied, and Grocy's reason
+  for refusing an open is given, also by `stock_inventory`
+- **`recipe_create` names the ingredients Grocy refused**: when an ingredient failed, such as for an
+  unknown field, `recipe_create` (and `grocy recipe create`) stopped with Grocy's error and did not
+  say that the recipe existed with the ingredients before it, so that trying again made a second
+  one. It now adds the others, and the error names the failed ones and says that the recipe exists.
+  `recipe_create_by_name` said so too, but as an ordinary reply; it is an error now as well
+- **Adding to a product without stock of its own leaves no booking behind**: Grocy writes the
+  booking to the journal before it refuses the stock entry of a product set to have no stock of its
+  own. `stock_add`, a higher `stock_inventory`, `workflow_stock_intake_apply` and `recipe_consume`
+  for a recipe that produces such a product now refuse it before anything is booked.
+  `stock_transfer` refuses to move a part of what such a product still holds, as Grocy lost that
+  part
 
 ## [0.5.0] - 2026-12-23
 

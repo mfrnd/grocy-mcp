@@ -15,12 +15,19 @@ from grocy_mcp.core.stock import (
     stock_expiring,
     stock_info,
     stock_inventory,
+    stock_inventory_outcome,
     stock_open,
+    stock_open_outcome,
     stock_overview,
     stock_search,
     stock_transfer,
 )
-from grocy_mcp.exceptions import GrocyNotFoundError, GrocyResolveError, GrocyValidationError
+from grocy_mcp.exceptions import (
+    GrocyNotFoundError,
+    GrocyResolveError,
+    GrocyServerError,
+    GrocyValidationError,
+)
 
 
 @pytest.fixture
@@ -253,18 +260,85 @@ async def test_stock_open_already_open_is_refused_without_calling_api(mock_clien
     mock_client.open_stock.assert_not_called()
 
 
-async def test_stock_open_refused_by_grocy_is_refused_without_its_detail(mock_client):
+async def test_a_product_without_own_stock_is_refused_before_grocy_logs_a_booking(mock_client):
+    info = _info(0, 0)
+    info["product"]["no_own_stock"] = 1
+    mock_client.get_stock_product.return_value = info
+    with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
+        for attempt in (
+            stock_add(mock_client, "Cheese", 1),
+            stock_inventory(mock_client, "Cheese", 2),
+        ):
+            with pytest.raises(GrocyValidationError, match="no stock of its own"):
+                await attempt
+    mock_client.add_stock.assert_not_called()
+    mock_client.inventory_stock.assert_not_called()
+
+
+@pytest.mark.parametrize(("amount", "moved"), [(5, True), (2, False)])
+async def test_part_of_a_product_without_own_stock_is_not_moved_as_grocy_would_lose_it(
+    mock_client, amount, moved
+):
+    info = _info(5, 0)
+    info["product"]["no_own_stock"] = 1
+    mock_client.get_stock_product.return_value = info
+    mock_client.get_stock_locations.return_value = [
+        {"location_id": 2, "location_name": "Fridge", "amount": 5}
+    ]
+    with (
+        patch("grocy_mcp.core.stock.resolve_product", return_value=1),
+        patch("grocy_mcp.core.stock.resolve_location", return_value=3),
+    ):
+        if moved:
+            await stock_transfer(mock_client, "Cheese", amount, "Freezer")
+        else:
+            with pytest.raises(GrocyValidationError, match="move all 5"):
+                await stock_transfer(mock_client, "Cheese", amount, "Freezer")
+    assert mock_client.transfer_stock.called is moved
+
+
+async def test_stock_open_says_what_grocy_opened_before_it_failed(mock_client):
+    mock_client.get_stock_product.side_effect = [_info(5, 1), _info(5, 2)]
+    mock_client.open_stock.side_effect = GrocyValidationError("Destination location is gone")
+    with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
+        outcome = await stock_open_outcome(mock_client, "Milk", 3)
+    assert (outcome.ok, outcome.partial) == (False, True)
+    assert "Opened 1 of" in outcome.message and "Destination location is gone" in outcome.message
+
+
+@pytest.mark.parametrize("error", [GrocyValidationError, GrocyServerError])
+async def test_stock_inventory_says_when_it_cannot_check_what_was_opened(mock_client, error):
+    mock_client.get_stock_product.side_effect = [_info(5, 1), _info(5, 1), GrocyServerError("down")]
+    mock_client.open_stock.side_effect = error("Destination location is gone")
+    with (
+        patch("grocy_mcp.core.stock.resolve_product", return_value=1),
+        pytest.raises(error, match="is gone Whether it opened some of the 2 all the same could"),
+    ):
+        await stock_inventory(mock_client, "Milk", 5, opened_amount=3)
+
+
+@pytest.mark.parametrize("error", [GrocyValidationError, GrocyServerError])
+async def test_stock_inventory_says_what_grocy_opened_before_it_failed(mock_client, error):
+    mock_client.get_stock_product.side_effect = [_info(5, 1), _info(5, 1), _info(5, 3)]
+    mock_client.open_stock.side_effect = error("Destination location is gone")
+    with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
+        outcome = await stock_inventory_outcome(mock_client, "Milk", 5, opened_amount=3)
+    assert (outcome.ok, outcome.partial) == (False, True)
+    assert "Of the 2 to open, 2 were opened before Grocy failed: Destination" in outcome.message
+
+
+async def test_stock_open_refused_by_grocy_gives_its_reason(mock_client):
     from grocy_mcp.exceptions import GrocyValidationError
 
     mock_client.get_stock_product.return_value = _info(2, 0)
-    mock_client.open_stock.side_effect = GrocyValidationError("Validation error: SQL boom")
+    mock_client.open_stock.side_effect = GrocyValidationError("Product can't be opened")
     with (
         patch("grocy_mcp.core.stock.resolve_product", return_value=7),
         pytest.raises(GrocyValidationError) as refused,
     ):
         await stock_open(mock_client, "Minced beef", 1.0)
-    assert "SQL" not in str(refused.value)
-    assert "Minced beef" in str(refused.value)
+    assert "refused to open 1 of 'Minced beef'" in str(refused.value)
+    assert "Product can't be opened" in str(refused.value)
 
 
 async def test_stock_levels_includes_zero_stock_and_filters(mock_client):
@@ -816,7 +890,7 @@ async def test_stock_inventory_reports_actual_split_when_opening_fails(mock_clie
         await stock_inventory(mock_client, "Milk", 2.0, opened_amount=1)
     assert "unopened 2, opened 0" in str(error.value)
     assert "inventory was applied" in str(error.value)
-    assert "boom" not in str(error.value)
+    assert "boom" in str(error.value)
 
 
 async def test_stock_inventory_rereads_split_after_opening(mock_client):

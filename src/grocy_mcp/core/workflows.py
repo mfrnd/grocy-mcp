@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 from collections import defaultdict
 from typing import Literal, cast
 
@@ -442,18 +441,24 @@ async def workflow_shopping_reconcile_apply(
 
 _MAX_STOCK_ACTIONS = 100
 _STOCK_ACTIONS = ("consume", "open", "inventory", "transfer")
-_GROCY_ERROR = re.compile(r'\{"error_message":\s*("(?:[^"\\]|\\.)*")')
+_GROCY_ERROR = '{"error_message":'
 
 
 def _short_error(error: Exception) -> str:
-    """Strip Grocy's JSON wrapper so a failed action reads as one plain sentence."""
-    match = _GROCY_ERROR.search(str(error))
-    if match:
-        try:
-            return json.loads(match.group(1))
-        except json.JSONDecodeError:
-            pass
-    return str(error)
+    """Strip Grocy's JSON wrapper so a failed action reads as plain text.
+
+    What this package says around Grocy's message stays: it can tell what was written.
+    """
+    text = str(error)
+    start = text.find(_GROCY_ERROR)
+    if start < 0:
+        return text
+    try:
+        body, end = json.JSONDecoder().raw_decode(text, start)
+    except json.JSONDecodeError:
+        return text
+    before = text[:start].removesuffix("Validation error: ")
+    return f"{before}{body['error_message']}{text[end:]}"
 
 
 _stock_action_adapter: TypeAdapter = TypeAdapter(StockAction)
