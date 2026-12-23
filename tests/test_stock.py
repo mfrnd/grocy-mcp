@@ -1,6 +1,7 @@
 """Tests for the stock core module."""
 
 import asyncio
+import json
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -19,7 +20,7 @@ from grocy_mcp.core.stock import (
     stock_search,
     stock_transfer,
 )
-from grocy_mcp.exceptions import GrocyNotFoundError, GrocyValidationError
+from grocy_mcp.exceptions import GrocyNotFoundError, GrocyResolveError, GrocyValidationError
 
 
 @pytest.fixture
@@ -371,6 +372,14 @@ async def test_stock_add_rejects_location_and_location_id_together(mock_client):
     mock_client.add_stock.assert_not_called()
 
 
+async def test_stock_add_rejects_store_and_store_id_together(mock_client):
+    with pytest.raises(GrocyValidationError, match="either shopping_location or"):
+        await stock_add(
+            mock_client, "Beef", 1.0, shopping_location="Market", shopping_location_id=2
+        )
+    mock_client.add_stock.assert_not_called()
+
+
 async def test_stock_add_rejects_bad_purchased_date(mock_client):
     from grocy_mcp.exceptions import GrocyValidationError
 
@@ -576,6 +585,10 @@ async def test_stock_inventory_says_the_details_were_not_used_unless_it_adds_sto
         ({"price": float("nan")}, "price"),
         ({"best_before_date": "2027-1-31"}, "best_before_date must be formatted as YYYY-MM-DD"),
         ({"location": "Freezer", "location_id": 4}, "either location or location_id"),
+        (
+            {"shopping_location": "Market", "shopping_location_id": 2},
+            "either shopping_location or shopping_location_id",
+        ),
     ],
 )
 async def test_stock_inventory_refuses_bad_details_before_any_request(
@@ -599,6 +612,11 @@ async def test_stock_inventory_refuses_bad_details_before_any_request(
             "Location 999 does not exist",
         ),
         (
+            lambda c: stock_add(c, "1", 1.0, location=" 999 "),
+            "/objects/locations/999",
+            "Location 999 does not exist",
+        ),
+        (
             lambda c: stock_add(c, "1", 1.0, shopping_location_id=999),
             "/objects/shopping_locations/999",
             r"Store \(shopping location\) 999 does not exist",
@@ -613,8 +631,20 @@ async def test_stock_inventory_refuses_bad_details_before_any_request(
             "/objects/shopping_locations/999",
             r"Store \(shopping location\) 999 does not exist",
         ),
+        (
+            lambda c: stock_inventory(c, "1", 5.0, shopping_location=" 999 "),
+            "/objects/shopping_locations/999",
+            r"Store \(shopping location\) 999 does not exist",
+        ),
     ],
-    ids=["add-location", "add-store", "inventory-location", "inventory-store"],
+    ids=[
+        "add-location",
+        "add-location-as-spaced-digits",
+        "add-store",
+        "inventory-location",
+        "inventory-store",
+        "inventory-store-as-spaced-digits",
+    ],
 )
 async def test_new_stock_is_not_booked_to_a_location_or_store_that_does_not_exist(
     base_url, api_key, mock_api, book, unknown, message
@@ -641,6 +671,56 @@ async def test_a_location_found_by_name_is_not_looked_up_again(base_url, api_key
         ):
             await stock_add(client, "1", 1.0, location="Freezer")
     assert add.called
+
+
+_STORES = [{"id": 1, "name": "Local Supermarket"}, {"id": 2, "name": "Farmers Market"}]
+
+
+@pytest.mark.parametrize(
+    ("book", "route", "amounts"),
+    [
+        (
+            lambda c: stock_add(c, "1", 1.0, shopping_location="farmers  market"),
+            "/stock/products/1/add",
+            [],
+        ),
+        (
+            lambda c: stock_inventory(c, "1", 5.0, shopping_location="Farmers Market"),
+            "/stock/products/1/inventory",
+            [3, 5],
+        ),
+    ],
+    ids=["add", "inventory"],
+)
+async def test_a_store_found_by_name_is_booked_by_its_id_and_not_looked_up_again(
+    base_url, api_key, mock_api, book, route, amounts
+):
+    # no route for /objects/shopping_locations/2: a second lookup would fail the test
+    mock_api.get("/objects/shopping_locations").mock(return_value=httpx.Response(200, json=_STORES))
+    if amounts:  # the inventory reads the amount before and after
+        mock_api.get("/stock/products/1").mock(
+            side_effect=[
+                httpx.Response(200, json={"stock_amount": a, "stock_amount_opened": 0})
+                for a in amounts
+            ]
+        )
+    write = mock_api.post(route).mock(return_value=httpx.Response(200, json=[]))
+    async with GrocyClient(base_url, api_key) as client:
+        with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
+            await book(client)
+    assert json.loads(write.calls.last.request.content)["shopping_location_id"] == 2
+
+
+async def test_a_store_name_that_matches_none_is_refused_with_candidates(
+    base_url, api_key, mock_api
+):
+    mock_api.get("/objects/shopping_locations").mock(return_value=httpx.Response(200, json=_STORES))
+    async with GrocyClient(base_url, api_key) as client:
+        with (
+            patch("grocy_mcp.core.stock.resolve_product", return_value=1),
+            pytest.raises(GrocyResolveError, match=r"No store is named 'Farmers'.*\(2\)"),
+        ):
+            await stock_add(client, "1", 1.0, shopping_location="Farmers")
 
 
 class _FakeStockClient:

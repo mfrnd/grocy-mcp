@@ -34,9 +34,12 @@ _SINGULAR = {
     "recipes": "recipe",
     "chores": "chore",
     "locations": "location",
+    "shopping_locations": "store",
     "batteries": "battery",
     "equipment": "equipment item",
 }
+# Where the entity's name does not read as its plural
+_PLURAL = {"shopping_locations": "stores", "equipment": "equipment items"}
 
 # While set, a name with no exact match resolves to its single best candidate, and each pick is
 # told to this function before the tool goes on. Only the CLI sets it, for one command.
@@ -188,7 +191,8 @@ async def resolve_entity(
         return (exact[0] if len(exact) == 1 else verbatim[0]).item["id"]
     if exact:
         raise GrocyResolveError(
-            f"{len(exact)} {entity} are named '{query}': {_listed(exact)}. Give the ID."
+            f"{len(exact)} {_PLURAL.get(entity, entity.replace('_', ' '))} are named '{query}': "
+            f"{_listed(exact)}. Give the ID."
         )
     if not candidates:
         raise GrocyResolveError(f"No {singular} is named '{query}', and no name is like it.")
@@ -230,6 +234,10 @@ async def resolve_chore(client: GrocyClient, name_or_id: str) -> int:
 
 async def resolve_location(client: GrocyClient, name_or_id: str) -> int:
     return await resolve_entity(client, "locations", name_or_id)
+
+
+async def resolve_shopping_location(client: GrocyClient, name_or_id: str) -> int:
+    return await resolve_entity(client, "shopping_locations", name_or_id)
 
 
 async def resolve_battery(client: GrocyClient, name_or_id: str) -> int:

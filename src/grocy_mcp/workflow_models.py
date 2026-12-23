@@ -206,6 +206,7 @@ class StockInventoryAction(_StockActionBase):
     location_id: int | None = None
     location: NameOrId | None = None
     shopping_location_id: int | None = None
+    shopping_location: NameOrId | None = None
 
     @field_validator("new_amount")
     @classmethod

@@ -11,6 +11,7 @@ from grocy_mcp.core.resolve import (
     resolve_entity,
     resolve_product,
     resolve_recipe,
+    resolve_shopping_location,
 )
 from grocy_mcp.exceptions import GrocyResolveError
 
@@ -75,6 +76,14 @@ async def test_names_differing_only_in_case_are_ambiguous_unless_given_as_stored
     assert await resolve_product(client, " Milk") == 1
     with pytest.raises(GrocyResolveError, match=r"3 products are named 'MILK': Milk \(1\)"):
         await resolve_product(client, "MILK")
+
+
+async def test_stores_of_one_name_are_named_as_stores():
+    client = AsyncMock()
+    client.get_objects.return_value = [{"id": 1, "name": "Market"}, {"id": 2, "name": "market"}]
+
+    with pytest.raises(GrocyResolveError, match=r"2 stores are named 'MARKET'"):
+        await resolve_shopping_location(client, "MARKET")
 
 
 async def test_recipes_leave_out_the_meal_plans_hidden_ones():

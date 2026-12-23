@@ -24,14 +24,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   browser client can get behind a proxy that ends HTTPS
 - **An inventory books the stock it adds with its details**: `stock_inventory` (and
   `grocy stock inventory` and the `inventory` action of `workflow_stock_apply`) takes
-  `best_before_date`, `location` or `location_id`, `price` and `shopping_location_id`, checked as
-  `stock_add` checks them. They apply to the stock entry Grocy adds when the new amount is higher
-  than the current one; without them Grocy uses the product's last price and store, its default
-  best-before days (its default days after freezing when the location given is a freezer) and its
-  default location. An inventory that lowers the amount or leaves it unchanged does not use them,
-  and the reply says so. A location or store ID given must exist, and one that does not is
-  refused, also when the details would not be used. The best-before date was proposed in
-  yoktobit's fork
+  `best_before_date`, `location` or `location_id`, `price` and `shopping_location` or
+  `shopping_location_id`, checked as `stock_add` checks them. They apply to the stock entry Grocy
+  adds when the new amount is higher than the current one; without them Grocy uses the product's
+  last price and store, its default best-before days (its default days after freezing when the
+  location given is a freezer) and its default location. An inventory that lowers the amount or
+  leaves it unchanged does not use them, and the reply says so. A location or store ID given must
+  exist, and one that does not is refused, also when the details would not be used. The
+  best-before date was proposed in yoktobit's fork
 - **One record of any entity, and lists filtered on its fields**: `entity_details` (`grocy entity
   details ENTITY OBJ_ID`) returns one record of any Grocy entity with all its fields and
   userfields, such as a product barcode, a recipe ingredient or a `stock_log` entry. `entity_list`
@@ -53,6 +53,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   price and when it was last purchased and used. `--json` gives the same as data, the stock under
   `stock`, null for an inactive product. The description is in `description_format`, as in
   `recipe_details`. Proposed in James Polley's fork
+
+- **A store by name**: `stock_add` (and `grocy stock add`) takes the store (shopping location) as
+  `shopping_location` (`--shopping-location`), a name or an ID, beside `shopping_location_id`, as
+  it takes `location` beside `location_id`. Only an exact name is taken, and any other is refused
+  with the closest stores; a store given both ways is refused. `entity_list` with
+  `shopping_locations` lists the stores
 
 ### Changed
 
