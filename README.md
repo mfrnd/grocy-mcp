@@ -138,6 +138,15 @@ each agent its own Grocy user with only the rights it needs, and a key with an e
 
 `GET /healthz` answers `200` without authentication and without calling Grocy, for health checks.
 
+On a loopback `--host` such as the default, the server takes only requests whose `Host` header names
+`127.0.0.1`, `localhost`, `::1` or the bind address, as a guard against DNS rebinding.
+`--allowed-hosts` (or `GROCY_MCP_ALLOWED_HOSTS`) names further hosts, comma-separated, such as the
+public name that a reverse proxy passes on: `--allowed-hosts grocy.example.com`. `*` and `?` are
+wildcards (`*.example.com`), and `*` alone takes any name but still checks the `Origin` a browser
+sends. Given names are checked at any `--host`, so a name or address the clients use that is not
+listed gets `421 Misdirected Request`; the loopback names and the bind address are always taken. A
+name with a port, scheme or path stops the server at start.
+
 > [!WARNING]
 > `--auth shared` does not authenticate its callers: anyone who can reach the port can call every
 > tool, including those that change or delete data, with the server's Grocy API key. `--host`

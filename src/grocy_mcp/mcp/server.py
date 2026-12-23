@@ -7,11 +7,13 @@ import asyncio
 import json
 import logging
 import os
+import re
 import sys
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from typing import Any
 
+import fastmcp
 from fastmcp import FastMCP
 from fastmcp.server.auth import AccessToken, TokenVerifier
 from fastmcp.server.dependencies import get_access_token
@@ -378,6 +380,62 @@ def parse_toolsets(value: str | None) -> frozenset[str] | None:
             f"{', '.join(TOOLSETS)}."
         )
     return frozenset(names)
+
+
+# a name, an IP address or a pattern of FastMCP's wildcards, or an IPv6 address in brackets;
+# FastMCP takes a leading "[" for such brackets, so it cannot start an fnmatch class
+_HOST_PATTERN = re.compile(r"[A-Za-z0-9._*?:-]+|\[[0-9A-Fa-f:.]+\]")
+
+
+def parse_allowed_hosts(value: str | None) -> list[str] | None:
+    """The host names in `--allowed-hosts` or `GROCY_MCP_ALLOWED_HOSTS`; None when unset.
+
+    Names are comma-separated and may hold FastMCP's `*` and `?` wildcards (`*.example.com`;
+    `*` alone allows any name). FastMCP compares the `Host` header without its port and strips
+    the port from a name too, so a name with a port, which would allow every port, or a URL is
+    refused rather than taken to mean something it does not.
+    """
+    if value is None or not value.strip():
+        return None
+    names = [name.strip() for name in value.split(",")]
+    for name in names:
+        # an IPv6 address has two colons or more; one colon, also after "[...]", is a port
+        port = name.rsplit("]", 1)[-1] if name.startswith("[") else name
+        if not _HOST_PATTERN.fullmatch(name) or port.count(":") == 1:
+            raise ValueError(
+                "--allowed-hosts and GROCY_MCP_ALLOWED_HOSTS take comma-separated host names "
+                "such as grocy.example.com or *.example.com, without a scheme, path or port "
+                "(the port is not compared), an international name in its xn-- form: "
+                f"{name!r}."
+            )
+    return names
+
+
+def http_guard(allowed_hosts: list[str] | None) -> dict[str, Any]:
+    """The arguments of FastMCP's `run` that check the `Host` header against `allowed_hosts`.
+
+    Given names turn the check on at any bind address, not only at a loopback one as FastMCP
+    does by itself, and join those of `FASTMCP_HTTP_ALLOWED_HOSTS` rather than replacing them.
+    FastMCP always allows `127.0.0.1`, `localhost`, `::1` and the bind address too. Without names
+    FastMCP decides alone, so nothing is returned. `FASTMCP_HTTP_HOST_ORIGIN_PROTECTION=false`,
+    which turns the check off, contradicts given names and is refused; `true` is left to apply.
+
+    Raises:
+        ValueError: when names are given and the check is turned off.
+    """
+    if not allowed_hosts:
+        return {}
+    protection = fastmcp.settings.http_host_origin_protection
+    if protection is False:
+        raise ValueError(
+            "--allowed-hosts and GROCY_MCP_ALLOWED_HOSTS name the hosts to check, but "
+            "FASTMCP_HTTP_HOST_ORIGIN_PROTECTION=false turns the check off. Leave out one of them."
+        )
+    configured = fastmcp.settings.http_allowed_hosts or []
+    guard: dict[str, Any] = {"allowed_hosts": [*configured, *allowed_hosts]}
+    if protection is None:
+        guard["host_origin_protection"] = "auto"
+    return guard
 
 
 def create_mcp_server(
@@ -2210,6 +2268,14 @@ def main() -> None:
         "callers themselves are not authenticated.",
     )
     parser.add_argument(
+        "--allowed-hosts",
+        help="Comma-separated host names that streamable-http requests may name in their Host "
+        "header besides 127.0.0.1, localhost, ::1 and the --host address (also "
+        "GROCY_MCP_ALLOWED_HOSTS), such as the public name a reverse proxy passes on; * and ? "
+        "are wildcards (*.example.com), * alone allows any name. Giving it turns the Host check "
+        "on at any --host; without it, only a loopback --host such as the default is checked.",
+    )
+    parser.add_argument(
         "--toolsets",
         help="Comma-separated toolsets to offer (also GROCY_MCP_TOOLSETS); all when unset. "
         f"Toolsets: {', '.join(TOOLSETS)}. System information and discovery are always on.",
@@ -2220,6 +2286,12 @@ def main() -> None:
         toolsets = parse_toolsets(
             args.toolsets if args.toolsets is not None else os.environ.get("GROCY_MCP_TOOLSETS")
         )
+        allowed_hosts = parse_allowed_hosts(
+            args.allowed_hosts
+            if args.allowed_hosts is not None
+            else os.environ.get("GROCY_MCP_ALLOWED_HOSTS")
+        )
+        guard = http_guard(allowed_hosts)
     except ValueError as error:
         raise SystemExit(f"grocy-mcp: {error}") from None
 
@@ -2229,6 +2301,11 @@ def main() -> None:
             raise SystemExit(
                 "grocy-mcp: --auth and GROCY_MCP_AUTH apply to the HTTP transport only. Over "
                 "stdio the key is that of the caller who starts the server."
+            )
+        if allowed_hosts:
+            raise SystemExit(
+                "grocy-mcp: --allowed-hosts and GROCY_MCP_ALLOWED_HOSTS apply to the HTTP "
+                "transport only."
             )
     elif auth not in AUTH_MODES:
         given = f"'{auth}' is not a mode" if auth else "it is not set"
@@ -2252,4 +2329,5 @@ def main() -> None:
             port=args.port,
             path=args.path,
             stateless_http=True,
+            **guard,
         )

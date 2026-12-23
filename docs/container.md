@@ -27,6 +27,14 @@ No `command:` is needed; the default is
 Pass other arguments as the `command:` to change it, or use `--entrypoint grocy` to run the CLI
 instead.
 
+The container takes a request for any host name until `GROCY_MCP_ALLOWED_HOSTS` names those its
+clients use, such as `GROCY_MCP_ALLOWED_HOSTS=grocy.example.com` behind a reverse proxy; then a
+request for another name gets `421 Misdirected Request`, as a guard against DNS rebinding. The
+health check that calls `127.0.0.1` or `localhost` is always taken; one that calls the container
+by its service name needs that name in the list. A client in a browser behind a proxy container
+that ends HTTPS then also needs its origin allowed, as
+[troubleshooting](./troubleshooting.md) explains under "403 Forbidden Origin".
+
 With `--auth shared` instead, the container holds one key (`GROCY_API_KEY` or
 `GROCY_API_KEY_FILE`), checks it against Grocy at start and exits if Grocy refuses it.
 

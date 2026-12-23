@@ -46,6 +46,34 @@ The server listens on `127.0.0.1`, this machine only, unless `--host` names anot
 behind something that authenticates its callers. The container image already listens on all
 interfaces.
 
+**HTTP 421 "Misdirected Request"**
+The `Host` header of the request names a host the server does not take, and the server logs the
+first such name. On a loopback address such as `127.0.0.1`, the default of `--host`, the server
+takes only this machine's names (`127.0.0.1`, `localhost`, `::1` and the bind address, with any
+port), as a guard against DNS rebinding. A reverse proxy on the same machine that passes on the
+public host name, as Caddy does by default and nginx does with `proxy_set_header Host $host`,
+gets this answer. Name the public host with `--allowed-hosts grocy.example.com` (or
+`GROCY_MCP_ALLOWED_HOSTS`); `*.example.com` takes every name under `example.com`. This keeps the
+guard for every other name, which turning the guard off would not.
+
+With `--allowed-hosts`, the check applies at any `--host`, also `0.0.0.0`, so a client that uses
+a name or address not in the list, such as the machine's LAN address, gets `421` too: list every
+name the clients use. FastMCP's own `FASTMCP_HTTP_ALLOWED_HOSTS`, a JSON list such as
+`'["grocy.example.com"]'`, adds names as well, and a value that is not a JSON list stops the server
+at start.
+
+**HTTP 403 "Forbidden Origin"**
+A client in a browser sends an `Origin` header, and wherever the `Host` header is checked, the
+origin must be a loopback one on a loopback `Host`, or the scheme, host and port of the request,
+such as `https://grocy.example.com` (port 443). A proxy that passes on the host without the public
+port, as `proxy_set_header Host $host` does, makes a public port other than 80 or 443 fail this way.
+Behind a proxy that ends HTTPS, the server sees `https` only if the proxy sends `X-Forwarded-Proto`
+(Caddy does, nginx needs `proxy_set_header X-Forwarded-Proto $scheme`) from an address that
+`FORWARDED_ALLOW_IPS` trusts, by default this machine only, so not a proxy in another container.
+Otherwise allow the origin with FastMCP's
+`FASTMCP_HTTP_ALLOWED_ORIGINS='["https://grocy.example.com"]'`. Clients outside a browser send no
+`Origin` and are not affected.
+
 **"Grocy denied this request to the key's user (403)"**
 Grocy accepted the key, but its user lacks the permission for this action. Grant it in Grocy
 under the user's permissions, or use the key of a user that has it.

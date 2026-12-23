@@ -5,11 +5,13 @@ from contextlib import asynccontextmanager
 from importlib import metadata
 from unittest.mock import MagicMock
 
+import fastmcp
+import httpx
 import pytest
 from fastmcp import Client
 from fastmcp.exceptions import ValidationError
 
-from grocy_mcp.mcp.server import create_mcp_server, main
+from grocy_mcp.mcp.server import create_mcp_server, http_guard, main, parse_allowed_hosts
 
 
 def test_main_stdio_default(monkeypatch):
@@ -483,6 +485,117 @@ def test_main_refuses_an_unknown_toolset(monkeypatch):
     monkeypatch.setattr("sys.argv", ["grocy-mcp", "--toolsets", "stock,pantry"])
 
     with pytest.raises(SystemExit, match="Unknown toolset 'pantry'. Toolsets: stock, product"):
+        main()
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (None, None),
+        (" ", None),
+        (" grocy.example.com , *.lan ", ["grocy.example.com", "*.lan"]),
+        ("*", ["*"]),
+        ("fe80::1,[::1]", ["fe80::1", "[::1]"]),
+        ("grocy_mcp", ["grocy_mcp"]),  # a Compose service name
+    ],
+)
+def test_allowed_hosts_are_comma_separated_names(value, expected):
+    assert parse_allowed_hosts(value) == expected
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "grocy.example.com:8443",
+        "[::1]:8000",
+        "https://grocy.example.com",
+        "grocy.example.com/mcp",
+        "grocy.example.com,,other.example.com",
+        "grocy example.com",
+        "[ab]c.example.com",
+    ],
+)
+def test_an_allowed_host_with_a_port_scheme_or_path_is_refused(value):
+    """FastMCP strips a port from the name too, so with a port it would allow every port."""
+    with pytest.raises(ValueError, match="host names"):
+        parse_allowed_hosts(value)
+
+
+async def _status_for_host(allowed_hosts: list[str] | None, host: str) -> int:
+    """The status a server bound to all interfaces answers a request with this Host."""
+    kwargs = http_guard(allowed_hosts)
+    app = create_mcp_server().http_app(
+        path="/mcp",
+        stateless_http=True,
+        host_origin_protection=kwargs.get("host_origin_protection", False),
+        allowed_hosts=kwargs.get("allowed_hosts"),
+    )
+    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url="http://0.0.0.0:8000") as client:
+        response = await client.get("/mcp", headers={"Host": host})
+    return response.status_code
+
+
+@pytest.mark.parametrize(
+    ("allowed_hosts", "host", "refused"),
+    [
+        (None, "anything.example.com", False),  # FastMCP checks a loopback bind only
+        (["grocy.example.com"], "grocy.example.com:443", False),
+        (["grocy.example.com"], "127.0.0.1:8000", False),
+        (["grocy.example.com"], "evil.example.com", True),
+        (["*.example.com"], "grocy.example.com", False),
+        (["*.example.com"], "example.com", True),
+        (["*"], "anything.example.com", False),
+    ],
+)
+async def test_allowed_hosts_are_checked_at_any_bind_address(allowed_hosts, host, refused):
+    assert (await _status_for_host(allowed_hosts, host) == 421) is refused
+
+
+def test_allowed_hosts_are_refused_when_fastmcp_is_told_to_check_nothing(monkeypatch):
+    monkeypatch.setattr(fastmcp.settings, "http_host_origin_protection", False)
+    with pytest.raises(ValueError, match="FASTMCP_HTTP_HOST_ORIGIN_PROTECTION"):
+        http_guard(["grocy.example.com"])
+
+
+async def test_allowed_hosts_join_those_fastmcp_is_configured_with(monkeypatch):
+    monkeypatch.setattr(fastmcp.settings, "http_allowed_hosts", ["proxy.example.com"])
+    assert await _status_for_host(["grocy.example.com"], "proxy.example.com") != 421
+    assert await _status_for_host(["grocy.example.com"], "grocy.example.com") != 421
+
+
+@pytest.mark.parametrize(
+    ("argv", "env", "expected"),
+    [
+        ([], None, None),
+        ([], "grocy.example.com", ["grocy.example.com"]),
+        (["--allowed-hosts", "a.example.com"], "b.example.com", ["a.example.com"]),
+    ],
+)
+def test_main_takes_the_allowed_hosts_from_the_option_or_the_environment(
+    monkeypatch, argv, env, expected
+):
+    server = MagicMock()
+    monkeypatch.setattr("grocy_mcp.mcp.server.create_mcp_server", lambda **_: server)
+    monkeypatch.setattr("grocy_mcp.mcp.server._check_key_at_start", lambda: None)
+    monkeypatch.setattr(fastmcp.settings, "http_allowed_hosts", None)
+    if env is None:
+        monkeypatch.delenv("GROCY_MCP_ALLOWED_HOSTS", raising=False)
+    else:
+        monkeypatch.setenv("GROCY_MCP_ALLOWED_HOSTS", env)
+    monkeypatch.setattr(
+        "sys.argv",
+        ["grocy-mcp", "--transport", "streamable-http", "--auth", "shared", *argv],
+    )
+
+    main()
+
+    assert server.run.call_args.kwargs.get("allowed_hosts") == expected
+
+
+def test_main_refuses_allowed_hosts_over_stdio(monkeypatch):
+    monkeypatch.setattr("sys.argv", ["grocy-mcp", "--allowed-hosts", "grocy.example.com"])
+    with pytest.raises(SystemExit, match="HTTP transport only"):
         main()
 
 
