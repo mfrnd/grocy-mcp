@@ -32,6 +32,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the reply says so. A location or store ID given must exist, and one that does not is
   refused, also when the details would not be used. The best-before date was proposed in
   yoktobit's fork
+- **One record of any entity, and lists filtered on its fields**: `entity_details` (`grocy entity
+  details ENTITY OBJ_ID`) returns one record of any Grocy entity with all its fields and
+  userfields, such as a product barcode, a recipe ingredient or a `stock_log` entry. `entity_list`
+  takes conditions such as `product_id=12` in `query` (`--query`, repeatable), which Grocy
+  combines with AND, and `order`, `limit` and `offset`; `grocy --json entity list` returns the
+  records that meet them. A condition that Grocy would refuse or misread, such as `id!<3`, which
+  it ignores, or `name~50%`, where `%` is a wildcard, is refused with what to change, and so is
+  a field the entity does not have or one named after a word of SQL, such as `group`; a typo
+  guard refuses a value that starts with `=`, `<`, `>` or `~`, as in `name==Milk`. `!=`, `!~` and
+  the comparisons never match a field without a value (null), as in Grocy. Without conditions
+  `entity_list` lists what it listed before. Proposed in James Polley's fork
 
 ### Fixed
 

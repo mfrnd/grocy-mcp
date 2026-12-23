@@ -2,17 +2,22 @@
 
 from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 
+from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.system import (
     entity_create,
     entity_delete,
+    entity_details,
+    entity_details_data,
     entity_list,
+    entity_list_data,
     entity_set_userfields,
     entity_update,
     system_info,
 )
-from grocy_mcp.exceptions import GrocyValidationError
+from grocy_mcp.exceptions import GrocyNotFoundError, GrocyServerError, GrocyValidationError
 
 
 @pytest.fixture
@@ -48,7 +53,6 @@ async def test_entity_list(mock_client):
     result = await entity_list(mock_client, "products")
     assert "Item A" in result
     assert "Item B" in result
-    mock_client.get_objects.assert_called_once_with("products")
 
 
 async def test_entity_list_empty(mock_client):
@@ -212,3 +216,181 @@ def test_format_amount_never_shows_negative_zero():
     assert format_amount(-1.5) == "-1.5"
     assert format_amount(12.345678) == "12.345678"
     assert format_amount(1234567) == "1234567"
+
+
+# ------------------------------------------------- Entity list conditions and details
+
+
+@pytest.fixture
+async def grocy(base_url, api_key, mock_api):
+    async with GrocyClient(base_url, api_key) as c:
+        yield c
+
+
+async def test_entity_list_sends_each_condition_as_a_query_parameter_of_its_own(grocy, mock_api):
+    route = mock_api.get("/objects/product_barcodes").mock(
+        return_value=httpx.Response(200, json=[{"id": 3, "product_id": 12, "barcode": "400"}])
+    )
+
+    rows = await entity_list_data(
+        grocy,
+        "product_barcodes",
+        ["product_id=12", "amount>1", "note§^Brø.*d$"],
+        order="id:desc",
+        limit=5,
+        offset=10,
+    )
+
+    params = route.calls.last.request.url.params
+    assert params.get_list("query[]") == ["product_id=12", "amount>1", "note§^Brø.*d$"]
+    assert (params["order"], params["limit"], params["offset"]) == ("id:desc", "5", "10")
+    assert rows == [{"id": 3, "product_id": 12, "barcode": "400"}]
+
+
+async def test_entity_list_without_conditions_keeps_its_request_and_its_text(grocy, mock_api):
+    route = mock_api.get("/objects/products").mock(
+        return_value=httpx.Response(
+            200, json=[{"id": 1, "name": "Item A"}, {"id": 2, "name": "Item B"}]
+        )
+    )
+
+    result = await entity_list(grocy, "products")
+
+    assert not route.calls.last.request.url.params
+    assert result == "products (2 item(s)):\n  [1] Item A\n  [2] Item B"
+
+
+async def test_entity_list_names_the_conditions_nothing_met(grocy, mock_api):
+    mock_api.get("/objects/stock_log").mock(return_value=httpx.Response(200, json=[]))
+
+    result = await entity_list(grocy, "stock_log", ["product_id=5", "amount>1"])
+
+    assert result == "No stock_log found matching product_id=5, amount>1."
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        "product_id",  # no operator
+        "x=1",  # Grocy's field names have two characters at least
+        "1name=Milk",  # Grocy would filter on name=Milk
+        "id!<3",  # Grocy would filter on nothing
+        "id!§3",
+        "name==Milk",  # a typo guard: Grocy would compare with "=Milk"
+        "name=",
+        "name=Milk{x",  # Grocy would compare with "Milk"
+        "note~50°",
+        "parent_product_id!=null",  # Grocy would match every record
+        "name~%",  # % and _ are wildcards in Grocy's ~ and !~
+        "name!~M_lk",
+    ],
+)
+async def test_entity_list_refuses_a_condition_grocy_would_misread(grocy, condition):
+    # No route is mocked: a request would fail with another error than the one expected.
+    with pytest.raises(GrocyValidationError, match="Condition"):
+        await entity_list_data(grocy, "products", [condition])
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        "name~mi",
+        "name!~Milk",
+        "id>=5",
+        "id<=2",
+        "name§^O.*k$",
+        "name=Brød",
+        "parent_product_id=null",
+    ],
+)
+async def test_entity_list_passes_a_condition_grocy_reads_whole(grocy, mock_api, condition):
+    route = mock_api.get("/objects/products").mock(return_value=httpx.Response(200, json=[]))
+
+    await entity_list_data(grocy, "products", [condition])
+
+    assert route.calls.last.request.url.params.get_list("query[]") == [condition]
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"order": "name:up"}, "order"),
+        ({"order": "name; DROP"}, "order"),
+        ({"limit": 0}, "limit"),
+        ({"offset": -1}, "offset"),
+    ],
+)
+async def test_entity_list_refuses_a_malformed_order_limit_or_offset(grocy, kwargs, message):
+    with pytest.raises(GrocyValidationError, match=message):
+        await entity_list_data(grocy, "products", **kwargs)
+
+
+@pytest.mark.parametrize(
+    ("grocy_error", "query", "order"),
+    [
+        ("no such column: colour", ["Colour=red"], None),
+        ("no such column: colour", [], "colour:desc"),
+    ],
+)
+async def test_entity_list_names_a_field_the_entity_does_not_have(
+    grocy, mock_api, grocy_error, query, order
+):
+    mock_api.get("/objects/products").mock(
+        return_value=httpx.Response(
+            500, json={"error_message": f"SQLSTATE[HY000]: General error: 1 {grocy_error}"}
+        )
+    )
+
+    with pytest.raises(GrocyValidationError):
+        await entity_list_data(grocy, "products", query, order)
+
+
+async def test_entity_list_keeps_a_grocy_error_about_a_field_not_asked_for(grocy, mock_api):
+    mock_api.get("/objects/products").mock(
+        return_value=httpx.Response(
+            500, json={"error_message": "SQLSTATE[HY000]: General error: 1 no such column: x_id"}
+        )
+    )
+
+    with pytest.raises(GrocyServerError):
+        await entity_list_data(grocy, "products", ["name~Milk"], "name")
+
+
+@pytest.mark.parametrize(
+    ("query", "order"), [(["group=1"], None), (["Select=1"], None), ([], "order:desc")]
+)
+async def test_entity_list_refuses_a_field_named_after_a_word_of_sql(grocy, query, order):
+    # No route is mocked: a request would fail with another error than the one expected.
+    with pytest.raises(GrocyValidationError, match="word of SQL"):
+        await entity_list_data(grocy, "products", query, order)
+
+
+async def test_entity_details_returns_the_whole_record(grocy, mock_api):
+    record = {
+        "id": 3,
+        "product_id": 12,
+        "barcode": "5000112637922",
+        "amount": None,
+        "userfields": None,
+    }
+    mock_api.get("/objects/product_barcodes/3").mock(return_value=httpx.Response(200, json=record))
+
+    assert await entity_details_data(grocy, "product_barcodes", 3) == record
+    text = await entity_details(grocy, "product_barcodes", 3)
+    assert text == "product_barcodes 3:\n  id: 3\n  product_id: 12\n  barcode: 5000112637922"
+
+
+@pytest.mark.parametrize(
+    ("entity", "points_to_a_query"),
+    [("stock_current_locations", True), ("recipes_pos_resolved", True), ("stock_log", False)],
+)
+async def test_entity_details_points_to_a_query_only_for_a_view(
+    grocy, mock_api, entity, points_to_a_query
+):
+    mock_api.get(f"/objects/{entity}/1").mock(
+        return_value=httpx.Response(404, json={"error_message": "Object not found"})
+    )
+
+    with pytest.raises(GrocyNotFoundError) as raised:
+        await entity_details_data(grocy, entity, 1)
+    assert ("with a query" in str(raised.value)) is points_to_a_query

@@ -71,6 +71,21 @@ confirm with the user first.
    — create the recipe
 3. `recipe_fulfillment("Banana Bread")` — check whether it can be made right away
 
+### "Read records that have no tool of their own"
+
+1. `discover_fields("product_barcodes")` — the fields its records have
+2. `entity_list("product_barcodes", query=["product_id=12"])` — only the product's barcodes;
+   further conditions narrow it down, `order`, `limit` and `offset` page through a long table such
+   as `stock_log`
+3. `entity_details("product_barcodes", 3)` — one record with all its fields and userfields
+
+A condition is `field<op>value`, as Grocy's API takes it: `=`, `!=`, `<`, `>`, `<=`, `>=`, `~`
+(contains), `!~` (does not contain) and `§` (regular expression). `!=`, `!~`, `<`, `>`, `<=` and
+`>=` never match a field without a value (null); ask for `field=null` separately. Grocy itself
+ignores a condition such as `id!<3`, cuts a value off at a `{` and reads `%` and `_` after `~`
+or `!~` as wildcards; such a condition is refused with what to change, and so is a field the
+entity does not have or one named after a word of SQL, such as `group`.
+
 Flows that start from a receipt or a photo are in [Workflows](./workflows.md).
 
 ## Times and time zones
@@ -206,6 +221,8 @@ grocy --json calendar summary --start-date 2026-04-01 --end-date 2026-04-07
 grocy --json discover candidates products milk
 
 # Any entity
+grocy entity list stock_log --query product_id=12 --query 'amount>1' --order id:desc --limit 10
+grocy --json entity details product_barcodes 3
 grocy entity update locations 3 '{"description":"Top shelf"}'
 grocy entity set-userfields products 12 '{"ai_notes":"Prefer paprika"}'
 ```

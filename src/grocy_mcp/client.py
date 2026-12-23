@@ -6,6 +6,7 @@ import asyncio
 import functools
 import re
 import ssl
+from collections.abc import Sequence
 from datetime import datetime, timezone, tzinfo
 from typing import Any, Self
 from zoneinfo import ZoneInfo
@@ -224,9 +225,28 @@ class GrocyClient:
 
     # --- Generic CRUD ---
 
-    async def get_objects(self, entity: str, query: str | None = None) -> list[dict]:
-        params = {"query[]": query} if query else None
-        resp = await self._request("GET", f"/objects/{entity}", params=params)
+    async def get_objects(
+        self,
+        entity: str,
+        query: str | Sequence[str] | None = None,
+        order: str | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> list[dict]:
+        """The records of an entity that meet every condition in `query`.
+
+        Each condition is sent as a `query[]` parameter of its own, which Grocy combines with
+        AND; `order` (`field` or `field:desc`), `limit` and `offset` are Grocy's parameters.
+        """
+        conditions = [query] if isinstance(query, str) else list(query or ())
+        params: list[tuple[str, str | int]] = [("query[]", c) for c in conditions if c]
+        if order:
+            params.append(("order", order))
+        if limit is not None:
+            params.append(("limit", limit))
+        if offset is not None:
+            params.append(("offset", offset))
+        resp = await self._request("GET", f"/objects/{entity}", params=params or None)
         return self._json(resp)
 
     async def get_object(self, entity: str, obj_id: int) -> dict:
