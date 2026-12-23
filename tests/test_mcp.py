@@ -11,6 +11,7 @@ import pytest
 from fastmcp import Client
 from fastmcp.exceptions import ValidationError
 
+from grocy_mcp.client import GrocyClient
 from grocy_mcp.mcp.server import create_mcp_server, http_guard, main, parse_allowed_hosts
 
 
@@ -612,3 +613,38 @@ def test_the_server_prints_its_version(monkeypatch, capsys):
         main()
     assert stopped.value.code == 0
     assert capsys.readouterr().out == f"grocy-mcp-ng {metadata.version('grocy-mcp-ng')}\n"
+
+
+async def test_entity_list_and_details_tools_filter_and_return_the_record(
+    monkeypatch, base_url, api_key, mock_api
+):
+    @asynccontextmanager
+    async def grocy_client():
+        async with GrocyClient(base_url, api_key) as client:
+            yield client
+
+    monkeypatch.setattr("grocy_mcp.mcp.server._get_client", grocy_client)
+    rows = mock_api.get("/objects/recipes_pos").mock(
+        return_value=httpx.Response(200, json=[{"id": 4, "recipe_id": 2, "product_id": 5}])
+    )
+    mock_api.get("/objects/recipes_pos/4").mock(
+        return_value=httpx.Response(
+            200, json={"id": 4, "recipe_id": 2, "product_id": 5, "userfields": None}
+        )
+    )
+    mcp = create_mcp_server()
+
+    listed = await mcp.call_tool(
+        "entity_list",
+        {"entity": "recipes_pos", "query": ["recipe_id=2", "product_id=5"], "limit": 1},
+    )
+    details = await mcp.call_tool("entity_details", {"entity": "recipes_pos", "obj_id": 4})
+
+    assert rows.calls.last.request.url.params.get_list("query[]") == ["recipe_id=2", "product_id=5"]
+    assert "[4]" in listed.content[0].text
+    assert details.structured_content == {
+        "id": 4,
+        "recipe_id": 2,
+        "product_id": 5,
+        "userfields": None,
+    }

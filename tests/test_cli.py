@@ -5,10 +5,12 @@ from datetime import datetime
 from importlib import metadata
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 from typer.testing import CliRunner
 
 from grocy_mcp.cli.app import app
+from grocy_mcp.client import GrocyClient
 
 runner = CliRunner()
 
@@ -910,3 +912,29 @@ def test_the_cli_prints_its_version_without_a_command():
 
     assert result.exit_code == 0
     assert result.stdout == f"grocy-mcp-ng {metadata.version('grocy-mcp-ng')}\n"
+
+
+def test_entity_list_and_details_json_filter_and_return_the_records(base_url, api_key, mock_api):
+    route = mock_api.get("/objects/stock_log").mock(
+        return_value=httpx.Response(200, json=[{"id": 7, "product_id": 5, "amount": 2}])
+    )
+    mock_api.get("/objects/stock_log/7").mock(
+        return_value=httpx.Response(200, json={"id": 7, "product_id": 5, "amount": 2})
+    )
+
+    with patch("grocy_mcp.cli.app._client", lambda: GrocyClient(base_url, api_key)):
+        listed = runner.invoke(
+            app,
+            ["--json", "entity", "list", "stock_log", "--query", "product_id=5"]
+            + ["--query", "amount>1", "--order", "id:desc", "--limit", "3"],
+        )
+        details = runner.invoke(app, ["--json", "entity", "details", "stock_log", "7"])
+        refused = runner.invoke(app, ["entity", "list", "stock_log", "--query", "amount"])
+
+    params = route.calls.last.request.url.params
+    assert params.get_list("query[]") == ["product_id=5", "amount>1"]
+    assert (params["order"], params["limit"]) == ("id:desc", "3")
+    assert json.loads(listed.output) == [{"id": 7, "product_id": 5, "amount": 2}]
+    assert json.loads(details.output) == {"id": 7, "product_id": 5, "amount": 2}
+    assert refused.exit_code != 0
+    assert "field<op>value" in refused.output

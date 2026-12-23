@@ -131,6 +131,7 @@ from grocy_mcp.core.stock_usage import stock_usage_stats_data
 from grocy_mcp.core.system import (
     entity_create,
     entity_delete,
+    entity_details_data,
     entity_list,
     entity_set_userfields,
     entity_update,
@@ -2014,23 +2015,59 @@ def create_mcp_server(
     # ----------------------------------------------------------------- Entity
 
     @tool(READ_ONLY)
-    async def entity_list_tool(entity: str) -> str:
-        """List all objects of a Grocy entity type.
+    async def entity_list_tool(
+        entity: str,
+        query: list[str] | None = None,
+        order: str | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> str:
+        """List the objects of a Grocy entity type, all or those that meet conditions.
 
         Reads any Grocy data table. Some entities are read-only views and cannot be changed
         with entity_create, entity_update or entity_delete: stock, stock_log,
         stock_current_locations, chores_log, products_last_purchased,
         products_average_price, quantity_unit_conversions_resolved, recipes_pos_resolved,
         battery_charge_cycles, product_barcodes_view and permission_hierarchy. Change stock
-        with the stock_* tools (stock_add, stock_transfer, ...).
+        with the stock_* tools (stock_add, stock_transfer, ...). Each line is the ID and the
+        name, or the whole record where it has no name; entity_details shows one record in
+        full.
+
+        A condition is `field<op>value`: `=` equal, `!=` not equal, `<`, `>`, `<=`, `>=`
+        compare, `~` contains (ignoring the case of A to Z), `!~` does not contain, `§`
+        matches a regular expression; `field=null` finds the records where the field has no
+        value. `!=`, `!~`, `<`, `>`, `<=` and `>=` never match a field without a value
+        (null); ask for `field=null` separately. Grocy compares the value as text where a
+        view computes the field, such as the amount of stock_current_locations, so
+        `amount>1` finds nothing there.
 
         Args:
             entity: Entity type name. Common values: 'products', 'locations',
                 'product_groups', 'quantity_units', 'shopping_list', 'recipes',
                 'chores', 'batteries', 'tasks'.
+            query: Optional conditions, all of which an object meets, e.g.
+                ["product_id=12", "amount>1"]. discover_fields lists the fields.
+            order: Optional field to sort by, `field` or `field:desc`, e.g.
+                "row_created_timestamp:desc".
+            limit: Optional most objects to list.
+            offset: Optional number of objects to skip first, e.g. for the next page.
         """
         async with _get_client() as client:
-            return await entity_list(client, entity)
+            return await entity_list(client, entity, query, order, limit, offset)
+
+    @tool(READ_ONLY)
+    async def entity_details_tool(entity: str, obj_id: int) -> dict:
+        """Show one object of any Grocy entity type with all its fields and userfields.
+
+        Returns the record as Grocy stores it, e.g. a product barcode, a recipe ingredient
+        (recipes_pos) or a stock_log entry.
+
+        Args:
+            entity: Entity type name (e.g. 'product_barcodes', 'recipes_pos', 'stock_log').
+            obj_id: The object ID (use entity_list to find IDs).
+        """
+        async with _get_client() as client:
+            return await entity_details_data(client, entity, obj_id)
 
     @tool(ADDITIVE)
     async def entity_create_tool(entity: str, data: str) -> str:

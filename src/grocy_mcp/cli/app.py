@@ -145,7 +145,10 @@ from grocy_mcp.core.stock_usage import stock_usage_stats_data
 from grocy_mcp.core.system import (
     entity_create,
     entity_delete,
+    entity_details,
+    entity_details_data,
     entity_list,
+    entity_list_data,
     entity_set_userfields,
     entity_update,
     system_info,
@@ -191,7 +194,9 @@ file_app = typer.Typer(help="Files that Grocy stores: download, upload and delet
 print_app = typer.Typer(help="Printing labels and the shopping list on Grocy's printers.")
 discover_app = typer.Typer(help="Discovery: find names, and the entities and fields Grocy has.")
 system_app = typer.Typer(help="System: Grocy's version, time zone and local time.")
-entity_app = typer.Typer(help="Any Grocy entity: list, create, update, delete and set userfields.")
+entity_app = typer.Typer(
+    help="Any Grocy entity: list, details, create, update, delete and set userfields."
+)
 workflow_app = typer.Typer(
     help="Workflows: preview, then apply, for receipts, purchases and meal plans."
 )
@@ -3102,30 +3107,87 @@ def cmd_entity_list(
             "'quantity_units', 'shopping_list', 'recipes', 'chores', 'batteries', 'tasks'."
         ),
     ),
+    query: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--query",
+            "-q",
+            help=(
+                "Condition, repeatable; an object meets all of them, e.g. --query "
+                "product_id=12 --query 'amount>1'. discover_fields lists the fields."
+            ),
+        ),
+    ] = None,
+    order: str | None = typer.Option(
+        None,
+        "--order",
+        help="Field to sort by, field or field:desc, e.g. row_created_timestamp:desc.",
+    ),
+    limit: int | None = typer.Option(None, "--limit", min=1, help="Most objects to list."),
+    offset: int | None = typer.Option(
+        None, "--offset", min=0, help="Number of objects to skip first, e.g. for the next page."
+    ),
 ) -> None:
-    """List all objects of a Grocy entity type.
+    """List the objects of a Grocy entity type, all or those that meet conditions.
 
     Reads any Grocy data table. Some entities are read-only views and cannot be changed
     with entity_create, entity_update or entity_delete: stock, stock_log,
     stock_current_locations, chores_log, products_last_purchased,
     products_average_price, quantity_unit_conversions_resolved, recipes_pos_resolved,
     battery_charge_cycles, product_barcodes_view and permission_hierarchy. Change stock
-    with the stock_* tools (stock_add, stock_transfer, ...).
+    with the stock_* tools (stock_add, stock_transfer, ...). Each line is the ID and the
+    name, or the whole record where it has no name; entity_details shows one record in
+    full.
+
+    A condition is field<op>value: = equal, != not equal, < > <= >= compare, ~ contains
+    (ignoring the case of A to Z), !~ does not contain, § matches a regular expression;
+    field=null finds the records where the field has no value. !=, !~, <, >, <= and >=
+    never match a field without a value (null); ask for field=null separately. Grocy
+    compares the value as text where a view computes the field, such as the amount of
+    stock_current_locations, so amount>1 finds nothing there.
     """
     if _output_json:
 
         async def _inner():
             async with _client() as client:
-                return await client.get_objects(entity)
+                return await entity_list_data(client, entity, query, order, limit, offset)
 
         _exec_json(_inner())
     else:
 
         async def _inner():
             async with _client() as client:
-                return await entity_list(client, entity)
+                return await entity_list(client, entity, query, order, limit, offset)
 
         _exec(_inner())
+
+
+@entity_app.command("details")
+def cmd_entity_details(
+    entity: str = typer.Argument(
+        ..., help="Entity type name (e.g. 'product_barcodes', 'recipes_pos', 'stock_log')."
+    ),
+    obj_id: int = typer.Argument(..., help="The object ID (use entity_list to find IDs)."),
+) -> None:
+    """Show one object of any Grocy entity type with all its fields and userfields.
+
+    Returns the record as Grocy stores it, e.g. a product barcode, a recipe ingredient
+    (recipes_pos) or a stock_log entry.
+    """
+    if _output_json:
+
+        async def _inner_json():
+            async with _client() as client:
+                return await entity_details_data(client, entity, obj_id)
+
+        _exec_json(_inner_json())
+        return
+
+    async def _inner():
+        async with _client() as client:
+            return await entity_details(client, entity, obj_id)
+
+    _exec(_inner())
 
 
 @entity_app.command("create")
