@@ -114,6 +114,10 @@ jobs:
   testbed:
     name: testbed (Grocy ${{ matrix.grocy.name }})
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # read-only, for the login to ghcr.io before the demo Grocy image is pulled
+      packages: read
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -136,15 +140,33 @@ jobs:
           python-version: ${{ env.IMAGE_PYTHON_VERSION }}
           enable-cache: true
       - run: uv sync --locked --extra dev
+      # Logged in, the pulls are not counted as anonymous ones, which may keep them out of a rate
+      # limit; the retry below is what a rate limit is answered with.
+      - name: Log in to ghcr.io
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       # The demo Grocy image, pulled in a step of its own: a registry problem then fails here,
       # with Docker's own output, and the suite starts from an image already on the runner.
+      # ghcr.io answers a burst of requests with a rate limit and a retry-after, which neither
+      # command waits for, so a failed pull is tried again three times, waiting longer each time.
       - name: Pull the demo Grocy image
         run: |
-          if [ -n "$TESTBED_GROCY_IMAGE" ]; then
-            docker pull "$TESTBED_GROCY_IMAGE"
-          else
-            docker compose -f testbed/compose.yaml pull
-          fi
+          pull() {
+            if [ -n "$TESTBED_GROCY_IMAGE" ]; then
+              docker pull "$TESTBED_GROCY_IMAGE"
+            else
+              docker compose -f testbed/compose.yaml pull
+            fi
+          }
+          for wait in 10 30 60; do
+            pull && exit 0
+            echo "::warning::Pulling the demo Grocy image failed; trying again in ${wait}s"
+            sleep "$wait"
+          done
+          pull
       - run: uv run --locked python -m testbed.runners.run_suite pr
       - name: Upload testbed reports
         if: always()

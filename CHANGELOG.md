@@ -82,6 +82,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   up a location or store ID given before writing, and refuse one that does not exist with an
   error naming the ID and the tool that lists them; `workflow_stock_intake_apply` checks the IDs
   of all its items before it adds anything
+- **The testbed jobs no longer fail on a rate limit of ghcr.io**: the gate's testbed jobs failed
+  at the first `retry-after` that ghcr.io answered a pull of the demo Grocy image with, which
+  neither `docker pull` nor `docker compose pull` waits for. They now try a failed pull again
+  three times, waiting 10, 30 and 60 seconds, and log in with the workflow's token first
 
 ## [0.4.1] - 2026-12-21
 
