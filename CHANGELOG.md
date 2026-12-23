@@ -137,6 +137,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so, an inventory adds the tare weight, and an add adds the product's stock and tare weight, read
   just before. Grocy cannot open such a product, so `stock_open` now says so without asking Grocy,
   and an inventory refuses an `opened_amount` above 0 for one
+- **A refused open is an error**: `stock_open` reported a refused open, for too little unopened
+  stock, a product with tare weight handling or a refusal by Grocy, as an ordinary reply, so
+  `grocy stock open` exited 0 and the MCP tool's result did not show an error. It now raises a
+  validation error with the same message; nothing is opened, as before
 
 ## [0.4.1] - 2026-12-21
 

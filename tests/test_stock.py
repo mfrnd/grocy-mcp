@@ -221,24 +221,28 @@ async def test_stock_info_next_due_date_in_words(mock_client, stock, due, shown)
     assert result.endswith(f"Next best before: {shown}")
 
 
-async def test_stock_open_already_open_returns_message_without_calling_api(mock_client):
+async def test_stock_open_already_open_is_refused_without_calling_api(mock_client):
     mock_client.get_stock_product.return_value = _info(1, 1)
-    with patch("grocy_mcp.core.stock.resolve_product", return_value=7):
-        result = await stock_open(mock_client, "Minced beef", 1.0)
+    with (
+        patch("grocy_mcp.core.stock.resolve_product", return_value=7),
+        pytest.raises(GrocyValidationError, match="unopened amount is 0"),
+    ):
+        await stock_open(mock_client, "Minced beef", 1.0)
     mock_client.open_stock.assert_not_called()
-    assert "Minced beef" in result
-    assert "unopened amount is 0" in result
 
 
-async def test_stock_open_validation_error_becomes_message(mock_client):
+async def test_stock_open_refused_by_grocy_is_refused_without_its_detail(mock_client):
     from grocy_mcp.exceptions import GrocyValidationError
 
     mock_client.get_stock_product.return_value = _info(2, 0)
     mock_client.open_stock.side_effect = GrocyValidationError("Validation error: SQL boom")
-    with patch("grocy_mcp.core.stock.resolve_product", return_value=7):
-        result = await stock_open(mock_client, "Minced beef", 1.0)
-    assert "SQL" not in result
-    assert "Minced beef" in result
+    with (
+        patch("grocy_mcp.core.stock.resolve_product", return_value=7),
+        pytest.raises(GrocyValidationError) as refused,
+    ):
+        await stock_open(mock_client, "Minced beef", 1.0)
+    assert "SQL" not in str(refused.value)
+    assert "Minced beef" in str(refused.value)
 
 
 async def test_stock_levels_includes_zero_stock_and_filters(mock_client):
@@ -1912,9 +1916,11 @@ async def test_stock_open_of_a_tare_product_is_refused_without_a_request(
     # no open route: a write fails the test
     mock_api.get("/stock/products/1").mock(return_value=httpx.Response(200, json=_tare_info(stock)))
     async with GrocyClient(base_url, api_key) as client:
-        with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
-            result = await stock_open(client, "Flour")
-    assert "Grocy cannot open products with tare weight handling" in result
+        with (
+            patch("grocy_mcp.core.stock.resolve_product", return_value=1),
+            pytest.raises(GrocyValidationError, match="cannot open products with tare weight"),
+        ):
+            await stock_open(client, "Flour")
 
 
 async def test_workflow_open_of_a_tare_product_is_not_applied(base_url, api_key, mock_api):

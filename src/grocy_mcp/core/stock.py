@@ -811,10 +811,14 @@ async def stock_open_outcome(
 async def stock_open(client: GrocyClient, product: str, amount: float = 1.0) -> str:
     """Mark stock as opened for a product.
 
-    Returns an explanatory message instead of calling Grocy when there is not enough unopened
-    stock or the product has tare weight handling.
+    Raises:
+        GrocyValidationError: Nothing was opened: there is not enough unopened stock, the
+            product has tare weight handling (Grocy is not asked then) or Grocy refused.
     """
-    return (await stock_open_outcome(client, product, amount)).message
+    outcome = await stock_open_outcome(client, product, amount)
+    if not outcome.ok:
+        raise GrocyValidationError(outcome.message)
+    return outcome.message
 
 
 async def stock_levels_data(

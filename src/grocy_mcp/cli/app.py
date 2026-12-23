@@ -1026,11 +1026,11 @@ def cmd_stock_open(
 ) -> None:
     """Mark stock units as opened (e.g. an opened bottle of milk).
 
-    If there is not enough unopened stock, nothing is changed and the reply states the
+    If there is not enough unopened stock, nothing is changed and the error states the
     unopened and opened amounts.
 
     Grocy cannot open products with tare weight handling: for one, nothing is changed and
-    the reply says so; stock_edit_entry with open marks a stock entry opened.
+    the error says so; stock_edit_entry with open marks a stock entry opened.
     """
 
     async def _inner():
