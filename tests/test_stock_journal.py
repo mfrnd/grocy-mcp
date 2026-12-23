@@ -198,6 +198,20 @@ async def test_stock_journal_marks_spoiled_consumes():
     )
 
 
+async def test_stock_journal_marks_undone_bookings():
+    client = AsyncMock()
+    client.get_objects.side_effect = [
+        [
+            _booking(1, undone=1, undone_timestamp="2026-11-08 09:00:00"),
+            _booking(2, undone=0, undone_timestamp=None),
+        ],
+        [{"id": 1, "name": "Beef"}],
+    ]
+    _, ordinary, undone = (await stock_journal(client)).splitlines()
+    assert "consume -1 (undone)" in undone
+    assert "(undone)" not in ordinary
+
+
 # A purchase, a consume and a transfer as Grocy 4.7.1 logs them; Grocy 4.4.1 leaves the store
 # of a consume out
 _PLACED = [

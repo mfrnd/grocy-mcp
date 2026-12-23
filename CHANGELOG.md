@@ -124,6 +124,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at the first `retry-after` that ghcr.io answered a pull of the demo Grocy image with, which
   neither `docker pull` nor `docker compose pull` waits for. They now try a failed pull again
   three times, waiting 10, 30 and 60 seconds, and log in with the workflow's token first
+- **The stock journal marks undone bookings**: `stock_journal` (and `grocy stock journal`) showed
+  a booking that had been undone like any other. Its line now says "(undone)". `grocy --json stock
+  journal` also listed bookings made in the same second oldest first, so that its limit of 50
+  entries could drop the newest of them; it now orders them by booking ID, as the text does
 
 ## [0.4.1] - 2026-12-21
 
