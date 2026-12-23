@@ -41,6 +41,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   say that the recipe existed with the ingredients before it, so that trying again made a second
   one. It now adds the others, and the error names the failed ones and says that the recipe exists.
   `recipe_create_by_name` said so too, but as an ordinary reply; it is an error now as well
+- **Adding to a product without stock of its own leaves no booking behind**: Grocy writes the
+  booking to the journal before it refuses the stock entry of a product set to have no stock of its
+  own. `stock_add`, a higher `stock_inventory`, `workflow_stock_intake_apply` and `recipe_consume`
+  for a recipe that produces such a product now refuse it before anything is booked.
+  `stock_transfer` refuses to move a part of what such a product still holds, as Grocy lost that
+  part
 
 ## [0.5.0] - 2026-12-23
 

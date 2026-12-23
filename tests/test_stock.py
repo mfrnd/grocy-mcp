@@ -260,6 +260,43 @@ async def test_stock_open_already_open_is_refused_without_calling_api(mock_clien
     mock_client.open_stock.assert_not_called()
 
 
+async def test_a_product_without_own_stock_is_refused_before_grocy_logs_a_booking(mock_client):
+    info = _info(0, 0)
+    info["product"]["no_own_stock"] = 1
+    mock_client.get_stock_product.return_value = info
+    with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
+        for attempt in (
+            stock_add(mock_client, "Cheese", 1),
+            stock_inventory(mock_client, "Cheese", 2),
+        ):
+            with pytest.raises(GrocyValidationError, match="no stock of its own"):
+                await attempt
+    mock_client.add_stock.assert_not_called()
+    mock_client.inventory_stock.assert_not_called()
+
+
+@pytest.mark.parametrize(("amount", "moved"), [(5, True), (2, False)])
+async def test_part_of_a_product_without_own_stock_is_not_moved_as_grocy_would_lose_it(
+    mock_client, amount, moved
+):
+    info = _info(5, 0)
+    info["product"]["no_own_stock"] = 1
+    mock_client.get_stock_product.return_value = info
+    mock_client.get_stock_locations.return_value = [
+        {"location_id": 2, "location_name": "Fridge", "amount": 5}
+    ]
+    with (
+        patch("grocy_mcp.core.stock.resolve_product", return_value=1),
+        patch("grocy_mcp.core.stock.resolve_location", return_value=3),
+    ):
+        if moved:
+            await stock_transfer(mock_client, "Cheese", amount, "Freezer")
+        else:
+            with pytest.raises(GrocyValidationError, match="move all 5"):
+                await stock_transfer(mock_client, "Cheese", amount, "Freezer")
+    assert mock_client.transfer_stock.called is moved
+
+
 async def test_stock_open_says_what_grocy_opened_before_it_failed(mock_client):
     mock_client.get_stock_product.side_effect = [_info(5, 1), _info(5, 2)]
     mock_client.open_stock.side_effect = GrocyValidationError("Destination location is gone")

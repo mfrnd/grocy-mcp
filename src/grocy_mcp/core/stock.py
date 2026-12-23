@@ -182,10 +182,24 @@ async def add_stock_net(client: GrocyClient, product_id: int, amount: float, **o
     # Adding changes the stock an inventory or consume is reading, so it takes the same lock.
     async with _product_lock(product_id):
         info = await client.get_stock_product(product_id)
+        require_own_stock(info.get("product") or {})
         tare = tare_weight(info)
         booked = amount if tare is None else float(info.get("stock_amount") or 0) + tare + amount
         await client.add_stock(
             product_id, booked, **{k: v for k, v in options.items() if v is not None}
+        )
+
+
+def require_own_stock(product: dict) -> None:
+    """Refuse a product set in Grocy to have no stock of its own, before stock is added to it.
+
+    Grocy writes the booking to the journal first and refuses the stock entry after it, so each
+    try would leave a booking of stock that never came to be.
+    """
+    if is_truthy_value(product.get("no_own_stock")):
+        raise GrocyValidationError(
+            f"'{product.get('name')}' is set in Grocy to have no stock of its own, so none can be "
+            "added to it. Nothing was booked; use one of its child products."
         )
 
 
@@ -467,6 +481,31 @@ async def stock_consume(
         return f"{kind} {amount} of '{product}'{where}."
 
 
+async def _check_own_stock_split(
+    client: GrocyClient,
+    product_id: int,
+    amount: float,
+    held: float | None,
+    location_id: int | None = None,
+) -> None:
+    """Refuse to move part of the stock a product set to have none of its own still holds.
+
+    Grocy moves whole entries, but for a part it reduces the source and is then refused the new
+    entry, which loses the stock. `held` is the amount of the entry, None for all of a location.
+    """
+    product = (await client.get_stock_product(product_id)).get("product") or {}
+    if not is_truthy_value(product.get("no_own_stock")):
+        return
+    if held is None:
+        rows = await client.get_stock_locations(product_id)
+        held = sum(float(r.get("amount") or 0) for r in rows if r["location_id"] == location_id)
+    if amount < held - _AMOUNT_EPSILON:
+        raise GrocyValidationError(
+            f"'{product.get('name')}' is set in Grocy to have no stock of its own, and Grocy would "
+            f"lose stock when moving a part. Nothing was moved; move all {format_amount(held)}."
+        )
+
+
 async def stock_transfer(
     client: GrocyClient,
     product: str,
@@ -525,6 +564,7 @@ async def stock_transfer(
                     f"Stock entry {entry_id} holds {format_amount(held)}, less than "
                     f"{format_amount(amount)}."
                 )
+            await _check_own_stock_split(client, product_id, amount, held)
             await client.transfer_stock(
                 product_id, amount, to_location_id, from_location_id, str(entry["stock_id"])
             )
@@ -551,6 +591,7 @@ async def stock_transfer(
                     "Pass from_location to choose the source."
                 )
             from_location_id = locations[0]["location_id"]
+        await _check_own_stock_split(client, product_id, amount, None, from_location_id)
         await client.transfer_stock(product_id, amount, to_location_id, from_location_id)
         return f"Transferred {amount} of '{product}' to location '{to_location}'."
 
@@ -684,6 +725,8 @@ async def stock_inventory_outcome(
                     "takes no opened_amount above 0."
                 )
             total, _, _ = split_amounts(info)
+            if new_amount > total + _AMOUNT_EPSILON:
+                require_own_stock(info.get("product") or {})
             removed = ""
             unused = ""
             if details and new_amount < total + _AMOUNT_EPSILON:

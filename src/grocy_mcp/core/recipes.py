@@ -24,6 +24,7 @@ from grocy_mcp.core.meal_plan import (
 )
 from grocy_mcp.core.products import is_truthy_value
 from grocy_mcp.core.resolve import resolve_product, resolve_recipe
+from grocy_mcp.core.stock import require_own_stock
 from grocy_mcp.core.utils import (
     format_amount,
     id_as_text,
@@ -204,9 +205,9 @@ async def recipe_consume(client: GrocyClient, recipe: str, allow_partial: bool =
     requests: stock that changes in between is consumed as Grocy does it.
 
     Grocy deducts the ingredients first and then books the product the recipe produces, and does
-    not bring them back when that fails. An inactive product, which it never books, is refused
-    before anything is deducted; after any other failure the error says that the ingredients are
-    gone, so that nobody consumes the recipe a second time.
+    not bring them back when that fails. A product it never books, inactive or without stock of
+    its own, is refused before anything is deducted; after any other failure the error says that
+    the ingredients are gone, so that nobody consumes the recipe a second time.
     """
     recipe_id = await resolve_recipe(client, recipe)
     record = await client.get_recipe(recipe_id)
@@ -230,6 +231,7 @@ async def recipe_consume(client: GrocyClient, recipe: str, allow_partial: bool =
                 "inactive, so Grocy could not book it. Nothing was deducted. Activate the product "
                 "or remove it from the recipe first."
             )
+        require_own_stock(product)
         servings = format_amount(float(record.get("desired_servings") or 1))
         produced = f"Grocy booked {servings} of '{product.get('name')}', which it produces."
 

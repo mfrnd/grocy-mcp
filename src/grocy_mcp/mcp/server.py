@@ -1111,8 +1111,8 @@ def create_mcp_server(
         product and its child) can each pass and still be short together.
         recipe_consume_preview shows what would be deducted. An ingredient set in Grocy not
         to be checked for stock never refuses; the result names it. When the recipe produces
-        a product, Grocy books it, and the result says so. When that product is inactive,
-        nothing is consumed.
+        a product, Grocy books it, and the result says so. When that product is inactive or
+        set to have no stock of its own, nothing is consumed.
 
         Args:
             recipe: Recipe name (e.g. "Spaghetti Bolognese") or numeric recipe ID.

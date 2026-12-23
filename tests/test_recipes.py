@@ -197,14 +197,18 @@ async def test_recipe_consume_refuses_an_ingredient_grocy_finds_short_without_an
     mock_client.consume_recipe.assert_not_called()
 
 
-async def test_recipe_consume_refuses_a_recipe_that_produces_an_inactive_product(mock_client):
+@pytest.mark.parametrize(
+    ("setting", "said"),
+    [({"active": 0}, "'Batter', which is inactive"), ({"no_own_stock": 1}, "no stock of its own")],
+)
+async def test_recipe_consume_refuses_a_product_grocy_could_not_book(mock_client, setting, said):
     mock_client.get_recipe.return_value = {"id": 1, "name": "Pancakes", "product_id": 9}
-    mock_client.get_object.return_value = {"id": 9, "name": "Batter", "active": 0}
+    mock_client.get_object.return_value = {"id": 9, "name": "Batter", "active": 1, **setting}
     mock_client.get_objects.return_value = [_position("Flour", 2, 5)]
 
     with (
         patch("grocy_mcp.core.recipes.resolve_recipe", return_value=1),
-        pytest.raises(GrocyValidationError, match="'Batter', which is inactive"),
+        pytest.raises(GrocyValidationError, match=said),
     ):
         await recipe_consume(mock_client, "Pancakes")
     mock_client.consume_recipe.assert_not_called()
