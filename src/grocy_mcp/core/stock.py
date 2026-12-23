@@ -140,9 +140,48 @@ def _product_lock(product_id: int) -> asyncio.Lock:
     return keyed_lock(_product_locks, product_id)
 
 
-def product_lock(product_id: int) -> asyncio.Lock:
-    """Public handle on the per-product lock, for modules that add stock themselves."""
-    return _product_lock(product_id)
+def tare_weight(info: dict) -> float | None:
+    """The tare weight of a product with tare weight handling, else None.
+
+    For such a product Grocy reads the amount of an add, of a consume without ``exact_amount``
+    and of an inventory as a gross weight, container included, while every read reports net.
+
+    Args:
+        info: A `GrocyClient.get_stock_product` result.
+    """
+    product = info.get("product") or {}
+    if not is_truthy_value(product.get("enable_tare_weight_handling")):
+        return None
+    return float(product.get("tare_weight") or 0)
+
+
+async def add_stock_net(client: GrocyClient, product_id: int, amount: float, **options) -> None:
+    """Add a net amount of stock, also for a product with tare weight handling.
+
+    Grocy's add takes a gross weight for such a product, the new total with its container,
+    and has no net option, so the product's own stock and tare weight are read and added to
+    the amount under the per-product lock. A booking made from outside this server between
+    that read and the add can shift the result by its amount.
+
+    Args:
+        client: Grocy client.
+        product_id: Product ID.
+        amount: Net quantity to add, greater than 0.
+        **options: Further fields of Grocy's add request; a None value is left out.
+
+    Raises:
+        GrocyValidationError: ``amount`` is not a finite number greater than 0.
+    """
+    if not (math.isfinite(amount) and amount > 0):
+        raise GrocyValidationError("amount must be a finite number greater than 0.")
+    # Adding changes the stock an inventory or consume is reading, so it takes the same lock.
+    async with _product_lock(product_id):
+        info = await client.get_stock_product(product_id)
+        tare = tare_weight(info)
+        booked = amount if tare is None else float(info.get("stock_amount") or 0) + tare + amount
+        await client.add_stock(
+            product_id, booked, **{k: v for k, v in options.items() if v is not None}
+        )
 
 
 def _children_lines(children: ChildStock, unit: str) -> list[str]:
@@ -313,10 +352,12 @@ async def stock_add(
 ) -> str:
     """Add stock for a product, optionally with price, dates, location, store and a note.
 
+    The amount is net, also for a product with tare weight handling; see `add_stock_net`.
+
     Args:
         client: Grocy client.
         product: Product name or numeric ID.
-        amount: Quantity to add.
+        amount: Quantity to add, greater than 0.
         price: Price per stock unit.
         best_before_date: Best-before date as YYYY-MM-DD.
         location_id: Location ID to add the stock to, when not the product's default.
@@ -349,11 +390,7 @@ async def stock_add(
         "note": (note or "").strip() or None,
         **kwargs,
     }
-    # Adding changes the stock an inventory or consume is reading, so it takes the same lock.
-    async with _product_lock(product_id):
-        await client.add_stock(
-            product_id, amount, **{k: v for k, v in options.items() if v is not None}
-        )
+    await add_stock_net(client, product_id, amount, **options)
     suffix = f" at price {price:g}" if price is not None else ""
     return f"Added {amount} of '{product}' to stock{suffix}."
 
@@ -370,10 +407,13 @@ async def stock_consume(
 
     With ``from_location`` the stock is taken from that location only. If it holds less than
     ``amount``, nothing is consumed and the error lists where the stock is.
+
+    The amount is net, also for a product with tare weight handling: ``exact_amount`` tells
+    Grocy so, and it changes nothing for other products.
     """
     product_id = await resolve_product(client, product)
     async with _product_lock(product_id):
-        options = dict(kwargs)
+        options = {**kwargs, "exact_amount": True}
         where = ""
         if from_location is not None:
             location_id = await resolve_location(client, from_location)
@@ -555,6 +595,10 @@ async def stock_inventory_outcome(
     The booking details apply only to the stock Grocy adds when the amount goes up; when it
     goes down or stays the same they are not used, and the result says so.
 
+    The amounts are net, also for a product with tare weight handling: Grocy is sent
+    ``new_amount`` plus the tare weight, which it reads as gross. Grocy cannot open such a
+    product, so an ``opened_amount`` above 0 is refused for it before anything is written.
+
     Args:
         client: Grocy client.
         product: Product name or numeric ID.
@@ -602,7 +646,14 @@ async def stock_inventory_outcome(
     async with _product_lock(product_id):
         done: list[str] = []  # writes that really happened, so a later failure can say so
         try:
-            total, _, _ = split_amounts(await client.get_stock_product(product_id))
+            info = await client.get_stock_product(product_id)
+            tare = tare_weight(info)
+            if tare is not None and opened_amount:
+                raise GrocyValidationError(
+                    f"Grocy cannot open products with tare weight handling, so '{product}' "
+                    "takes no opened_amount above 0."
+                )
+            total, _, _ = split_amounts(info)
             removed = ""
             unused = ""
             if details and new_amount < total + _AMOUNT_EPSILON:
@@ -622,7 +673,8 @@ async def stock_inventory_outcome(
                     await _stock_by_location_id(client, product_id) if new_amount < total else {}
                 )
                 # Grocy rejects an inventory that equals the current amount, so skip it then
-                await client.inventory_stock(product_id, new_amount, **details)
+                # Grocy reads the amount of a product with tare weight handling as gross
+                await client.inventory_stock(product_id, new_amount + (tare or 0), **details)
                 done.append(f"stock set to {format_amount(new_amount)}")
                 if before:
                     removed = _removed_from(before, await _stock_by_location_id(client, product_id))
@@ -716,7 +768,11 @@ async def stock_inventory(
 async def stock_open_outcome(
     client: GrocyClient, product: str, amount: float = 1.0
 ) -> StockOutcome:
-    """Mark stock as opened; ``ok`` is False when there is not enough unopened stock."""
+    """Mark stock as opened; ``ok`` is False when there is not enough unopened stock.
+
+    ``ok`` is also False, with nothing sent to Grocy, for a product with tare weight handling,
+    which Grocy cannot open.
+    """
     product_id = await resolve_product(client, product)
     # Opening rewrites entries, so it shares the per-product lock with consume, transfer,
     # inventory and entry edits.
@@ -724,6 +780,13 @@ async def stock_open_outcome(
         info = await client.get_stock_product(product_id)
         name = (info.get("product") or {}).get("name", f"Product {product_id}")
         _, opened, unopened = split_amounts(info)
+
+        if tare_weight(info) is not None:
+            return StockOutcome(
+                False,
+                f"Cannot open '{name}': Grocy cannot open products with tare weight handling. "
+                "stock_edit_entry with open marks a stock entry opened.",
+            )
 
         if unopened < amount - _AMOUNT_EPSILON:
             return StockOutcome(
@@ -749,7 +812,7 @@ async def stock_open(client: GrocyClient, product: str, amount: float = 1.0) -> 
     """Mark stock as opened for a product.
 
     Returns an explanatory message instead of calling Grocy when there is not enough unopened
-    stock.
+    stock or the product has tare weight handling.
     """
     return (await stock_open_outcome(client, product, amount)).message
 

@@ -241,7 +241,7 @@ async def workflow_stock_intake_preview(client: GrocyClient, items: list[dict] |
 
 async def workflow_stock_intake_apply_data(client: GrocyClient, items: list[dict] | object) -> dict:
     """Apply confirmed stock additions using explicit product IDs."""
-    from grocy_mcp.core.stock import check_booking_ids, product_lock
+    from grocy_mcp.core.stock import add_stock_net, check_booking_ids
 
     parsed_items = _parse_model_list(items, WorkflowApplyItem, "items")
 
@@ -265,17 +265,12 @@ async def workflow_stock_intake_apply_data(client: GrocyClient, items: list[dict
                 "note",
             },
         )
-        # same per-product lock as inventory/consume, so an add cannot slip into their sequences
         described = f"product {item.product_id}, amount {format_amount(item.amount)}"
-        async with product_lock(item.product_id):
-            try:
-                await client.add_stock(
-                    item.product_id,
-                    item.amount,
-                    **{k: v for k, v in options.items() if v is not None},
-                )
-            except GrocyError as error:
-                raise _stopped_at(error, index, described, applied, len(parsed_items)) from error
+        try:
+            # net amount, under the same per-product lock as inventory and consume
+            await add_stock_net(client, item.product_id, item.amount, **options)
+        except GrocyError as error:
+            raise _stopped_at(error, index, described, applied, len(parsed_items)) from error
         applied.append(f"item {index} ({described})")
 
     return {

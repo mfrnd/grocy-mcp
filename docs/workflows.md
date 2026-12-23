@@ -77,7 +77,9 @@ Used by the stock-intake apply and by the shopping-reconcile preview.
 ```
 
 - Only explicit Grocy IDs are accepted; apply steps never resolve names.
-- `amount` must be greater than `0`.
+- `amount` must be greater than `0`. The stock-intake apply books it as a net amount, the
+  container left out, also for a product with tare weight handling: Grocy reads an add of one as a
+  gross weight, so the product's stock and tare weight are added to `amount` first.
 - Optional: `price`, `best_before_date`, `location_id`, `purchased_date`,
   `shopping_location_id` and `note`, which are booked with the stock; the note is stored on the
   new stock entry.
@@ -186,7 +188,10 @@ with none moves on to the next stage. If every stage finds nothing, the result i
 
 `workflow_stock_apply` applies a confirmed batch of consume, open, inventory and transfer
 actions in the order given; a failing action does not stop the others, and each gets its own
-result. Its parameters are in the tool's description.
+result. Its parameters are in the tool's description. Its amounts are net, the container left
+out, also for a product with tare weight handling; Grocy cannot open such a product, so an `open`
+action on one fails and changes nothing, and so does an `inventory` with an `opened_amount` above
+`0`.
 
 `workflow_stock_intake_apply`, `workflow_shopping_reconcile_apply` and
 `workflow_meal_plan_shopping_apply` apply their items in the order given and stop at the first one
