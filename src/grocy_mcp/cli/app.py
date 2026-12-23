@@ -885,6 +885,11 @@ def cmd_stock_undo(
     rewrites stock history. Undoing a consume
     brings the unit back as a new stock entry with a new entry ID (not the old one), so list
     the entries again with stock_entries before editing it.
+
+    Undoing an add removes the whole stock entry it went to: also other adds with the same
+    details, which Grocy keeps as one entry, and only what is left of it after a part was
+    consumed or split off by opening. The reply says so when the amount removed is not the
+    booking's.
     """
 
     async def _inner():

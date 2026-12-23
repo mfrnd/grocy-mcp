@@ -1140,6 +1140,37 @@ async def test_stock_undo_calls_client_and_explains_failure(mock_client):
         await stock_undo(mock_client, 17)
 
 
+@pytest.mark.parametrize(
+    ("left", "said"),
+    [
+        ([1.0], None),
+        ([2.0], "removed 2 from stock, not the 1"),  # a second, equal add went to the same entry
+        ([0.25, 0.5], "removed 0.75 from stock, not the 1"),  # partly consumed, the rest split
+        ([], "removed 0 from stock, not the 1"),
+    ],
+)
+async def test_stock_undo_of_an_add_names_the_amount_grocy_really_removes(mock_client, left, said):
+    from grocy_mcp.core.stock import stock_undo
+
+    mock_client.get_object.return_value = {
+        "id": 17,
+        "product_id": 1,
+        "transaction_type": "purchase",
+        "amount": 1,
+        "stock_id": "6b2bd39798394",
+    }
+    # read before the undo: afterwards the entry is gone
+    mock_client.get_objects.side_effect = lambda *_: (
+        [] if mock_client.undo_booking.called else [{"amount": amount} for amount in left]
+    )
+    result = await stock_undo(mock_client, 17)
+    mock_client.undo_booking.assert_called_once_with(17)
+    if said is None:
+        assert result == "Undid booking 17."
+    else:
+        assert said in result
+
+
 async def test_stock_undo_of_an_unknown_booking_is_a_clear_error(mock_client):
     from grocy_mcp.core.stock import stock_undo
     from grocy_mcp.exceptions import GrocyNotFoundError, GrocyValidationError

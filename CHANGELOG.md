@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`stock_undo` says when it removed another amount than the booking's**: Grocy keeps stock added
+  with the same details as one entry, and the undo of an add deletes that whole entry. So undoing
+  the second of two equal adds of 1 took both away, and undoing an add of 5 of which 2 were
+  consumed took 3, while the reply (also of `grocy stock undo`) was only "Undid booking 17". It
+  now gives the amount removed, and how to correct it
+
 ## [0.5.0] - 2026-12-23
 
 Breaking changes, in short: the amounts of products with tare weight handling are net everywhere,
