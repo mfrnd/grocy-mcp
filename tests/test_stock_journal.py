@@ -2,6 +2,9 @@
 
 from unittest.mock import AsyncMock, patch
 
+import httpx
+
+from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.stock_journal import stock_journal
 
 
@@ -193,3 +196,50 @@ async def test_stock_journal_marks_spoiled_consumes():
     assert (
         "(spoiled)" not in lines[2] and "(spoiled)" not in lines[3] and "(spoiled)" not in lines[4]
     )
+
+
+# A purchase, a consume and a transfer as Grocy 4.7.1 logs them; Grocy 4.4.1 leaves the store
+# of a consume out
+_PLACED = [
+    _booking(11, "purchase", 3, price=1.5, location_id=2, shopping_location_id=4),
+    _booking(12, "consume", -1, price=1.5, location_id=2, shopping_location_id=None),
+    _booking(13, "transfer_from", -1, price=1.5, location_id=2, shopping_location_id=4),
+    _booking(14, "transfer_to", 1, price=1.5, location_id=7, shopping_location_id=4),
+]
+
+
+def _journal_routes(mock_api, entries):
+    mock_api.get("/objects/stock_log").mock(return_value=httpx.Response(200, json=entries))
+    mock_api.get("/objects/products").mock(
+        return_value=httpx.Response(200, json=[{"id": 1, "name": "Milk"}])
+    )
+
+
+async def test_stock_journal_names_location_price_and_store_reading_each_list_once(
+    base_url, api_key, mock_api
+):
+    _journal_routes(mock_api, _PLACED)
+    locations = mock_api.get("/objects/locations").mock(
+        return_value=httpx.Response(200, json=[{"id": 2, "name": "Fridge"}])
+    )
+    stores = mock_api.get("/objects/shopping_locations").mock(
+        return_value=httpx.Response(200, json=[{"id": 4, "name": "Farmers Market"}])
+    )
+    async with GrocyClient(base_url, api_key) as client:
+        lines = (await stock_journal(client)).splitlines()
+
+    assert "purchase 3 — Fridge, price 1.5 each, store Farmers Market — " in lines[4]
+    assert "consume -1 — Fridge, price 1.5 each — " in lines[3]
+    # a location deleted since the booking keeps its ID
+    assert "transfer_to 1 — location 7, price 1.5 each, store Farmers Market — " in lines[1]
+    assert (locations.call_count, stores.call_count) == (1, 1)
+
+
+async def test_stock_journal_reads_no_locations_or_stores_when_no_line_has_one(
+    base_url, api_key, mock_api
+):
+    # no routes for locations and stores: reading either would fail the test
+    _journal_routes(mock_api, [_booking(1, "purchase", 2)])
+    async with GrocyClient(base_url, api_key) as client:
+        result = await stock_journal(client)
+    assert "purchase 2 — 2026-11-08 08:05:45" in result

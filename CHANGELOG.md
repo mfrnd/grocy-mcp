@@ -53,7 +53,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   price and when it was last purchased and used. `--json` gives the same as data, the stock under
   `stock`, null for an inactive product. The description is in `description_format`, as in
   `recipe_details`. Proposed in James Polley's fork
-
 - **A store by name**: `stock_add` (and `grocy stock add`) takes the store (shopping location) as
   `shopping_location` (`--shopping-location`), a name or an ID, beside `shopping_location_id`, as
   it takes `location` beside `location_id`. Only an exact name is taken, and any other is refused
@@ -64,6 +63,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`stock_info` names the product by ID and its parent**: `stock_info` (`grocy stock info`)
   names the product as `[id] name` and, for a child product, its parent product
+- **The stock journal names where a booking was, its price and its store**: each line of
+  `stock_journal` (and `grocy stock journal`) gives the location, the price per stock unit and
+  the store of the booking by name, where Grocy recorded them, as in
+  `[79] Milk — purchase 3 — Fridge, price 1.5 each, store Farmers Market — 2026-12-23 02:47:26`;
+  a location or store deleted since shows its ID. Grocy 4.4.1 records no store for a consume.
+  `grocy --json stock journal` adds `location_name` and `shopping_location_name` to each entry.
+  The locations and the stores are read once per call, and only when a line refers to one
 
 ### Fixed
 

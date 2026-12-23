@@ -203,6 +203,33 @@ def test_stock_journal_json_output():
     assert [entry["id"] for entry in data] == [2, 1]
 
 
+def test_stock_journal_json_names_the_location_and_store(base_url, api_key, mock_api):
+    mock_api.get("/objects/stock_log").mock(
+        return_value=httpx.Response(
+            200,
+            json=[
+                {"id": 1, "location_id": 2, "shopping_location_id": 4},
+                {"id": 2, "location_id": 7, "shopping_location_id": None},
+            ],
+        )
+    )
+    mock_api.get("/objects/locations").mock(
+        return_value=httpx.Response(200, json=[{"id": 2, "name": "Fridge"}])
+    )
+    mock_api.get("/objects/shopping_locations").mock(
+        return_value=httpx.Response(200, json=[{"id": 4, "name": "Farmers Market"}])
+    )
+    with patch("grocy_mcp.cli.app._client", lambda: GrocyClient(base_url, api_key)):
+        result = runner.invoke(app, ["--json", "stock", "journal"])
+
+    names = {
+        e["id"]: (e["location_name"], e["shopping_location_name"])
+        for e in json.loads(result.output)
+    }
+    # a location deleted since the booking has no name
+    assert names == {1: ("Fridge", "Farmers Market"), 2: (None, None)}
+
+
 # --------------------------------------------------------- JSON validation errors
 
 
