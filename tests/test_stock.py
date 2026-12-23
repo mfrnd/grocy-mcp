@@ -1521,7 +1521,7 @@ async def test_inventory_decrease_across_locations_names_where_stock_was_removed
         result = await stock_inventory(mock_client, "Beef", 3.0)
     assert "Stock removed from: Fridge 1." in result
     assert "Grocy chose these units itself" in result
-    assert "opened first, then the earliest best-before date" in result
+    assert "default consume location first" in result
     assert "stock_consume with from_location" in result
 
 

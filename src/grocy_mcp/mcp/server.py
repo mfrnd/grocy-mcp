@@ -588,10 +588,11 @@ def create_mcp_server(
     ) -> str:
         """Consume stock for a product (reduces the quantity on hand).
 
-        Without `from_location` Grocy picks the entry itself (opened first, then earliest
-        due), which may not be the one actually used. Give `from_location` to take from a
-        specific location, e.g. the freezer; if that location holds less than `amount`,
-        nothing is consumed and the error says where the stock is.
+        Without `from_location` Grocy picks the entry itself (at the product's default
+        consume location first, if it has one, then opened, then earliest due), which may not
+        be the one actually used. Give `from_location` to take from a specific location, e.g.
+        the freezer; if that location holds less than `amount`, nothing is consumed and the
+        error says where the stock is.
 
         A parent product gives only its own stock, not that of its child products: for more
         than its own nothing is consumed and the error says so; consume the child instead.

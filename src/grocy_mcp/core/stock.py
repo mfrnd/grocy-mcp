@@ -581,9 +581,10 @@ def _removed_from(
     text = " Stock removed from: " + ", ".join(lost) + "."
     if len(before) > 1:
         text += (
-            " Grocy chose these units itself (opened first, then the earliest best-before date, "
-            "then the earliest purchase date), not by location; to take stock from a specific "
-            "location use stock_consume with from_location."
+            " Grocy chose these units itself (those at the product's default consume location "
+            "first, if it has one, then opened ones, then the earliest best-before date, then the "
+            "earliest purchase date); to take stock from a specific location use stock_consume "
+            "with from_location."
         )
     return text
 
