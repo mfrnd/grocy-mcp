@@ -488,22 +488,31 @@ async def _check_own_stock_split(
     held: float | None,
     location_id: int | None = None,
 ) -> None:
-    """Refuse to move part of the stock a product set to have none of its own still holds.
+    """Refuse to split a stock entry of a product set to have no stock of its own.
 
-    Grocy moves whole entries, but for a part it reduces the source and is then refused the new
-    entry, which loses the stock. `held` is the amount of the entry, None for all of a location.
+    Grocy moves whole entries, but for a part of one it reduces the source and is then refused the
+    new entry, which loses the stock. `held` is the amount of the entry to move from; None is for
+    the entries at a location, which Grocy takes in the order it lists them.
     """
     product = (await client.get_stock_product(product_id)).get("product") or {}
     if not is_truthy_value(product.get("no_own_stock")):
         return
     if held is None:
-        rows = await client.get_stock_locations(product_id)
-        held = sum(float(r.get("amount") or 0) for r in rows if r["location_id"] == location_id)
-    if amount < held - _AMOUNT_EPSILON:
-        raise GrocyValidationError(
-            f"'{product.get('name')}' is set in Grocy to have no stock of its own, and Grocy would "
-            f"lose stock when moving a part. Nothing was moved; move all {format_amount(held)}."
-        )
+        entries = await client.get_stock_entries(product_id)
+        amounts = [float(e.get("amount") or 0) for e in entries if e["location_id"] == location_id]
+    else:
+        amounts = [held]
+    left = amount
+    for entry_amount in amounts:
+        if left <= _AMOUNT_EPSILON:
+            return
+        if left < entry_amount - _AMOUNT_EPSILON:
+            raise GrocyValidationError(
+                f"'{product.get('name')}' is set in Grocy to have no stock of its own, and Grocy "
+                "would lose stock when moving a part of a stock entry. Nothing was moved; move "
+                f"all {format_amount(sum(amounts))}, or whole entries (see stock_entries)."
+            )
+        left -= entry_amount
 
 
 async def stock_transfer(
