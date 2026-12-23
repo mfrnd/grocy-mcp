@@ -36,6 +36,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   deactivated, `stock_open` said that Grocy refused, and trying again opened more. It now says how
   many were opened, `workflow_stock_apply` marks the action as partly applied, and Grocy's reason
   for refusing an open is given, also by `stock_inventory`
+- **`recipe_create` names the ingredients Grocy refused**: when an ingredient failed, such as for an
+  unknown field, `recipe_create` (and `grocy recipe create`) stopped with Grocy's error and did not
+  say that the recipe existed with the ingredients before it, so that trying again made a second
+  one. It now adds the others, and the error names the failed ones and says that the recipe exists.
+  `recipe_create_by_name` said so too, but as an ordinary reply; it is an error now as well
 
 ## [0.5.0] - 2026-12-23
 

@@ -31,6 +31,7 @@ from grocy_mcp.core.utils import (
     tidy_amount,
 )
 from grocy_mcp.exceptions import (
+    GrocyAuthError,
     GrocyError,
     GrocyResolveError,
     GrocyServerError,
@@ -424,7 +425,8 @@ async def recipe_create(
     """Create a new recipe with optional ingredients.
 
     Ingredients are dicts with 'product_id' and 'amount' keys; the description is given in
-    `description_format`.
+    `description_format`. An ingredient Grocy refuses does not keep the others out; the error
+    names it and says that the recipe exists.
     """
     recipe_data: dict = {"name": name}
     if description:
@@ -432,14 +434,56 @@ async def recipe_create(
 
     recipe_id = await client.create_object("recipes", recipe_data)
 
-    ingredient_count = 0
-    if ingredients:
-        for ingredient in ingredients:
-            pos_data = {"recipe_id": recipe_id, **ingredient}
-            await client.create_object("recipes_pos", pos_data)
-            ingredient_count += 1
+    positions = [
+        (f"product {ingredient.get('product_id', '?')}", {"recipe_id": recipe_id, **ingredient})
+        for ingredient in ingredients or []
+    ]
+    return await _add_ingredients(client, name, recipe_id, positions)
 
-    return f"Recipe '{name}' created (ID {recipe_id}) with {ingredient_count} ingredient(s)."
+
+async def _add_ingredients(
+    client: GrocyClient, name: str, recipe_id: int, positions: list[tuple[str, dict]]
+) -> str:
+    """Add the ingredients of a recipe just created.
+
+    Raises:
+        GrocyValidationError: An ingredient is missing. The message says that the recipe exists
+            and which ingredients Grocy refused, which it may have added and which were not tried.
+    """
+    added = 0
+    refused: list[str] = []
+    unsure = ""
+    not_tried: list[str] = []
+    for index, (label, position) in enumerate(positions):
+        try:
+            await client.create_object("recipes_pos", position)
+            added += 1
+        except (GrocyAuthError, GrocyServerError) as exc:
+            # The next ones would fail too, each perhaps after a timeout
+            if isinstance(exc, GrocyServerError):
+                unsure = f"{label} ({exc})"
+            else:
+                refused.append(f"{label} ({exc})")
+            not_tried = [later for later, _ in positions[index + 1 :]]
+            break
+        except GrocyError as exc:
+            refused.append(f"{label} ({exc})")
+
+    result = f"Recipe '{name}' created (ID {recipe_id}) with {added} ingredient(s)."
+    if not refused and not unsure:
+        return result
+    lines = [result]
+    if refused:
+        lines.append(f"Failed ingredients: {', '.join(refused)}.")
+    if unsure:
+        lines.append(f"Not confirmed: {unsure}. See recipe_details for whether it was added.")
+    if not_tried:
+        lines.append(f"Not tried: {', '.join(not_tried)}.")
+    lines.append(
+        "Add what is missing with recipe_add_ingredient; creating the recipe again would make a "
+        "second one."
+    )
+    raise GrocyValidationError("\n".join(lines))
 
 
 async def recipe_create_by_name(
@@ -481,20 +525,11 @@ async def recipe_create_by_name(
 
     recipe_id = await client.create_object("recipes", recipe_data)
 
-    ingredient_count = 0
-    failed: list[str] = []
-    for product_name, product_id, amount in resolved:
-        try:
-            pos_data = {"recipe_id": recipe_id, "product_id": product_id, "amount": amount}
-            await client.create_object("recipes_pos", pos_data)
-            ingredient_count += 1
-        except GrocyError as exc:
-            failed.append(f"{product_name} ({exc})")
-
-    result = f"Recipe '{name}' created (ID {recipe_id}) with {ingredient_count} ingredient(s)."
-    if failed:
-        result += f"\nFailed ingredients: {', '.join(failed)}"
-    return result
+    positions = [
+        (label, {"recipe_id": recipe_id, "product_id": product_id, "amount": amount})
+        for label, product_id, amount in resolved
+    ]
+    return await _add_ingredients(client, name, recipe_id, positions)
 
 
 async def recipe_update(

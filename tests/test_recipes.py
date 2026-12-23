@@ -311,6 +311,27 @@ async def test_recipe_create_multiple_ingredients(mock_client):
     assert mock_client.create_object.call_count == 4  # 1 recipe + 3 ingredients
 
 
+async def test_recipe_create_names_an_ingredient_grocy_refuses_and_adds_the_others(mock_client):
+    async def create(entity, data):
+        if "bogus" in data:
+            raise GrocyValidationError("no column named bogus")
+        return 10
+
+    mock_client.create_object.side_effect = create
+    with pytest.raises(GrocyValidationError) as error:
+        await recipe_create(
+            mock_client,
+            "Soup",
+            ingredients=[
+                {"product_id": 1, "amount": 2},
+                {"product_id": 2, "bogus": 1},
+                {"product_id": 3, "amount": 1},
+            ],
+        )
+    assert "created (ID 10) with 2 ingredient(s)" in str(error.value)
+    assert "Failed ingredients: product 2 (no column named bogus)" in str(error.value)
+
+
 async def test_recipe_list_empty(mock_client):
     mock_client.get_recipes.return_value = []
     result = await recipe_list(mock_client)
@@ -428,13 +449,18 @@ async def test_an_ingredient_given_as_true_creates_nothing(mock_client):
     mock_client.create_object.assert_not_called()
 
 
-async def test_recipe_create_by_name_reports_api_errors_on_ingredient(mock_client):
-    mock_client.create_object.side_effect = [10, GrocyServerError("boom"), 99]
-    ingredients = [{"product": "Flour", "amount": 2}, {"product": "Egg", "amount": 3}]
-    with patch("grocy_mcp.core.recipes.resolve_product", side_effect=[1, 2]):
-        result = await recipe_create_by_name(mock_client, "Cake", ingredients=ingredients)
-    assert "1 ingredient(s)" in result
-    assert "Flour (boom)" in result
+async def test_recipe_create_by_name_stops_at_an_ingredient_it_cannot_confirm(mock_client):
+    mock_client.create_object.side_effect = [10, 98, GrocyServerError("timed out"), 99]
+    ingredients = [{"product": name, "amount": 2} for name in ("Flour", "Egg", "Milk")]
+    with (
+        patch("grocy_mcp.core.recipes.resolve_product", side_effect=[1, 2, 3]),
+        pytest.raises(GrocyValidationError) as error,
+    ):
+        await recipe_create_by_name(mock_client, "Cake", ingredients=ingredients)
+    assert "with 1 ingredient(s)" in str(error.value)
+    assert "Not confirmed: Egg (timed out). See recipe_details" in str(error.value)
+    assert "Not tried: Milk." in str(error.value)
+    assert mock_client.create_object.await_count == 3
 
 
 async def test_recipe_create_by_name_propagates_unrelated_exceptions(mock_client):
