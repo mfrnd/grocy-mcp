@@ -753,3 +753,18 @@ async def test_workflow_apply_stopping_at_the_last_item_keeps_the_errors_details
         "Already applied, do not send again: item 0 (product 12, amount 2); "
         "item 1 (product 44, amount 6). Not attempted: none."
     )
+
+
+async def test_stock_apply_keeps_what_an_error_says_around_grocys_message():
+    client = AsyncMock()
+    stock = {"product": {"id": 1, "name": "Milk"}, "stock_amount": 5, "stock_amount_opened": 1}
+    client.get_stock_product.side_effect = [stock, GrocyServerError("down")]
+    client.open_stock.side_effect = GrocyValidationError(
+        'Validation error: {"error_message":"Location gone","error_details":{"stack_trace":"{x}"}}'
+    )
+    with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
+        result = await workflow_stock_apply_data(
+            client, [{"action": "open", "product": "Milk", "amount": 1}]
+        )
+    error = result["results"][0]["error"]
+    assert error.startswith("Location gone Whether Grocy opened some of 'Milk'")

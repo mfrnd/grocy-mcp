@@ -30,7 +30,12 @@ from grocy_mcp.core.utils import (
     tidy_amount,
     zero_rows_note,
 )
-from grocy_mcp.exceptions import GrocyError, GrocyNotFoundError, GrocyValidationError
+from grocy_mcp.exceptions import (
+    GrocyError,
+    GrocyNotFoundError,
+    GrocyServerError,
+    GrocyValidationError,
+)
 
 
 async def stock_overview(client: GrocyClient) -> str:
@@ -708,18 +713,38 @@ async def stock_inventory_outcome(
             shortfall = ""
             if opened_amount is not None and opened < opened_amount - _AMOUNT_EPSILON:
                 missing = format_amount(opened_amount - opened)
+                opened_before = opened
+                failure = ""
+                failed_with: type[GrocyError] = GrocyError
                 try:
                     await client.open_stock(product_id, opened_amount - opened)
                     done.append(f"{missing} opened")
-                except GrocyValidationError:
+                except (GrocyValidationError, GrocyServerError) as error:
+                    failure = f"Grocy failed: {error}"
+                    failed_with = type(error)
                     shortfall = (
                         f" The inventory was applied, but opening {missing} more to reach "
-                        f"{format_amount(opened_amount)} opened failed."
+                        f"{format_amount(opened_amount)} opened failed: {error}"
                         if done
                         else f" Opening {missing} more to reach "
-                        f"{format_amount(opened_amount)} opened failed."
+                        f"{format_amount(opened_amount)} opened failed: {error}"
                     )
-                total, opened, unopened = split_amounts(await client.get_stock_product(product_id))
+                try:
+                    total, opened, unopened = split_amounts(
+                        await client.get_stock_product(product_id)
+                    )
+                except GrocyError as error:
+                    if not failure:
+                        raise
+                    raise failed_with(
+                        f"{failure} Whether it opened some of the {missing} all the same could not "
+                        "be checked; see stock_info before trying again."
+                    ) from error
+                if shortfall and opened > opened_before + _AMOUNT_EPSILON:
+                    # Grocy opened these before it failed
+                    more = format_amount(opened - opened_before)
+                    done.append(f"{more} opened")
+                    shortfall = f" Of the {missing} to open, {more} were opened before {failure}"
             if opened_amount is not None and opened > opened_amount + _AMOUNT_EPSILON:
                 shortfall += (
                     f" {format_amount(opened)} are open but {format_amount(opened_amount)} were "
@@ -736,7 +761,7 @@ async def stock_inventory_outcome(
                 )
         except GrocyError as error:
             if not done:
-                raise  # nothing was written, so this is an ordinary failure
+                raise  # nothing was written, or the error itself says that it may have been
             return StockOutcome(
                 ok=False,
                 message=(
@@ -836,12 +861,29 @@ async def stock_open_outcome(
 
         try:
             await client.open_stock(product_id, amount)
-        except GrocyValidationError:
+        except (GrocyValidationError, GrocyServerError) as error:
+            # Grocy saves the opening before it moves the units to the default consume location
+            # (`move_on_open`), and entry by entry, so an error does not mean nothing was opened
+            try:
+                now = split_amounts(await client.get_stock_product(product_id))[1]
+            except GrocyError:
+                raise type(error)(
+                    f"{error} Whether Grocy opened some of '{name}' all the same could not be "
+                    "checked; see stock_info before trying again."
+                ) from error
+            if now > opened + _AMOUNT_EPSILON:
+                return StockOutcome(
+                    False,
+                    f"Opened {format_amount(now - opened)} of '{name}', but Grocy then failed: "
+                    f"{error} Do not open that amount again; stock_info shows the stock.",
+                    partial=True,
+                )
+            if isinstance(error, GrocyServerError):
+                raise
             return StockOutcome(
                 False,
                 f"Grocy refused to open {format_amount(amount)} of '{name}' "
-                f"(unopened: {format_amount(unopened)}, opened: {format_amount(opened)}). "
-                "Check the product's stock and 'opened' settings.",
+                f"(unopened: {format_amount(unopened)}, opened: {format_amount(opened)}): {error}",
             )
         return StockOutcome(True, f"Opened {amount} of '{product}'.")
 
@@ -850,8 +892,9 @@ async def stock_open(client: GrocyClient, product: str, amount: float = 1.0) -> 
     """Mark stock as opened for a product.
 
     Raises:
-        GrocyValidationError: Nothing was opened: there is not enough unopened stock, the
-            product has tare weight handling (Grocy is not asked then) or Grocy refused.
+        GrocyValidationError: There is not enough unopened stock, the product has tare weight
+            handling (Grocy is not asked then), or Grocy failed; the message then says what was
+            opened all the same.
     """
     outcome = await stock_open_outcome(client, product, amount)
     if not outcome.ok:

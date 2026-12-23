@@ -31,6 +31,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `workflow_stock_apply` and creating or updating a product reported a failure, and trying again
   booked a second time. They now succeed, with a warning about the setting in the log. Grocy does
   not consume a recipe then, and `recipe_consume` names the setting
+- **`stock_open` says when Grocy opened units before it failed**: Grocy opens the units and then
+  moves them to the default consume location, where the product is set so. When that location was
+  deactivated, `stock_open` said that Grocy refused, and trying again opened more. It now says how
+  many were opened, `workflow_stock_apply` marks the action as partly applied, and Grocy's reason
+  for refusing an open is given, also by `stock_inventory`
 
 ## [0.5.0] - 2026-12-23
 
