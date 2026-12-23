@@ -540,6 +540,11 @@ def create_mcp_server(
     ) -> str:
         """Add stock for a product (e.g. after a purchase).
 
+        For a product with tare weight handling `amount` is net, the container left out.
+        Grocy takes a gross weight there, so the product's stock and tare weight are read and
+        added to it; a booking made from outside this server at the same moment can shift
+        the result.
+
         Args:
             product: Product name (e.g. "Milk") or numeric product ID.
             amount: Quantity to add (e.g. 2.0 for two units).
@@ -587,6 +592,10 @@ def create_mcp_server(
         due), which may not be the one actually used. Give `from_location` to take from a
         specific location, e.g. the freezer; if that location holds less than `amount`,
         nothing is consumed and the error says where the stock is.
+
+        For a product with tare weight handling `amount` is net, the container left out.
+        Grocy's rounding can refuse a consume of all its stock with an error about the tare
+        weight; stock_inventory to 0 empties it then.
 
         Args:
             product: Product name (e.g. "Milk") or numeric product ID.
@@ -795,6 +804,10 @@ def create_mcp_server(
         opened amounts. Grocy cannot un-open units: if more are open than `opened_amount`,
         the reply says so.
 
+        For a product with tare weight handling the amounts are net, the container left out,
+        and a `new_amount` of 0 empties one. Grocy cannot open such a
+        product, so an `opened_amount` above 0 is refused for it.
+
         Args:
             product: Product name (e.g. "Milk") or numeric product ID.
             new_amount: The corrected total stock quantity.
@@ -833,6 +846,9 @@ def create_mcp_server(
 
         If there is not enough unopened stock, nothing is changed and the reply states the
         unopened and opened amounts.
+
+        Grocy cannot open products with tare weight handling: for one, nothing is changed and
+        the reply says so; stock_edit_entry with open marks a stock entry opened.
 
         Args:
             product: Product name (e.g. "Milk") or numeric product ID.

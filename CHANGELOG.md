@@ -128,6 +128,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a booking that had been undone like any other. Its line now says "(undone)". `grocy --json stock
   journal` also listed bookings made in the same second oldest first, so that its limit of 50
   entries could drop the newest of them; it now orders them by booking ID, as the text does
+- **Products with tare weight handling are booked in net amounts**: Grocy reads the amount of an
+  add, of a consume and of an inventory of such a product as a gross weight, container included,
+  while it reports its stock net. `stock_consume` was refused or took the wrong amount, `stock_add`
+  was refused or booked the stock and the tare weight less than given, and `stock_inventory` was
+  refused or set the wrong amount; `workflow_stock_intake_apply` and `workflow_stock_apply` (and the
+  commands of all of them) did the same. Every amount they take is now net: a consume tells Grocy
+  so, an inventory adds the tare weight, and an add adds the product's stock and tare weight, read
+  just before. Grocy cannot open such a product, so `stock_open` now says so without asking Grocy,
+  and an inventory refuses an `opened_amount` above 0 for one
 
 ## [0.4.1] - 2026-12-21
 

@@ -533,7 +533,13 @@ def cmd_stock_add(
         ),
     ),
 ) -> None:
-    """Add stock for a product (e.g. after a purchase)."""
+    """Add stock for a product (e.g. after a purchase).
+
+    For a product with tare weight handling AMOUNT is net, the container left out.
+    Grocy takes a gross weight there, so the product's stock and tare weight are read and
+    added to it; a booking made from outside this server at the same moment can shift
+    the result.
+    """
 
     async def _inner():
         async with _client() as client:
@@ -578,6 +584,10 @@ def cmd_stock_consume(
     due), which may not be the one actually used. Give --from-location to take from a
     specific location, e.g. the freezer; if that location holds less than AMOUNT,
     nothing is consumed and the error says where the stock is.
+
+    For a product with tare weight handling AMOUNT is net, the container left out.
+    Grocy's rounding can refuse a consume of all its stock with an error about the tare
+    weight; stock_inventory to 0 empties it then.
     """
 
     async def _inner():
@@ -985,6 +995,10 @@ def cmd_stock_inventory(
     unopened and one opened pack. The reply always shows the resulting unopened and
     opened amounts. Grocy cannot un-open units: if more are open than --opened-amount,
     the reply says so.
+
+    For a product with tare weight handling the amounts are net, the container left out,
+    and a NEW_AMOUNT of 0 empties one. Grocy cannot open such a
+    product, so an --opened-amount above 0 is refused for it.
     """
 
     async def _inner():
@@ -1014,6 +1028,9 @@ def cmd_stock_open(
 
     If there is not enough unopened stock, nothing is changed and the reply states the
     unopened and opened amounts.
+
+    Grocy cannot open products with tare weight handling: for one, nothing is changed and
+    the reply says so; stock_edit_entry with open marks a stock entry opened.
     """
 
     async def _inner():

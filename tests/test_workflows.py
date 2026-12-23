@@ -93,8 +93,15 @@ async def test_workflow_match_products_preview_rejects_invalid_payload():
         await workflow_match_products_preview_data(client, [{"label": "", "quantity": 0}])
 
 
-async def test_workflow_stock_intake_apply_data():
+def _intake_client() -> AsyncMock:
+    """A client whose products have no tare weight handling, so an add books its amount."""
     client = AsyncMock()
+    client.get_stock_product.return_value = {"product": {}, "stock_amount": 0}
+    return client
+
+
+async def test_workflow_stock_intake_apply_data():
+    client = _intake_client()
 
     result = await workflow_stock_intake_apply_data(
         client,
@@ -181,7 +188,7 @@ async def test_workflow_shopping_reconcile_preview_actions_pass_straight_to_appl
 
 
 async def test_workflow_stock_intake_apply_passes_price_and_options():
-    client = AsyncMock()
+    client = _intake_client()
 
     result = await workflow_stock_intake_apply_data(
         client,
@@ -677,7 +684,7 @@ INTAKE = [
 
 
 async def test_workflow_stock_intake_apply_failing_first_item_is_its_own_error():
-    client = AsyncMock()
+    client = _intake_client()
     failure = GrocyValidationError("Validation error: product does not exist")
     client.add_stock.side_effect = failure
 
@@ -689,7 +696,7 @@ async def test_workflow_stock_intake_apply_failing_first_item_is_its_own_error()
 
 
 async def test_workflow_stock_intake_apply_stopping_says_what_was_added_and_what_was_not():
-    client = AsyncMock()
+    client = _intake_client()
     client.add_stock.side_effect = [
         None,
         GrocyValidationError("Validation error: product does not exist"),
@@ -733,7 +740,7 @@ async def test_workflow_shopping_reconcile_apply_stopping_keeps_that_it_may_have
 
 
 async def test_workflow_apply_stopping_at_the_last_item_keeps_the_errors_details():
-    client = AsyncMock()
+    client = _intake_client()
     client.add_stock.side_effect = [None, None, GrocyAuthError("Permission denied (403)", 403)]
 
     with pytest.raises(GrocyAuthError) as raised:

@@ -39,6 +39,7 @@ def mock_client():
         {"id": 1, "name": "Milk"},
         {"id": 2, "name": "Bread"},
     ]
+    client.get_stock_product.return_value = _info(0, 0)  # adding reads it for a tare weight
     client.add_stock.return_value = [{"id": 10}]
     client.consume_stock.return_value = [{"id": 10}]
     return client
@@ -102,7 +103,7 @@ async def test_stock_add(mock_client):
 async def test_stock_consume(mock_client):
     with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
         result = await stock_consume(mock_client, "Milk", 1.0)
-        mock_client.consume_stock.assert_called_once_with(1, 1.0)
+        mock_client.consume_stock.assert_called_once_with(1, 1.0, exact_amount=True)
         assert result
 
 
@@ -663,6 +664,7 @@ async def test_new_stock_is_not_booked_to_a_location_or_store_that_does_not_exis
 
 async def test_a_location_found_by_name_is_not_looked_up_again(base_url, api_key, mock_api):
     # no route for /objects/locations/4: a second lookup would fail the test
+    mock_api.get("/stock/products/1").mock(return_value=httpx.Response(200, json=_info(0, 0)))
     add = mock_api.post("/stock/products/1/add").mock(return_value=httpx.Response(200, json=[]))
     async with GrocyClient(base_url, api_key) as client:
         with (
@@ -682,7 +684,7 @@ _STORES = [{"id": 1, "name": "Local Supermarket"}, {"id": 2, "name": "Farmers Ma
         (
             lambda c: stock_add(c, "1", 1.0, shopping_location="farmers  market"),
             "/stock/products/1/add",
-            [],
+            [0],
         ),
         (
             lambda c: stock_inventory(c, "1", 5.0, shopping_location="Farmers Market"),
@@ -697,7 +699,7 @@ async def test_a_store_found_by_name_is_booked_by_its_id_and_not_looked_up_again
 ):
     # no route for /objects/shopping_locations/2: a second lookup would fail the test
     mock_api.get("/objects/shopping_locations").mock(return_value=httpx.Response(200, json=_STORES))
-    if amounts:  # the inventory reads the amount before and after
+    if amounts:  # the add reads the amount before, the inventory before and after
         mock_api.get("/stock/products/1").mock(
             side_effect=[
                 httpx.Response(200, json={"stock_amount": a, "stock_amount_opened": 0})
@@ -969,7 +971,7 @@ async def test_stock_consume_from_location_passes_location_id(mock_client):
         patch("grocy_mcp.core.stock.resolve_location", return_value=4),
     ):
         result = await stock_consume(mock_client, "Beef", 2.0, from_location="Freezer")
-    mock_client.consume_stock.assert_called_once_with(1, 2.0, location_id=4)
+    mock_client.consume_stock.assert_called_once_with(1, 2.0, exact_amount=True, location_id=4)
     assert "from 'Freezer'" in result
 
 
@@ -1006,7 +1008,7 @@ async def test_stock_consume_from_location_without_stock_there(mock_client):
 async def test_stock_consume_spoiled_flag(mock_client):
     with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
         result = await stock_consume(mock_client, "Milk", 1.0, spoiled=True)
-    mock_client.consume_stock.assert_called_once_with(1, 1.0, spoiled=True)
+    mock_client.consume_stock.assert_called_once_with(1, 1.0, exact_amount=True, spoiled=True)
     assert "spoiled" in result
 
 
@@ -1668,14 +1670,17 @@ def test_the_add_lock_is_what_keeps_the_report_intact():
 
 
 async def test_intake_apply_adds_under_the_product_lock():
-    from grocy_mcp.core.stock import product_lock
+    from grocy_mcp.core import stock as stock_module
     from grocy_mcp.core.workflows import workflow_stock_intake_apply_data
 
     events = []
 
     class Client:
+        async def get_stock_product(self, product_id):
+            return _info(0, 0)
+
         async def add_stock(self, product_id, amount, **kwargs):
-            events.append(("add", product_lock(product_id).locked()))
+            events.append(("add", stock_module._product_lock(product_id).locked()))
 
     await workflow_stock_intake_apply_data(Client(), [{"product_id": 7, "amount": 1}])
     assert events == [("add", True)]  # the lock was held while the add ran
@@ -1803,3 +1808,122 @@ async def test_stock_info_of_a_product_without_parent_names_none(mock_client):
         result = await stock_info(mock_client, "Minced beef")
     assert "Parent product" not in result
     mock_client.get_objects.assert_not_awaited()
+
+
+def _tare_info(stock, handling=1, tare=0.25, opened=0):
+    """Stock details of a product weighed in its container, as Grocy reports them (net)."""
+    return {
+        "product": {
+            "id": 1,
+            "name": "Flour",
+            "enable_tare_weight_handling": handling,
+            "tare_weight": tare,
+        },
+        "stock_amount": stock,
+        "stock_amount_opened": opened,
+    }
+
+
+@pytest.mark.parametrize(
+    ("info", "sent"),
+    [
+        (_tare_info(1.5), 1.5 + 0.25 + 0.5),  # Grocy reads it as the new gross weight
+        (_tare_info(1.5, handling="1"), 1.5 + 0.25 + 0.5),
+        (_tare_info(1.5, handling=0), 0.5),  # a tare weight without handling counts for nothing
+        ({"product": {"id": 1, "name": "Milk"}, "stock_amount": 1.5}, 0.5),
+    ],
+    ids=["tare", "tare-as-string", "tare-weight-without-handling", "plain"],
+)
+async def test_stock_add_books_the_net_amount(base_url, api_key, mock_api, info, sent):
+    mock_api.get("/stock/products/1").mock(return_value=httpx.Response(200, json=info))
+    add = mock_api.post("/stock/products/1/add").mock(return_value=httpx.Response(200, json=[]))
+    async with GrocyClient(base_url, api_key) as client:
+        with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
+            result = await stock_add(client, "Flour", 0.5)
+    assert json.loads(add.calls.last.request.content)["amount"] == pytest.approx(sent)
+    assert "Added 0.5 of 'Flour'" in result
+
+
+@pytest.mark.parametrize("amount", [0.0, -1.0])
+async def test_stock_add_of_no_amount_sends_nothing(base_url, api_key, mock_api, amount):
+    # no route at all: the amount is refused before any request
+    async with GrocyClient(base_url, api_key) as client:
+        with (
+            patch("grocy_mcp.core.stock.resolve_product", return_value=1),
+            pytest.raises(GrocyValidationError, match="greater than 0"),
+        ):
+            await stock_add(client, "Flour", amount)
+
+
+async def test_intake_apply_books_the_net_amount_of_a_tare_product(base_url, api_key, mock_api):
+    from grocy_mcp.core.workflows import workflow_stock_intake_apply_data
+
+    mock_api.get("/stock/products/1").mock(return_value=httpx.Response(200, json=_tare_info(2)))
+    add = mock_api.post("/stock/products/1/add").mock(return_value=httpx.Response(200, json=[]))
+    async with GrocyClient(base_url, api_key) as client:
+        await workflow_stock_intake_apply_data(client, [{"product_id": 1, "amount": 1}])
+    assert json.loads(add.calls.last.request.content)["amount"] == pytest.approx(3.25)
+
+
+@pytest.mark.parametrize(("new_amount", "sent"), [(2.0, 2.25), (0.0, 0.25)], ids=["up", "to-zero"])
+async def test_stock_inventory_of_a_tare_product_sends_the_gross_weight(
+    base_url, api_key, mock_api, new_amount, sent
+):
+    mock_api.get("/stock/products/1").mock(return_value=httpx.Response(200, json=_tare_info(1)))
+    if new_amount < 1:  # a decrease reads where the stock was taken from
+        mock_api.get("/stock/products/1/locations").mock(return_value=httpx.Response(200, json=[]))
+    inventory = mock_api.post("/stock/products/1/inventory").mock(
+        return_value=httpx.Response(200, json=[])
+    )
+    async with GrocyClient(base_url, api_key) as client:
+        with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
+            await stock_inventory(client, "Flour", new_amount)
+    assert json.loads(inventory.calls.last.request.content)["new_amount"] == pytest.approx(sent)
+
+
+async def test_stock_inventory_of_a_tare_product_to_its_net_amount_sends_nothing(
+    base_url, api_key, mock_api
+):
+    # no inventory route: a write fails the test
+    mock_api.get("/stock/products/1").mock(return_value=httpx.Response(200, json=_tare_info(1)))
+    async with GrocyClient(base_url, api_key) as client:
+        with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
+            result = await stock_inventory(client, "Flour", 1.0)
+    assert result.startswith("No inventory change needed")
+
+
+async def test_stock_inventory_of_a_tare_product_refuses_an_opened_amount(
+    base_url, api_key, mock_api
+):
+    # no inventory or open route: a write fails the test
+    mock_api.get("/stock/products/1").mock(return_value=httpx.Response(200, json=_tare_info(1)))
+    async with GrocyClient(base_url, api_key) as client:
+        with (
+            patch("grocy_mcp.core.stock.resolve_product", return_value=1),
+            pytest.raises(GrocyValidationError, match="tare weight handling"),
+        ):
+            await stock_inventory(client, "Flour", 2.0, opened_amount=1.0)
+
+
+@pytest.mark.parametrize("stock", [2.0, 0.0], ids=["in-stock", "short"])
+async def test_stock_open_of_a_tare_product_is_refused_without_a_request(
+    base_url, api_key, mock_api, stock
+):
+    # no open route: a write fails the test
+    mock_api.get("/stock/products/1").mock(return_value=httpx.Response(200, json=_tare_info(stock)))
+    async with GrocyClient(base_url, api_key) as client:
+        with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
+            result = await stock_open(client, "Flour")
+    assert "Grocy cannot open products with tare weight handling" in result
+
+
+async def test_workflow_open_of_a_tare_product_is_not_applied(base_url, api_key, mock_api):
+    from grocy_mcp.core.workflows import workflow_stock_apply_data
+
+    # no open route: a write fails the test
+    mock_api.get("/stock/products/1").mock(return_value=httpx.Response(200, json=_tare_info(2)))
+    async with GrocyClient(base_url, api_key) as client:
+        with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
+            result = await workflow_stock_apply_data(client, [{"action": "open", "product": "1"}])
+    assert result["results"][0]["ok"] is False
+    assert "Grocy cannot open products with tare weight handling" in result["results"][0]["error"]
