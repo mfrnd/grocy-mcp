@@ -106,11 +106,11 @@ starts Grocy fresh, seeds the household and keeps a copy of the database, `runti
 does a suite when it starts; before each further scenario it only copies that database back, which
 Grocy needs no restart for, as it opens the database anew for every request.
 
-**Scenarios.** Each manifest in `scenarios/*.json` names the seed profile, the task type
-(`receipt_stock`, `pantry_audit`, `recipe_url_shopping`, `meal_plan_shopping` or `recipe_shopping`),
-the input asset, the golden normalized items, the confirmation file, the expected outcome, and the
-modes and extraction sources it supports. Ambiguous matches never apply automatically, unmatched
-items never disappear silently, and a mutating scenario is fully explicit before its apply step.
+**Scenarios.** Each manifest in `scenarios/*.json` names the task type (`receipt_stock`,
+`pantry_audit`, `recipe_url_shopping`, `meal_plan_shopping` or `recipe_shopping`), the input asset,
+the golden normalized items, the confirmation file, the expected outcome, and the modes and
+extraction sources it supports. Ambiguous matches never apply automatically, unmatched items never
+disappear silently, and a mutating scenario is fully explicit before its apply step.
 
 **Execution.** CLI mode runs real `grocy --json ...` subprocesses. MCP mode calls the FastMCP tools
 in process, and also through a real `grocy-mcp --transport stdio` subprocess via `fastmcp.client`:

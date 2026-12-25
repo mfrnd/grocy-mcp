@@ -1,7 +1,6 @@
 {
   "id": "recipe-url-shopping-basic",
   "description": "Extract ingredients from a frozen recipe URL snapshot and add them to a secondary shopping list.",
-  "seed_profile": "seed/demo_profile.json",
   "task_type": "recipe_url_shopping",
   "input_asset": "fixtures/recipe-url-shopping-basic/recipe.html",
   "source_metadata": {

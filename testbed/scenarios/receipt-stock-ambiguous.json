@@ -1,7 +1,6 @@
 {
   "id": "receipt-stock-ambiguous",
   "description": "Receipt intake with one deliberately ambiguous milk line item.",
-  "seed_profile": "seed/demo_profile.json",
   "task_type": "receipt_stock",
   "input_asset": "fixtures/receipt-stock-ambiguous/receipt.svg",
   "source_metadata": {

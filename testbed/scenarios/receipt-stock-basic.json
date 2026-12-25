@@ -1,7 +1,6 @@
 {
   "id": "receipt-stock-basic",
   "description": "Restock from a basic supermarket receipt and reconcile the weekly shopping list.",
-  "seed_profile": "seed/demo_profile.json",
   "task_type": "receipt_stock",
   "input_asset": "fixtures/receipt-stock-basic/receipt.svg",
   "source_metadata": {
