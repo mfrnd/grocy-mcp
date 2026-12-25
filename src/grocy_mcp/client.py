@@ -134,6 +134,7 @@ class GrocyClient:
             timeout=httpx.Timeout(connect=10.0, read=30.0, write=30.0, pool=10.0),
             verify=_tls_context(),
         )
+        self._named: dict[str, list[dict]] = {}  # see `get_named_objects`
 
     @property
     def instance(self) -> str:
@@ -337,6 +338,19 @@ class GrocyClient:
         )
         return self._json(resp)
 
+    async def get_named_objects(self, entity: str) -> list[dict]:
+        """The records a name is looked up among; of the recipes, those a person made.
+
+        They are read once and kept until this client writes to the entity: a client lives for one
+        tool call or command, which can look up many names. What has to be as it is in Grocy at
+        this moment is read with `get_objects`.
+        """
+        if entity not in self._named:
+            self._named[entity] = await (
+                self.get_recipes() if entity == "recipes" else self.get_objects(entity)
+            )
+        return self._named[entity]
+
     async def get_object(self, entity: str, obj_id: int) -> dict:
         resp = await self._request("GET", f"/objects/{_path_name(entity, 'entity')}/{obj_id}")
         return self._json(resp)
@@ -344,6 +358,7 @@ class GrocyClient:
     async def create_object(self, entity: str, data: dict) -> int:
         _path_name(entity, "entity")
         _require_plain_values(data)
+        self._named.pop(entity, None)
         try:
             resp = await self._request("POST", f"/objects/{entity}", json=data)
         except GrocyValidationError as e:
@@ -370,16 +385,19 @@ class GrocyClient:
         if not data:
             raise GrocyValidationError("Give at least one field to change.")
         _require_plain_values(data)
+        self._named.pop(entity, None)
         if entity == "products":
             await self._write("PUT", f"/objects/{entity}/{obj_id}", data)
         else:
             await self._request("PUT", f"/objects/{entity}/{obj_id}", json=data)
 
     async def delete_object(self, entity: str, obj_id: int) -> None:
+        self._named.pop(entity, None)
         await self._request("DELETE", f"/objects/{_path_name(entity, 'entity')}/{obj_id}")
 
     async def copy_product(self, product_id: int) -> int:
         """Copy a product's definition (Grocy 4.7.1+); returns the new product's ID."""
+        self._named.pop("products", None)
         resp = await self._request("POST", f"/stock/products/{product_id}/copy")
         return self._json(resp)["created_object_id"]
 
@@ -389,6 +407,7 @@ class GrocyClient:
         Grocy works out the product's prices again after each booking it moves, so many bookings
         take it long: about 8 seconds for 1000.
         """
+        self._named.pop("products", None)
         path = f"/stock/products/{keep_id}/merge/{remove_id}"
         await self._request("POST", path, timeout=httpx.Timeout(10.0, read=300.0))
 
@@ -557,6 +576,7 @@ class GrocyClient:
 
     async def copy_recipe(self, recipe_id: int) -> int:
         """Copy a recipe, its ingredients and nested recipes; returns the new recipe's ID."""
+        self._named.pop("recipes", None)
         resp = await self._request("POST", f"/recipes/{recipe_id}/copy")
         return int(self._json(resp)["created_object_id"])
 

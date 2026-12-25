@@ -186,8 +186,7 @@ async def resolve_entity(
     if is_numeric_id(query):
         return int(query)
 
-    # Recipes: only the ones a person made, not those Grocy keeps for the meal plan.
-    items = await client.get_recipes() if entity == "recipes" else await client.get_objects(entity)
+    items = await client.get_named_objects(entity)
     return _named_item(items, entity, query, name_field, exact_only)["id"]
 
 

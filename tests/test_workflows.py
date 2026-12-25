@@ -684,7 +684,7 @@ async def test_open_with_residue_in_the_unopened_amount_is_allowed():
 
 async def test_workflow_stock_apply_non_ascii_digit_product_is_a_per_item_failure():
     client = AsyncMock()
-    client.get_objects.return_value = [{"id": 1, "name": "Milk"}]
+    client.get_named_objects.return_value = [{"id": 1, "name": "Milk"}]
     client.get_stock_product.return_value = {
         "product": {"name": "Milk"},
         "stock_amount": 2,

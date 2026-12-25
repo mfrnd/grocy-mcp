@@ -1,5 +1,6 @@
 """Tests for GrocyClient."""
 
+import contextlib
 import json
 import ssl
 from datetime import UTC, datetime
@@ -13,11 +14,13 @@ from grocy_mcp.core.batteries import battery_update
 from grocy_mcp.core.equipment import equipment_update
 from grocy_mcp.core.recipes import recipe_update
 from grocy_mcp.core.reference_data import catalog_update
+from grocy_mcp.core.resolve import resolve_product, resolve_recipe
 from grocy_mcp.core.shopping import shopping_list_update
 from grocy_mcp.core.system import entity_update
 from grocy_mcp.exceptions import (
     GrocyAuthError,
     GrocyNotFoundError,
+    GrocyResolveError,
     GrocyServerError,
     GrocyValidationError,
     GrocyVersionError,
@@ -311,6 +314,51 @@ async def test_recipes_leave_out_the_meal_plan_ones(client, mock_api):
         )
     )
     assert [r["id"] for r in await client.get_recipes()] == [1]
+    assert await resolve_recipe(client, "Pancakes") == 1
+    with pytest.raises(GrocyResolveError):
+        await resolve_recipe(client, "shadow")
+
+
+async def test_names_are_looked_up_in_a_table_read_once(client, mock_api):
+    products = mock_api.get("/objects/products").respond(
+        json=[{"id": 1, "name": "Milk"}, {"id": 2, "name": "Eggs"}]
+    )
+
+    assert await resolve_product(client, "Milk") == 1
+    assert await resolve_product(client, "Eggs") == 2
+    with pytest.raises(GrocyResolveError):
+        await resolve_product(client, "Flour")
+    assert products.call_count == 1
+
+
+@pytest.mark.parametrize("status", [200, 500])  # a write that failed may have been saved
+@pytest.mark.parametrize(
+    ("resolve", "entity", "write"),
+    [
+        (resolve_product, "products", lambda c: c.create_object("products", {"name": "New"})),
+        (resolve_product, "products", lambda c: c.update_object("products", 1, {"name": "New"})),
+        (resolve_product, "products", lambda c: c.delete_object("products", 1)),
+        (resolve_product, "products", lambda c: c.copy_product(1)),
+        (resolve_product, "products", lambda c: c.merge_products(2, 1)),
+        (resolve_recipe, "recipes", lambda c: c.copy_recipe(1)),
+    ],
+)
+async def test_a_name_is_looked_up_anew_after_a_write(
+    client, mock_api, resolve, entity, write, status
+):
+    table = mock_api.get(f"/objects/{entity}").respond(json=[{"id": 1, "name": "Old"}])
+    mock_api.route(method__in=["POST", "PUT", "DELETE"]).respond(
+        status, json={"created_object_id": "3"}
+    )
+    assert await resolve(client, "Old") == 1
+
+    with contextlib.suppress(GrocyServerError):
+        await write(client)
+    table.respond(json=[{"id": 3, "name": "New"}])
+
+    assert await resolve(client, "New") == 3
+    with pytest.raises(GrocyResolveError):
+        await resolve(client, "Old")
 
 
 async def test_clients_share_one_tls_context(base_url, api_key, monkeypatch):

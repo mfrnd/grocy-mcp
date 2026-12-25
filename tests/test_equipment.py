@@ -17,6 +17,7 @@ DESCRIPTION = "<p>Digital kitchen scale, <b>2 AAA</b>,</p><p>manual in the drawe
 def _client() -> AsyncMock:
     client = AsyncMock()
     client.get_objects.return_value = [{"id": 1, "name": "Scale", "description": DESCRIPTION}]
+    client.get_named_objects.return_value = client.get_objects.return_value
     client.get_object.return_value = {"id": 1, "name": "Scale", "description": DESCRIPTION}
     return client
 

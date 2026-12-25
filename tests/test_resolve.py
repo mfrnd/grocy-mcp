@@ -10,7 +10,6 @@ from grocy_mcp.core.resolve import (
     rank_candidates,
     resolve_entity,
     resolve_product,
-    resolve_recipe,
     resolve_shopping_location,
 )
 from grocy_mcp.exceptions import GrocyResolveError
@@ -27,14 +26,14 @@ PRODUCTS = [
 @pytest.fixture
 def client():
     client = AsyncMock()
-    client.get_objects.return_value = PRODUCTS
+    client.get_named_objects.return_value = PRODUCTS
     return client
 
 
 async def test_an_id_needs_no_lookup(client):
     assert await resolve_entity(client, "products", " 4 ") == 4
     assert await resolve_entity(client, "products", "0") == 0
-    client.get_objects.assert_not_called()
+    client.get_named_objects.assert_not_called()
 
 
 @pytest.mark.parametrize("name", ["Ice cream", "ice CREAM", "  Ice   cream "])
@@ -44,7 +43,7 @@ async def test_an_exact_name_ignores_case_and_spacing(client, name):
 
 async def test_an_exact_name_ignores_the_unicode_form():
     client = AsyncMock()
-    client.get_objects.return_value = [{"id": 5, "name": "Pâté"}]
+    client.get_named_objects.return_value = [{"id": 5, "name": "Pâté"}]
 
     assert await resolve_product(client, "Pâté") == 5
 
@@ -66,7 +65,7 @@ async def test_a_name_like_none_is_refused_without_candidates(client):
 
 async def test_names_differing_only_in_case_are_ambiguous_unless_given_as_stored():
     client = AsyncMock()
-    client.get_objects.return_value = [
+    client.get_named_objects.return_value = [
         {"id": 1, "name": "Milk"},
         {"id": 5, "name": "milk"},
         {"id": 7, "name": "Milk "},
@@ -80,23 +79,18 @@ async def test_names_differing_only_in_case_are_ambiguous_unless_given_as_stored
 
 async def test_stores_of_one_name_are_named_as_stores():
     client = AsyncMock()
-    client.get_objects.return_value = [{"id": 1, "name": "Market"}, {"id": 2, "name": "market"}]
+    client.get_named_objects.return_value = [
+        {"id": 1, "name": "Market"},
+        {"id": 2, "name": "market"},
+    ]
 
     with pytest.raises(GrocyResolveError, match=r"2 stores are named 'MARKET'"):
         await resolve_shopping_location(client, "MARKET")
 
 
-async def test_recipes_leave_out_the_meal_plans_hidden_ones():
-    client = AsyncMock()
-    client.get_recipes.return_value = [{"id": 3, "name": "Soup"}]
-
-    assert await resolve_recipe(client, "soup") == 3
-    client.get_objects.assert_not_called()
-
-
 async def test_a_custom_name_field_is_compared():
     client = AsyncMock()
-    client.get_objects.return_value = [{"id": 1, "display_name": "Morning"}]
+    client.get_named_objects.return_value = [{"id": 1, "display_name": "Morning"}]
 
     assert await resolve_entity(client, "routines", "morning", name_field="display_name") == 1
 
@@ -142,7 +136,7 @@ async def test_best_match_takes_the_single_best_candidate_and_says_so(client):
 
 async def test_best_match_refuses_when_the_best_kind_has_more_than_one():
     client = AsyncMock()
-    client.get_objects.return_value = [
+    client.get_named_objects.return_value = [
         {"id": 27, "name": "Ice cream"},
         {"id": 31, "name": "Sour cream"},
     ]
@@ -169,7 +163,7 @@ async def test_best_match_refuses_when_the_best_kind_has_more_than_one():
 )
 async def test_best_match_takes_nothing_that_is_not_close_enough(names, query):
     client = AsyncMock()
-    client.get_objects.return_value = [{"id": i, "name": n} for i, n in enumerate(names, 1)]
+    client.get_named_objects.return_value = [{"id": i, "name": n} for i, n in enumerate(names, 1)]
 
     with best_match(print), pytest.raises(GrocyResolveError, match="no candidate is close enough"):
         await resolve_product(client, query)
@@ -177,7 +171,7 @@ async def test_best_match_takes_nothing_that_is_not_close_enough(names, query):
 
 async def test_best_match_takes_whole_words_over_a_longer_word():
     client = AsyncMock()
-    client.get_objects.return_value = [
+    client.get_named_objects.return_value = [
         {"id": 1, "name": "Milkshake"},
         {"id": 2, "name": "Whole milk"},
     ]
@@ -199,7 +193,7 @@ async def test_without_best_match_nothing_is_picked(client):
 
 async def test_best_match_takes_a_close_typo_of_any_kind():
     client = AsyncMock()
-    client.get_objects.return_value = [{"id": 40, "name": "Tomatoes"}]
+    client.get_named_objects.return_value = [{"id": 40, "name": "Tomatoes"}]
 
     with best_match(print):
         assert await resolve_product(client, "tomatoe") == 40  # a prefix, 0.93 alike
@@ -208,7 +202,7 @@ async def test_best_match_takes_a_close_typo_of_any_kind():
 async def test_best_match_takes_nothing_when_another_candidate_is_close_too():
     # "Tomato sauce" holds "tomato" as a word, but "Tomatoes" may be what was meant
     client = AsyncMock()
-    client.get_objects.return_value = [
+    client.get_named_objects.return_value = [
         {"id": 40, "name": "Tomatoes"},
         {"id": 44, "name": "Tomato sauce"},
     ]

@@ -78,6 +78,7 @@ def mock_client():
         {"id": 1, "name": "Pancakes", "description": "Fluffy pancakes"},
         {"id": 2, "name": "Omelette", "description": "Quick omelette"},
     ]
+    client.get_named_objects.return_value = client.get_recipes.return_value
     client.get_recipe.return_value = {"id": 1, "name": "Pancakes", "description": "Fluffy pancakes"}
     client.get_objects.return_value = []
     client.create_object.return_value = 10

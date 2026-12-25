@@ -31,6 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `userfields_match` set to `{"high_churn": "1"}` (`grocy product list --userfield-match
   high_churn=1`) it gives the products that `high_churn` kept, and inactive ones, which
   `stock_levels` leaves out
+- **A call with many names reads each of Grocy's tables once**: each name was looked up by reading
+  the whole table again. `workflow_stock_apply` with 20 consumes by name now sends Grocy 41 requests
+  instead of 60, and `recipe_create_by_name` with 10 ingredients 12 instead of 21. In a household
+  with 300 products, that is about a twentieth and a tenth of the data
 
 ### Fixed
 
