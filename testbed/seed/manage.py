@@ -139,7 +139,7 @@ def wait_for_grocy(base_url: str, database_path: Path, timeout: int = 120) -> No
         except httpx.HTTPError as exc:
             last_error = exc
         time.sleep(2)
-    raise RuntimeError(f"Grocy demo instance did not become ready: {last_error}")
+    raise RuntimeError(f"Grocy demo instance did not become ready: {last_error!r}")
 
 
 def install_api_key(database_path: Path, api_key: str) -> None:

@@ -168,6 +168,17 @@ def _unchecked(position: dict) -> bool:
     return bool(position.get("stock_unchecked"))
 
 
+# Grocy divides by the base servings, and then says short by 0
+_NO_AMOUNT = "the recipe or a nested one has 0 or no base servings"
+
+
+def _no_amount(position: dict) -> bool:
+    """Whether Grocy has no amount for an ingredient that its consume deducts."""
+    return position.get("recipe_amount") is None and not position.get(
+        "only_check_single_unit_in_stock"
+    )
+
+
 def _shortfalls(positions: list[dict]) -> list[str]:
     """`Name (short N)`, or `Name (not in stock)`, for each ingredient Grocy finds short.
 
@@ -181,6 +192,8 @@ def _shortfalls(positions: list[dict]) -> list[str]:
             continue
         if position.get("only_check_single_unit_in_stock"):
             short.append(f"{_name(position)} (not in stock)")
+        elif _no_amount(position):
+            short.append(f"{_name(position)} (amount unknown: {_NO_AMOUNT})")
         elif (missing := tidy_amount(position.get("missing_amount"))) is None:
             # Grocy says short without a usable amount: short all the same
             short.append(f"{_name(position)} (short)")
@@ -295,6 +308,12 @@ async def recipe_consume(client: GrocyClient, recipe: str, allow_partial: bool =
     record = await client.get_recipe(recipe_id)
     name = record.get("name") or f"Recipe {recipe_id}"
     positions = await _resolved_positions(client, recipe_id)
+    if any(map(_no_amount, positions)):
+        raise GrocyValidationError(
+            f"Recipe '{name}' was not consumed and nothing was deducted: {_NO_AMOUNT}. Set "
+            "base_servings and desired_servings of the one that has none with entity_update on "
+            "recipes."
+        )
     short = _shortfalls(positions)
     if short and not allow_partial:
         raise GrocyValidationError(
@@ -369,6 +388,8 @@ async def recipe_consume_preview(client: GrocyClient, recipe: str) -> str:
     positions = await _resolved_positions(client, recipe_id)
     if not positions:
         return f"Recipe '{recipe}' has no ingredients — nothing to consume."
+    if any(map(_no_amount, positions)):
+        return f"Recipe '{recipe}' cannot be consumed: {_NO_AMOUNT}."
 
     lines = [f"Preview — consuming recipe '{recipe}' would deduct:"]
     for pos in positions:
