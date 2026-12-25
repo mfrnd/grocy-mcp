@@ -75,6 +75,7 @@ from grocy_mcp.core.meal_plan import (
     workflow_meal_plan_shopping_apply_data,
     workflow_meal_plan_shopping_preview_data,
 )
+from grocy_mcp.core.product_merge import product_merge, product_merge_preview
 from grocy_mcp.core.products import (
     product_barcode_lookup,
     product_copy_data,
@@ -359,6 +360,7 @@ DESTRUCTIVE = ToolAnnotations.model_validate(
 
 Consuming, moving, opening and undoing the latest are; so are correcting a stock entry, which
 books a correction each time, and executing a chore, which may consume the product it is set to.
+Merging a product is one too: a repeat can find a product whose name differs only in its case.
 """
 
 
@@ -1438,6 +1440,48 @@ def create_mcp_server(
         """
         async with _get_client() as client:
             return await product_copy_data(client, product, name)
+
+    @tool(READ_ONLY, "stock")
+    async def product_merge_preview_tool(
+        product_to_keep: NameOrId, product_to_remove: NameOrId
+    ) -> str:
+        """Show what merging a duplicate product into another moves and deletes; changes nothing.
+
+        Lists what product_merge would move to `product_to_keep` (stock, stock journal, barcodes,
+        unit conversions, recipes, meal plan entries and shopping list entries) and the settings
+        and userfields of `product_to_remove` that would be deleted with it and are different on
+        `product_to_keep`. It is refused in the cases that product_merge lists, with what to change
+        first.
+
+        Args:
+            product_to_keep: Exact name or ID of the product that stays.
+            product_to_remove: Exact name or ID of the duplicate, which the merge would delete.
+        """
+        async with _get_client() as client:
+            return await product_merge_preview(client, product_to_keep, product_to_remove)
+
+    @tool(DESTRUCTIVE, "stock")
+    async def product_merge_tool(product_to_keep: NameOrId, product_to_remove: NameOrId) -> str:
+        """Merge a duplicate product into another and delete the duplicate. This cannot be undone.
+
+        Before using it, ask the user which product to keep and show the reply of
+        product_merge_preview. Grocy moves the stock, stock journal, barcodes, unit conversions,
+        recipes, meal plan entries and shopping list entries of `product_to_remove` to
+        `product_to_keep` and deletes `product_to_remove` with its settings and userfields;
+        `product_to_keep` keeps its own.
+
+        What Grocy would get wrong is refused before anything is changed, with what to change
+        first: products with different stock units, unit conversions of `product_to_remove` that
+        could change those of `product_to_keep`, a barcode whose amount could change, a duplicate
+        that has child products or that a chore consumes, stock for a product set to have none of
+        its own, and an inactive product. When Grocy refuses the merge, nothing is changed either.
+
+        Args:
+            product_to_keep: Exact name or ID of the product that stays.
+            product_to_remove: Exact name or ID of the duplicate, which is deleted.
+        """
+        async with _get_client() as client:
+            return await product_merge(client, product_to_keep, product_to_remove)
 
     @tool(READ_ONLY_OPEN_WORLD, "stock")
     async def product_barcode_lookup_tool(barcode: str) -> str:

@@ -80,6 +80,7 @@ from grocy_mcp.core.meal_plan import (
     workflow_meal_plan_shopping_preview_data,
     workflow_meal_plan_shopping_preview_text,
 )
+from grocy_mcp.core.product_merge import product_merge, product_merge_preview
 from grocy_mcp.core.products import (
     product_barcode_lookup,
     product_barcode_lookup_data,
@@ -191,7 +192,7 @@ shopping_list_app = typer.Typer(help="Shopping lists: view items, add, change an
 recipe_app = typer.Typer(
     help="Recipes: view, check against stock, cook, put on a list, create and edit."
 )
-product_app = typer.Typer(help="Products: list, details, create and copy.")
+product_app = typer.Typer(help="Products: list, details, create, copy and merge.")
 chore_app = typer.Typer(help="Chores: list, mark done, undo and create.")
 location_app = typer.Typer(help="Storage locations: list and create.")
 task_app = typer.Typer(help="Tasks: list, create, complete, undo and delete.")
@@ -389,7 +390,8 @@ def main_callback(
         False,
         "--best-match",
         help="Take the single best candidate for a name that matches nothing exactly, and say "
-        "which on stderr. Without it, such a name is refused with the closest candidates.",
+        "which on stderr. Without it, and for a product merge, such a name is refused with the "
+        "closest candidates.",
     ),
     show_version: bool = typer.Option(
         False,
@@ -2049,6 +2051,58 @@ def cmd_product_copy(
     if result.get("rename_error"):
         typer.echo(f"Error: {result['rename_error']}", err=True)
         raise typer.Exit(1)
+
+
+@product_app.command("merge-preview")
+def cmd_product_merge_preview(
+    product_to_keep: str = typer.Argument(..., help="Exact name or ID of the product that stays."),
+    product_to_remove: str = typer.Argument(
+        ..., help="Exact name or ID of the duplicate, which the merge would delete."
+    ),
+) -> None:
+    """Show what merging a duplicate product into another moves and deletes; changes nothing.
+
+    Lists what product_merge would move to PRODUCT_TO_KEEP (stock, stock journal, barcodes,
+    unit conversions, recipes, meal plan entries and shopping list entries) and the settings
+    and userfields of PRODUCT_TO_REMOVE that would be deleted with it and are different on
+    PRODUCT_TO_KEEP. It is refused in the cases that product_merge lists, with what to change
+    first. --best-match does not apply.
+    """
+
+    async def _inner() -> str:
+        async with _client() as client:
+            return await product_merge_preview(client, product_to_keep, product_to_remove)
+
+    _exec(_inner())
+
+
+@product_app.command("merge")
+def cmd_product_merge(
+    product_to_keep: str = typer.Argument(..., help="Exact name or ID of the product that stays."),
+    product_to_remove: str = typer.Argument(
+        ..., help="Exact name or ID of the duplicate, which is deleted."
+    ),
+) -> None:
+    """Merge a duplicate product into another and delete the duplicate. This cannot be undone.
+
+    Before using it, ask the user which product to keep and show the output of merge-preview.
+    Grocy moves the stock, stock journal, barcodes, unit conversions, recipes, meal plan entries
+    and shopping list entries of PRODUCT_TO_REMOVE to PRODUCT_TO_KEEP and deletes
+    PRODUCT_TO_REMOVE with its settings and userfields; PRODUCT_TO_KEEP keeps its own.
+
+    What Grocy would get wrong is refused before anything is changed, with what to change first:
+    products with different stock units, unit conversions of PRODUCT_TO_REMOVE that could change
+    those of PRODUCT_TO_KEEP, a barcode whose amount could change, a duplicate that has child
+    products or that a chore consumes, stock for a product set to have none of its own, and an
+    inactive product. When Grocy refuses the merge, nothing is changed either. --best-match does
+    not apply.
+    """
+
+    async def _inner() -> str:
+        async with _client() as client:
+            return await product_merge(client, product_to_keep, product_to_remove)
+
+    _exec(_inner())
 
 
 @product_app.command("barcode-lookup")

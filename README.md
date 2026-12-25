@@ -20,8 +20,8 @@ rather than by Grocy's numeric IDs.
 
 ## What it covers
 
-- **Stock**: overview, search, add, consume, transfer, inventory, expiring products, and
-  corrections to entries and bookings
+- **Stock**: overview, search, add, consume, transfer, inventory, expiring products, corrections
+  to entries and bookings, and merging duplicate products
 - **Shopping lists**: view, add, remove, and fill from what is below its minimum
 - **Recipes and meal plans**: list, create, copy, check against the stock, consume, add what is
   missing to a shopping list

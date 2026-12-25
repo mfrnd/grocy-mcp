@@ -35,6 +35,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fulfillment` does the same; with `--json` it gives Grocy's own records with the names added, whose
   exact comparison can call a recipe short over a rounding residue. The idea comes from James
   Polley's fork
+- **Merging a duplicate product into another**: `product_merge` (`grocy product merge KEEP
+  REMOVE`) has Grocy move the stock, stock journal, barcodes, unit conversions, recipes, meal plan
+  entries and shopping list entries of a product to another one and delete it, which cannot be
+  undone. `product_merge_preview` (`grocy product merge-preview`) changes nothing and shows what
+  would move, and the settings and userfields that would be deleted and are different on the
+  product to keep. Both refuse, with what to change first, what Grocy gets wrong without an error:
+  products with different stock units, where it leaves the prices as they are and without a unit
+  conversion also turns 500 grams into 500 packs; unit conversions of the duplicate that could
+  change those of the product to keep, and a barcode whose amount could change with them; a
+  duplicate with child products, which would lose their parent, or that a chore consumes, which
+  would fail from then on; and stock for a product set to have none of its own. When Grocy gives no
+  answer, the product is looked up again and the reply says whether it was merged. Only exact names
+  and IDs are taken, also with `--best-match`. Proposed in James Polley's fork
 
 ### Fixed
 
