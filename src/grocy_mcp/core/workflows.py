@@ -89,16 +89,6 @@ def _dedupe_products(products: list[dict]) -> list[dict]:
     return unique
 
 
-def _candidate_payload(products: list[dict]) -> list[dict]:
-    """Return preview candidate payloads for a list of product objects."""
-    return [
-        WorkflowPreviewCandidate(
-            product_id=int(product["id"]), name=product.get("name", "?")
-        ).model_dump()
-        for product in products
-    ]
-
-
 async def _product_catalog(
     client: GrocyClient,
 ) -> tuple[list[dict], dict[str, list[dict]], dict[str, list[dict]]]:

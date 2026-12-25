@@ -574,10 +574,6 @@ class GrocyClient:
         resp = await self._request("GET", "/chores")
         return self._json(resp)
 
-    async def get_chore(self, chore_id: int) -> dict:
-        resp = await self._request("GET", f"/chores/{chore_id}")
-        return self._json(resp)
-
     async def execute_chore(
         self, chore_id: int, done_by: int | None = None, tracked_time: str | None = None
     ) -> None:

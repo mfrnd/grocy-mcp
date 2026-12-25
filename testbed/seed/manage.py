@@ -66,7 +66,7 @@ def _compose_env() -> dict[str, str]:
 
 
 def reset_runtime_dirs(config: TestbedConfig) -> None:
-    for child in ("grocy-data", "reports", "logs"):
+    for child in ("grocy-data", "reports"):
         path = config.runtime_dir / child
         if path.exists():
             shutil.rmtree(path)

@@ -117,8 +117,6 @@ async def test_userfield_filters_combine_and_validate(userfield_client):
 
 @pytest.fixture
 def create_client():
-    from grocy_mcp.core import products as products_module  # noqa: F401
-
     client = AsyncMock()
 
     async def get_objects(entity, query=None):

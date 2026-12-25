@@ -60,20 +60,6 @@ READ_ONLY_ENTITIES = {
     "permission_hierarchy",
 }
 
-NON_DELETABLE_ENTITIES = {
-    "stock_log",
-    "stock",
-    "stock_current_locations",
-    "chores_log",
-    "products_last_purchased",
-    "products_average_price",
-    "quantity_unit_conversions_resolved",
-    "recipes_pos_resolved",
-    "battery_charge_cycles",
-    "product_barcodes_view",
-    "permission_hierarchy",
-}
-
 
 @dataclass(frozen=True)
 class EntitySpec:
@@ -424,7 +410,7 @@ async def discover_describe_data(client: GrocyClient, entity: str) -> dict:
         "description": spec.description if spec else "Generic Grocy entity.",
         "supports_create": entity not in READ_ONLY_ENTITIES,
         "supports_update": entity not in READ_ONLY_ENTITIES,
-        "supports_delete": entity not in NON_DELETABLE_ENTITIES,
+        "supports_delete": entity not in READ_ONLY_ENTITIES,
         "sample_fields": sample_fields,
         "preferred_name_fields": list(spec.name_fields) if spec else ["name"],
     }

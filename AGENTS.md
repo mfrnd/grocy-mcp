@@ -31,7 +31,7 @@ Read the tree itself for what exists; this is only where things go.
 
 - `src/grocy_mcp/client.py`: async HTTP client wrapping the Grocy REST API
 - `src/grocy_mcp/config.py`: config resolution (CLI args > env vars > TOML file)
-- `src/grocy_mcp/models.py`, `workflow_models.py`: Pydantic models
+- `src/grocy_mcp/workflow_models.py`: Pydantic models of what the `workflow_*` tools take and return
 - `src/grocy_mcp/exceptions.py`: typed exception hierarchy (`GrocyError` base)
 - `src/grocy_mcp/core/`: business logic, transport-independent, one module per Grocy area
 - `src/grocy_mcp/mcp/server.py`: the FastMCP server and its tools
@@ -173,8 +173,9 @@ reached through the generic entity tools.
   exception: mypy does not see them swapped
 
 ### Models
-- All Pydantic models use `model_config = {"extra": "allow"}` for forward compatibility with Grocy API changes
-- Some models use `populate_by_name = True` for alias support
+- In `src`, Pydantic models are only for the JSON of the `workflow_*` tools (`workflow_models.py`),
+  and forbid extra fields, so that a misspelt field is refused instead of ignored
+- What Grocy answers stays a plain `dict`: it may gain fields with any version
 
 ## Pull Requests
 

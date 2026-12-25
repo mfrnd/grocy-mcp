@@ -47,29 +47,6 @@ async def file_download_data(
     }
 
 
-async def file_download(
-    client: GrocyClient,
-    group: str,
-    file_name: str,
-    force_picture: bool = False,
-    best_fit_width: int | None = None,
-    best_fit_height: int | None = None,
-) -> str:
-    """Return a summary of a downloaded Grocy file."""
-    data = await file_download_data(
-        client,
-        group,
-        file_name,
-        force_picture=force_picture,
-        best_fit_width=best_fit_width,
-        best_fit_height=best_fit_height,
-    )
-    return (
-        f"Downloaded file '{data['file_name']}' from group '{data['group']}' "
-        f"({data.get('content_type') or 'application/octet-stream'})."
-    )
-
-
 async def file_upload_data(
     client: GrocyClient, group: str, file_name: str, content_base64: str
 ) -> dict:

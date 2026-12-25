@@ -373,7 +373,6 @@ async def stock_add(
     shopping_location_id: int | None = None,
     note: str | None = None,
     shopping_location: str | None = None,
-    **kwargs,
 ) -> str:
     """Add stock for a product, optionally with price, dates, location, store and a note.
 
@@ -413,7 +412,6 @@ async def stock_add(
         "purchased_date": purchased_date,
         "shopping_location_id": shopping_location_id,
         "note": (note or "").strip() or None,
-        **kwargs,
     }
     await add_stock_net(client, product_id, amount, **options)
     suffix = f" at price {price:g}" if price is not None else ""
@@ -426,7 +424,6 @@ async def stock_consume(
     amount: float,
     from_location: str | None = None,
     spoiled: bool = False,
-    **kwargs,
 ) -> str:
     """Consume stock for a product, optionally from one location and/or as spoiled.
 
@@ -442,7 +439,7 @@ async def stock_consume(
     """
     product_id = await resolve_product(client, product)
     async with _product_lock(product_id):
-        options = {**kwargs, "exact_amount": True}
+        options: dict[str, object] = {"exact_amount": True}
         where = ""
         if from_location is not None:
             location_id = await resolve_location(client, from_location)

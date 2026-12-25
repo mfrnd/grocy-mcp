@@ -7,7 +7,6 @@ import unicodedata
 
 from grocy_mcp.client import GrocyClient, grocy_version_text
 from grocy_mcp.core.reference_data import (
-    NON_DELETABLE_ENTITIES,
     READ_ONLY_ENTITIES,
     _format_details,
 )
@@ -69,8 +68,7 @@ _STOCK_HINT = (
 
 def _reject_read_only(entity: str, action: str) -> None:
     """Refuse writes to read-only views before sending a request Grocy would reject."""
-    blocked = READ_ONLY_ENTITIES | (NON_DELETABLE_ENTITIES if action == "delete" else set())
-    if entity in blocked:
+    if entity in READ_ONLY_ENTITIES:
         hint = f" {_STOCK_HINT}" if entity.startswith("stock") else ""
         raise GrocyValidationError(
             f"Cannot {action} '{entity}': it is a read-only view that entity_list can "

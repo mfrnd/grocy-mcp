@@ -20,7 +20,6 @@ def _env_flag(name: str, default: bool) -> bool:
 class TestbedConfig:
     root_dir: Path
     testbed_dir: Path
-    fixtures_dir: Path
     prompts_dir: Path
     scenarios_dir: Path
     seed_dir: Path
@@ -46,7 +45,6 @@ class TestbedConfig:
         return cls(
             root_dir=ROOT_DIR,
             testbed_dir=TESTBED_DIR,
-            fixtures_dir=TESTBED_DIR / "fixtures",
             prompts_dir=TESTBED_DIR / "prompts",
             scenarios_dir=TESTBED_DIR / "scenarios",
             seed_dir=TESTBED_DIR / "seed",
