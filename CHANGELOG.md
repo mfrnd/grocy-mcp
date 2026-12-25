@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   what was undone and what was not. `stock_journal` (and `grocy stock journal`) shows which
   bookings belong to one transaction. A product that a recipe produces is booked apart, and Grocy
   cannot undo that booking
+- **`recipe_copy` and `grocy recipe copy` copy a recipe**, such as to make a variation of it: with
+  its description, picture, base servings, ingredients, nested recipes and the product it produces,
+  under a given name or Grocy's "Copy of ...". An ingredient's setting to round up, which Grocy
+  leaves out, is set on the copy. Userfields, meal plan entries and the desired servings are not
+  copied, and both recipes name one picture file. When a copy fails part way, the error says
+  what to check before copying again
 
 ## [0.6.0] - 2026-12-23
 

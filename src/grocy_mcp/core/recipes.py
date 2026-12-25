@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import unicodedata
+
 from grocy_mcp.client import NO_AUTO_LIST, GrocyClient
 from grocy_mcp.core.descriptions import (
     LIST_DESCRIPTION_LENGTH,
@@ -40,6 +42,20 @@ from grocy_mcp.exceptions import (
 )
 
 _recipe_locks = new_registry()
+_copy_locks = new_registry()
+
+# What tells a copied ingredient from the recipe's others: the fields Grocy copies
+_COPIED_FIELDS = (
+    "product_id",
+    "amount",
+    "note",
+    "qu_id",
+    "only_check_single_unit_in_stock",
+    "ingredient_group",
+    "not_check_stock_fulfillment",
+    "variable_amount",
+    "price_factor",
+)
 
 
 async def recipe_list(
@@ -532,6 +548,122 @@ async def recipe_create_by_name(
         for label, product_id, amount in resolved
     ]
     return await _add_ingredients(client, name, recipe_id, positions)
+
+
+async def recipe_copy(client: GrocyClient, recipe: str, name: str | None = None) -> str:
+    """Copy a recipe into a new one, optionally under a new name.
+
+    Grocy copies the recipe, its ingredients and its nested recipes, and names the copy
+    "Copy of <name>" in its own language. It leaves out an ingredient's `round_up`, which is set
+    on the copy here, and userfields and meal plan entries, which are not.
+
+    Raises:
+        GrocyValidationError: The name is blank, or the copy exists but could not be renamed or
+            completed; the message then gives its ID.
+        GrocyError: Grocy's copy failed. It has no transaction, so the message says when a new
+            recipe is there all the same, or that this could not be checked.
+    """
+    if name is not None:
+        name = unicodedata.normalize("NFC", " ".join(name.split()))
+        if not name:
+            raise GrocyValidationError("name must not be blank.")
+    recipe_id = await resolve_recipe(client, recipe)
+    rounded = [
+        position
+        for position in await client.get_objects("recipes_pos", f"recipe_id={recipe_id}")
+        if is_truthy_value(position.get("round_up"))
+    ]
+    copy_id = await _copy_recipe(client, recipe_id)
+
+    problems: list[str] = []
+    failed: GrocyError | None = None
+    if name is not None:
+        try:
+            await client.update_object("recipes", copy_id, {"name": name})
+        except GrocyError as error:
+            failed = error
+    # Grocy may change a name on saving (it drops what looks like an HTML tag)
+    try:
+        saved = (await client.get_recipe(copy_id)).get("name")
+    except GrocyError:
+        saved = None
+    if failed is not None and saved != name:
+        problems.append(
+            f"Renaming it to '{name}' failed or could not be confirmed: {failed} "
+            "Rename it with recipe_update."
+        )
+    if rounded:
+        try:
+            await _round_up(client, copy_id, rounded)
+        except GrocyError as error:
+            problems.append(
+                "The original has ingredients that are rounded up, which Grocy does not copy, "
+                f"and not all of them could be set so on the copy: {error} Set `round_up` with "
+                "entity_update on recipes_pos where entity_list shows it on the original only."
+            )
+
+    title = f"'{saved}' (ID {copy_id})" if saved is not None else f"ID {copy_id}"
+    if problems:
+        raise GrocyValidationError(
+            "\n".join(
+                [f"Recipe {recipe_id} was copied to recipe {title}. Do not copy it again."]
+                + problems
+            )
+        )
+    return (
+        f"Copied recipe {recipe_id} to {title}. Userfields and meal plan entries are not "
+        "copied, and the desired servings are the base servings."
+    )
+
+
+async def _copy_recipe(client: GrocyClient, recipe_id: int) -> int:
+    """Have Grocy copy a recipe, and after an error say whether a new recipe is there.
+
+    Grocy inserts the recipe, its ingredients and its nested recipes one after another, so a
+    failure can leave a copy without the later ones. The lock keeps an overlapping copy from
+    being taken for this one; it covers this server process only.
+    """
+    newest = ("recipes", "id>0")  # not the meal plan's recipes, which have negative IDs
+    async with keyed_lock(_copy_locks, 0):
+        before = await newest_id(client, *newest)
+        try:
+            return await client.copy_recipe(recipe_id)
+        except (GrocyValidationError, GrocyServerError) as error:
+            try:
+                after = await newest_id(client, *newest)
+            except GrocyError:
+                raise type(error)(
+                    f"{error} Whether Grocy created a copy all the same could not be checked; "
+                    "see recipe_list before copying again."
+                ) from error
+            if after != before:
+                raise type(error)(
+                    f"{error} The newest recipe is now ID {after}: probably the copy, but another "
+                    "client may have created it. A copy left this way can lack ingredients, nested "
+                    "recipes, the ingredients' `round_up` and the new name. Compare it with the "
+                    "original (entity_list on recipes and recipes_pos) before copying again or "
+                    "deleting it."
+                ) from error
+            if isinstance(error, GrocyServerError):
+                raise GrocyServerError(
+                    f"{error} No new recipe is there yet; see recipe_list before copying again."
+                ) from error
+            raise
+
+
+async def _round_up(client: GrocyClient, copy_id: int, originals: list[dict]) -> None:
+    """Set `round_up` on the copy's ingredients that stand for these of the original."""
+    copies = await client.get_objects("recipes_pos", f"recipe_id={copy_id}")
+    for original in originals:
+        match = next(
+            (c for c in copies if all(c.get(f) == original.get(f) for f in _COPIED_FIELDS)), None
+        )
+        if match is None:
+            raise GrocyValidationError(
+                f"The copy has no ingredient like position {original.get('id')}."
+            )
+        copies.remove(match)
+        await client.update_object("recipes_pos", match["id"], {"round_up": 1})
 
 
 async def recipe_update(
