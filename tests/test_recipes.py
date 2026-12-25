@@ -10,6 +10,7 @@ from grocy_mcp.core.recipes import (
     recipe_add_to_shopping_list_preview_data,
     recipe_consume,
     recipe_consume_preview,
+    recipe_copy,
     recipe_create,
     recipe_create_by_name,
     recipe_details,
@@ -624,3 +625,101 @@ async def test_a_one_step_recipe_write_that_stops_advises_by_its_list_setting(se
         await recipe_add_to_shopping_list(client, "7")
 
     assert f"Already added: add 2 of product {EGGS} to list 1. {advice}" in str(refused.value)
+
+
+def _copying_grocy(mock_client, ids, positions=()):
+    """A client whose newest recipe IDs are `ids` in turn; recipe 9 is the copy of recipe 1."""
+    newest = iter(ids)  # an exception among them is that read failing
+
+    async def get_objects(entity, query=None, order=None, limit=None):
+        if entity == "recipes":
+            found = next(newest)
+            if isinstance(found, Exception):
+                raise found
+            return [{"id": found}]
+        return [p for p in positions if query == f"recipe_id={p['recipe_id']}"]
+
+    mock_client.get_objects.side_effect = get_objects
+    mock_client.copy_recipe.return_value = 9
+    mock_client.get_recipe.return_value = {"id": 9, "name": "Copy of Pancakes"}
+
+
+async def test_recipe_copy_rounds_up_the_ingredients_the_original_rounds_up(mock_client):
+    # one product three times: the ingredients differ in more than it, and two are alike
+    original = [(11, 1, 1, 0), (12, 1, 3, 1), (13, 1, 3, 1)]
+    copied = [(21, 9, 1, 0), (22, 9, 3, 0), (23, 9, 3, 0)]
+    positions = [
+        {"id": i, "recipe_id": recipe, "product_id": 1, "amount": amount, "round_up": up}
+        for i, recipe, amount, up in original + copied
+    ]
+    _copying_grocy(mock_client, [8], positions)
+
+    await recipe_copy(mock_client, "Pancakes")
+
+    assert [c.args for c in mock_client.update_object.call_args_list] == [
+        ("recipes_pos", 22, {"round_up": 1}),
+        ("recipes_pos", 23, {"round_up": 1}),
+    ]
+
+
+async def test_recipe_copy_that_cannot_round_up_is_an_error_with_the_copys_id(mock_client):
+    positions = [
+        {"id": 11, "recipe_id": 1, "product_id": 1, "amount": 1, "round_up": 1},
+        {"id": 21, "recipe_id": 9, "product_id": 1, "amount": 1, "round_up": 0},
+    ]
+    _copying_grocy(mock_client, [8], positions)
+    mock_client.update_object.side_effect = GrocyServerError("timed out")
+
+    with pytest.raises(GrocyValidationError, match=r"\(ID 9\)(.|\n)*round_up"):
+        await recipe_copy(mock_client, "Pancakes")
+
+
+async def test_recipe_copy_that_fails_after_creating_a_recipe_gives_its_id(mock_client):
+    _copying_grocy(mock_client, [8, 9])
+    mock_client.copy_recipe.side_effect = GrocyValidationError("no conversion")
+
+    with pytest.raises(GrocyValidationError, match="newest recipe is now ID 9"):
+        await recipe_copy(mock_client, "Pancakes")
+
+
+async def test_recipe_copy_that_creates_nothing_gives_grocys_error(mock_client):
+    _copying_grocy(mock_client, [8, 8])
+    mock_client.copy_recipe.side_effect = GrocyValidationError("Recipe does not exist")
+
+    with pytest.raises(GrocyValidationError) as error:
+        await recipe_copy(mock_client, "99")
+    assert str(error.value) == "Recipe does not exist"
+
+
+async def test_recipe_copy_whose_rename_fails_is_an_error_with_the_copys_id(mock_client):
+    _copying_grocy(mock_client, [8])
+    mock_client.update_object.side_effect = GrocyServerError("timed out")
+
+    with pytest.raises(GrocyValidationError) as error:
+        await recipe_copy(mock_client, "Pancakes", "Waffles")
+    assert "'Copy of Pancakes' (ID 9)" in str(error.value)
+    assert "Do not copy it again" in str(error.value)
+
+
+async def test_recipe_copy_that_times_out_without_a_new_recipe_says_to_look_first(mock_client):
+    _copying_grocy(mock_client, [8, 8])
+    mock_client.copy_recipe.side_effect = GrocyServerError("timed out")
+
+    with pytest.raises(GrocyServerError, match="No new recipe is there yet"):
+        await recipe_copy(mock_client, "Pancakes")
+
+
+async def test_recipe_copy_says_when_it_cannot_check_for_a_copy(mock_client):
+    _copying_grocy(mock_client, [8, GrocyServerError("still down")])
+    mock_client.copy_recipe.side_effect = GrocyServerError("timed out")
+
+    with pytest.raises(GrocyServerError, match="could not be checked"):
+        await recipe_copy(mock_client, "Pancakes")
+
+
+async def test_recipe_copy_counts_a_rename_that_was_saved_although_its_reply_was_lost(mock_client):
+    _copying_grocy(mock_client, [8])
+    mock_client.update_object.side_effect = GrocyServerError("timed out")
+    mock_client.get_recipe.return_value = {"id": 9, "name": "Waffles"}
+
+    assert "'Waffles' (ID 9)" in await recipe_copy(mock_client, "Pancakes", "Waffles")

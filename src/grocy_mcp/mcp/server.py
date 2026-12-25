@@ -88,6 +88,7 @@ from grocy_mcp.core.recipes import (
     recipe_add_to_shopping_list_preview_data,
     recipe_consume,
     recipe_consume_preview,
+    recipe_copy,
     recipe_create,
     recipe_create_by_name,
     recipe_details,
@@ -1226,6 +1227,28 @@ def create_mcp_server(
             return await recipe_create_by_name(
                 client, name, description, parsed_ingredients or None, description_format
             )
+
+    @tool(ADDITIVE)
+    async def recipe_copy_tool(recipe: NameOrId, name: str | None = None) -> str:
+        """Copy a recipe into a new one, such as to make a variation of it.
+
+        Grocy copies the description, picture, base servings, ingredients, nested recipes, the
+        product the recipe produces and the setting not to check against the shopping list.
+        Consuming the copy therefore adds that product to stock, as consuming the original does.
+        An ingredient's setting to round up, which Grocy does not copy, is set on the copy
+        afterwards. Userfields (of the recipe and its ingredients) and meal plan entries are not
+        copied, and the desired servings start at the base servings. Both recipes name the same
+        picture file: deleting the picture of one, in Grocy or with file_delete, removes it from
+        the other too. Without a name, Grocy calls the copy "Copy of <name>" in its own
+        language. Two recipes may have one name; a tool then asks for the ID. When something
+        fails, a copy may be there all the same: the error says what to check before copying again.
+
+        Args:
+            recipe: Exact recipe name or numeric recipe ID to copy.
+            name: Optional name for the copy (e.g. "Vegan Lasagne" when copying "Lasagne").
+        """
+        async with _get_client() as client:
+            return await recipe_copy(client, recipe, name)
 
     @tool(IDEMPOTENT)
     async def recipe_update_tool(

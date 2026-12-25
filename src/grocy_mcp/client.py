@@ -494,6 +494,11 @@ class GrocyClient:
         resp = await self._request("GET", f"/recipes/{recipe_id}/fulfillment")
         return self._json(resp)
 
+    async def copy_recipe(self, recipe_id: int) -> int:
+        """Copy a recipe, its ingredients and nested recipes; returns the new recipe's ID."""
+        resp = await self._request("POST", f"/recipes/{recipe_id}/copy")
+        return int(self._json(resp)["created_object_id"])
+
     async def consume_recipe(self, recipe_id: int) -> None:
         await self._request("POST", f"/recipes/{recipe_id}/consume")
 

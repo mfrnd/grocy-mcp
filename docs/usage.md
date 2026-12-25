@@ -223,6 +223,7 @@ grocy recipe list
 grocy recipe details "Spaghetti Bolognese"
 grocy recipe add-to-shopping-list "Spaghetti Bolognese" --list-id 2
 grocy recipe create-by-name "Banana Bread" --ingredients '[{"product":"Flour","amount":2}]'
+grocy recipe copy "Spaghetti Bolognese" --name "Vegan Bolognese"
 grocy chore overdue
 grocy chore execute "Vacuum living room"
 grocy chore execute "Water plants" --tracked-time 2026-12-19

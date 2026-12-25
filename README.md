@@ -23,8 +23,8 @@ rather than by Grocy's numeric IDs.
 - **Stock**: overview, search, add, consume, transfer, inventory, expiring products, and
   corrections to entries and bookings
 - **Shopping lists**: view, add, remove, and fill from what is below its minimum
-- **Recipes and meal plans**: list, create, check against the stock, consume, add what is missing
-  to a shopping list
+- **Recipes and meal plans**: list, create, copy, check against the stock, consume, add what is
+  missing to a shopping list
 - **Chores, tasks, batteries, equipment**: what is due, and marking it done
 - **Workflows**: preview, confirm, apply, for flows that start from a receipt, a photo or a chat
   message ([Workflows](./docs/workflows.md))
