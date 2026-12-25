@@ -87,16 +87,18 @@ not only on the lines a pull request changes.
   rule on its line, so name the ruff codes after it (`# noqa: F401`).
 - A pull request that adds, changes or removes a suppression gets a review thread on it from the
   workflow, naming the rule, its severity and the reason, and one comment that lists what the
-  pull request suppresses. Resolve the thread once the suppression is accepted. A thread whose
-  suppression is no longer in the pull request is deleted again, unless somebody answered in it
-  or resolved it.
+  pull request suppresses. Resolve the thread once the suppression is accepted: a pull request with
+  an open thread cannot be merged. A thread whose suppression is no longer in the pull request is
+  deleted again, unless somebody answered in it or resolved it.
 - A finding in a workflow cannot be suppressed, because CodeQL has no suppression query for GitHub
   Actions. It is fixed.
 - On `main` and on the weekly run, the alert of every suppressed finding is dismissed in the
   Security tab with the reason from its comment, and opened again once the code no longer
   suppresses it.
-- On a pull request from a fork the check fails: the workflow's token may not write to such a
-  pull request, and the review fails rather than leave a suppression unseen.
+- A pull request from a fork that adds, changes or removes a suppression fails the check, as does
+  every one while a suppression anywhere in the code is to be warned about: the workflow's token may
+  not write to such a pull request, and the review fails rather than leave a suppression unseen. A
+  maintainer then takes the change over on a branch of this repository.
 
 The scripts are in `tools/`, with their tests in `tests/tools/`.
 

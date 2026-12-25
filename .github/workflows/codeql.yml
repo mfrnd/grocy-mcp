@@ -19,8 +19,8 @@
 #
 # **No suppression arrives unseen**: `tools/suppression_review.py` opens a review thread on every
 # suppression a pull request adds, changes or removes, and keeps one comment on the pull request
-# that lists them. It fails when it cannot write to the pull request, which is what a pull request
-# from a fork is given.
+# that lists them. With nothing to report it writes nothing. It fails when it has something to
+# report and cannot write to the pull request, as on one from a fork.
 #
 # **No build**: both languages are analysed from source (`build-mode: none`). The CodeQL is the one
 # the pinned action ships (`tools: linked`), so a new version arrives in Dependabot's pull request

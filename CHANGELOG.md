@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   compares amounts, locations and opened state with what should come of them, also when some was
   consumed or opened since. The note says what there should be at which location, next to the
   entries as they are
+- The required check `code scanning passed` no longer fails on every pull request from a fork. The
+  `codeql` workflow wrote a comment about suppressions on each pull request, which it may not do on
+  one from a fork. It now writes one only when there is something to report
 
 ## [0.7.0] - 2026-12-25
 
