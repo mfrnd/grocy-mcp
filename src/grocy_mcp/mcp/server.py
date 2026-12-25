@@ -1437,8 +1437,8 @@ def create_mcp_server(
         Copies the product's settings (group, locations, quantity units, best-before defaults,
         parent product and the rest) and its product-specific unit conversions. Stock, barcodes
         and userfields are not copied. Without a name, Grocy calls the copy "Copy of <name>" in
-        its own language. If renaming fails, the copy is kept and the reply has a rename_error
-        with its ID: rename it with entity_update instead of copying again.
+        its own language. If renaming fails, the copy is kept and the error gives its ID: rename
+        it with entity_update instead of copying again.
 
         Args:
             product: Product name or ID to copy.

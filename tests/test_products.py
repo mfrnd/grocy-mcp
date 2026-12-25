@@ -4,6 +4,7 @@ import asyncio
 import json
 from unittest.mock import AsyncMock, patch
 
+import httpx
 import pytest
 
 from grocy_mcp.core.products import product_list_data
@@ -656,22 +657,35 @@ async def test_product_copy_copies_the_resolved_product(grocy, mock_api):
 async def test_product_copy_renames_the_copy(grocy, mock_api):
     from grocy_mcp.core.products import product_copy_data
 
-    _grocy_with_copy(mock_api)
+    _grocy_with_copy(mock_api, copy_name="Oat milk")
     rename = mock_api.put("/objects/products/9").respond(204)
     result = await product_copy_data(grocy, "Milk", "  Oat   milk ")
     assert json.loads(rename.calls.last.request.content) == {"name": "Oat milk"}
-    assert result["name"] == "Oat milk" and "rename_error" not in result
+    assert result["name"] == "Oat milk"
 
 
-async def test_product_copy_keeps_the_copy_when_the_rename_fails(grocy, mock_api):
+@pytest.mark.parametrize(
+    ("readable", "title"), [(True, "'Copy of Milk' (ID 9)"), (False, "product ID 9,")]
+)
+async def test_product_copy_not_renamed_is_an_error_with_the_id(grocy, mock_api, readable, title):
     from grocy_mcp.core.products import product_copy_data
 
     _grocy_with_copy(mock_api)
     mock_api.put("/objects/products/9").respond(400, json={"error_message": "name exists"})
-    result = await product_copy_data(grocy, "Milk", "Oat milk")
-    assert result["product_id"] == 9 and result["name"] == "Copy of Milk"
-    assert "product 9 'Copy of Milk'" in result["rename_error"]
-    assert "do not copy again" in result["rename_error"]
+    if not readable:
+        mock_api.get("/objects/products/9").respond(400)
+    with pytest.raises(GrocyValidationError) as error:
+        await product_copy_data(grocy, "Milk", "Oat milk")
+    assert title in str(error.value) and "name exists" in str(error.value)
+    assert "do not copy it again" in str(error.value)
+
+
+async def test_product_copy_renamed_without_an_answer_succeeds(grocy, mock_api):
+    from grocy_mcp.core.products import product_copy_data
+
+    _grocy_with_copy(mock_api, copy_name="Oat milk")
+    mock_api.put("/objects/products/9").mock(side_effect=httpx.ReadTimeout(""))
+    assert (await product_copy_data(grocy, "Milk", "Oat milk"))["name"] == "Oat milk"
 
 
 async def test_product_copy_refuses_an_older_grocy_before_copying(grocy, mock_api):

@@ -95,6 +95,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   such a recipe cannot be made, and for one recipe why; `recipe_consume` refuses it and says what to
   set. The same goes for a recipe that nests such a one, whose other ingredients it deducted before.
   Grocy's web page does not take 0, but its API does, and so `entity_create` and `entity_update`
+- **Breaking: a product copied but not renamed is an error**: when the name was taken, for example,
+  `product_copy` gave a normal reply with a `rename_error` in it, which is easy to miss, while
+  `grocy product copy` ended in exit code 1. Both now end in an error, as `recipe_copy` does, that
+  gives the ID and name of the copy and says to rename it and not to copy again; `rename_error` is
+  gone, also from the command's `--json`. When only the answer to the rename is lost, the copy is
+  read again, and it is a success if it has the name
 
 ## [0.6.0] - 2026-12-23
 

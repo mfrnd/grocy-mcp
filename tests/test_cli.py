@@ -718,26 +718,6 @@ def test_product_create_refuses_userfields_that_are_not_an_object():
     assert "a JSON object expected" in result.output
 
 
-def test_product_copy_reports_a_kept_copy_whose_rename_failed():
-    with (
-        patch("grocy_mcp.cli.app.product_copy_data", new_callable=AsyncMock) as copy,
-        patch("grocy_mcp.cli.app._client") as mock_client_factory,
-    ):
-        mock_client_factory.return_value.__aenter__.return_value = MagicMock()
-        copy.return_value = {
-            "copied": True,
-            "source_id": 3,
-            "product_id": 12,
-            "name": "Copy of Milk",
-            "rename_error": "renaming it failed",
-        }
-        result = runner.invoke(app, ["product", "copy", "Milk", "--name", "Oat milk"])
-
-    assert result.exit_code == 1
-    assert "'Copy of Milk' (ID 12)" in result.stdout
-    assert "Error: renaming it failed" in result.stderr
-
-
 def test_product_details_json_gives_the_data_with_grocy_html_by_default():
     from tests.test_products import _UNITS, _details_client, _product, _stock
 

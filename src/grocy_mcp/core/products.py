@@ -365,8 +365,12 @@ async def product_copy_data(client: GrocyClient, product: str, name: str | None 
 
     Grocy copies the product's settings and its product-specific unit conversions and names the
     copy "Copy of <name>" in its own language; stock, barcodes and userfields are not copied.
-    Copy and rename are two requests: when the rename fails, the copy is kept and reported with
-    the error, so that it is renamed rather than copied a second time.
+    Copy and rename are two requests. `name` in the result is the one Grocy saved, or None when it
+    could not be read again.
+
+    Raises:
+        GrocyValidationError: The name is blank, or the copy exists but could not be renamed; the
+            message then gives its ID, so that it is renamed rather than copied a second time.
     """
     if name is not None:
         name = _nfc(" ".join(name.split()))
@@ -375,24 +379,31 @@ async def product_copy_data(client: GrocyClient, product: str, name: str | None 
     await client.require_version("4.7.1", "Copying a product")
     source_id = await resolve_product(client, product)
     copy_id = await client.copy_product(source_id)
-    result: dict[str, Any] = {
+    failed: GrocyError | None = None
+    if name is not None:
+        try:
+            await client.update_object("products", copy_id, {"name": name})
+        except GrocyError as error:
+            failed = error
+    # Also tells whether a rename without an answer was saved
+    try:
+        saved = (await client.get_object("products", copy_id)).get("name")
+    except GrocyError:
+        saved = None
+    if failed is not None and saved != name:
+        title = f"'{saved}' (ID {copy_id})" if saved is not None else f"ID {copy_id}"
+        raise GrocyValidationError(
+            f"Product {source_id} was copied to product {title}, but renaming it to '{name}' "
+            f"failed or could not be confirmed: {failed} Rename it with entity_update; do not "
+            "copy it again."
+        ) from failed
+    return {
         "copied": True,
         "source_id": source_id,
         "product_id": copy_id,
-        "name": (await client.get_object("products", copy_id)).get("name"),
+        "name": saved,
         "not_copied": "stock, barcodes and userfields",
     }
-    if name is not None and name != result["name"]:
-        try:
-            await client.update_object("products", copy_id, {"name": name})
-        except GrocyError as e:
-            result["rename_error"] = (
-                f"The copy exists as product {copy_id} '{result['name']}', but renaming it to "
-                f"'{name}' failed: {e}. Rename it with entity_update; do not copy again."
-            )
-        else:
-            result["name"] = name
-    return result
 
 
 def is_reference_set(item_id: Any) -> bool:
