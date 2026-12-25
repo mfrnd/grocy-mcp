@@ -180,15 +180,17 @@ adds it again, and a warning says so.
 
 ### Matching policy
 
-Preview tools try these stages in order:
+Preview tools try these stages in order, until one finds a product:
 
-1. exact barcode match
-2. exact normalized product-name match
-3. case-insensitive substring match
+1. exact barcode
+2. exact product name, ignoring case, spacing and the Unicode form
+3. product names that hold the label, compared the same way
 
-A stage with exactly one product gives `matched`, one with more than one gives `ambiguous`, and one
-with none moves on to the next stage. If every stage finds nothing, the result is `unmatched`. An
-`ambiguous` or `unmatched` item is confirmed with the user before any apply step.
+A barcode or name that exactly one product has gives `matched`, one that several have gives
+`ambiguous`. The third stage only finds candidates: it gives `ambiguous`, also when it finds a
+single product, as "milk" can mean another product than "Milk chocolate". If every stage finds
+nothing, the result is `unmatched`. An `ambiguous` or `unmatched` item is confirmed with the user
+before any apply step.
 
 ### Tools
 

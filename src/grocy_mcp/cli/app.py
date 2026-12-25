@@ -3643,6 +3643,11 @@ def cmd_workflow_match_products_preview(
     Use this when an LLM or another client has already converted a receipt,
     chat message, or image into a normalized item list and you need Grocy
     product IDs before applying stock changes.
+
+    An item is `matched` only by the exact barcode or name of one product. When
+    its label is only a part of a name, or fits several products, it is
+    `ambiguous`, with the products as candidates to confirm with the user, also
+    when there is only one.
     """
     parsed_items = _parse_json(items, "items")
     if _output_json:

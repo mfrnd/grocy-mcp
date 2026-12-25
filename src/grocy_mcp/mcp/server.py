@@ -2382,6 +2382,11 @@ def create_mcp_server(
         chat message, or image into a normalized item list and you need Grocy
         product IDs before applying stock changes.
 
+        An item is `matched` only by the exact barcode or name of one product. When
+        its label is only a part of a name, or fits several products, it is
+        `ambiguous`, with the products as candidates to confirm with the user, also
+        when there is only one.
+
         Args:
             items: JSON array of normalized input items.
         """

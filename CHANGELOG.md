@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The documented way to run the tests, `uv run --locked pytest -n 8`, runs them in eight processes,
   in about a third of the time on Windows. The `dev` extra gains `pytest-xdist` and `dulwich`
+- **Breaking: a label that is only a part of a product's name no longer counts as matched**: with
+  "Milk chocolate" as the only product whose name holds "milk", `workflow_match_products_preview`
+  and `workflow_stock_intake_preview` gave the label "milk" the status `matched`, and an agent could
+  add the wrong product to stock. The status is `ambiguous` now, with the product as the only
+  candidate, for the user to confirm. Exact names and barcodes match as before
 
 ### Fixed
 

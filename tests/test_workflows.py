@@ -66,12 +66,11 @@ async def test_workflow_match_products_preview_ignores_the_unicode_form():
     assert result[0]["matched_product_id"] == 5
 
 
-async def test_workflow_match_products_preview_ambiguous_substring():
+@pytest.mark.parametrize("names", [["Whole Milk", "Oat Milk"], ["Milk chocolate"]])
+async def test_workflow_match_products_preview_takes_a_part_of_a_name_only_as_candidate(names):
     client = AsyncMock()
-    client.get_objects.side_effect = [
-        [{"id": 1, "name": "Whole Milk"}, {"id": 2, "name": "Oat Milk"}],
-        [],
-    ]
+    products = [{"id": index, "name": name} for index, name in enumerate(names, 1)]
+    client.get_objects.side_effect = [products, []]
 
     result = await workflow_match_products_preview_data(
         client,
@@ -79,7 +78,8 @@ async def test_workflow_match_products_preview_ambiguous_substring():
     )
 
     assert result[0]["status"] == "ambiguous"
-    assert len(result[0]["candidates"]) == 2
+    assert "matched_product_id" not in result[0]
+    assert [candidate["name"] for candidate in result[0]["candidates"]] == names
 
 
 async def test_workflow_match_products_preview_unmatched():

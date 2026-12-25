@@ -123,7 +123,11 @@ async def _product_catalog(
 async def workflow_match_products_preview_data(
     client: GrocyClient, items: list[dict] | object
 ) -> list[dict]:
-    """Preview product matches for normalized external items."""
+    """Preview product matches for normalized external items.
+
+    As everywhere, only an exact name (or barcode) matches; products whose name holds the label
+    are candidates, also when there is only one.
+    """
     parsed_items = _parse_model_list(items, WorkflowNormalizedInputItem, "items")
     products, barcode_map, normalized_name_map = await _product_catalog(client)
 
@@ -135,17 +139,13 @@ async def workflow_match_products_preview_data(
             matched_products = _dedupe_products(barcode_map.get(item.barcode, []))
 
         if not matched_products:
-            exact_name_matches = _dedupe_products(normalized_name_map.get(name_key(item.label), []))
-            if exact_name_matches:
-                matched_products = exact_name_matches
+            matched_products = _dedupe_products(normalized_name_map.get(name_key(item.label), []))
 
-        if not matched_products:
-            substring_matches = [
-                product
-                for product in products
-                if name_key(item.label) in name_key(product.get("name", ""))
-            ]
-            matched_products = _dedupe_products(substring_matches)
+        candidates = matched_products or [
+            product
+            for product in products
+            if name_key(item.label) in name_key(product.get("name", ""))
+        ]
 
         status: Literal["matched", "ambiguous", "unmatched"] = "unmatched"
         matched_product_id: int | None = None
@@ -154,7 +154,7 @@ async def workflow_match_products_preview_data(
             status = "matched"
             matched_product_id = int(matched_products[0]["id"])
             matched_product_name = matched_products[0].get("name", "?")
-        elif len(matched_products) > 1:
+        elif candidates:
             status = "ambiguous"
 
         preview_items.append(
@@ -168,7 +168,7 @@ async def workflow_match_products_preview_data(
                     WorkflowPreviewCandidate(
                         product_id=int(product["id"]), name=product.get("name", "?")
                     )
-                    for product in matched_products
+                    for product in candidates
                 ],
                 suggested_amount=item.quantity,
                 unit_text=item.unit_text,
