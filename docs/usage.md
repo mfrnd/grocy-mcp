@@ -55,7 +55,8 @@ from a loose name first looks it up with `discover_candidates` or `stock_search`
 Entry IDs are **not stable**: any booking (transfer, consume, open, inventory, undo, or another
 edit) can replace or split entries, and undoing a consume brings the unit back as a *new* entry.
 Undoing the transfer of a whole entry brings it back at the product's default location instead of
-where it was; the reply of `stock_undo` says where it was and lists the entries as they are now.
+where it was; the reply of `stock_undo` says what there should be where, next to the entries as they
+are.
 List the entries again right before every edit instead of reusing an ID. The edit tool reads the
 entry itself and refuses to write (nothing is written) if it changes *while the edit is in
 progress*; it cannot know what the listing showed earlier, so an entry that kept its ID but changed

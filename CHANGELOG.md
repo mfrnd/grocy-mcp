@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`stock_undo` notices when Grocy's undo changes the wrong part of a stock entry**: when an entry
+  is in several parts, such as an opened and an unopened one, the undo of a transfer or an opening
+  can take the wrong one, so that opened stock is unopened afterwards or the amounts of both are
+  wrong. `stock_undo` (and `grocy stock undo`) said so only when nothing of the right state was left
+  at the location. It now also reads the entries before the undo of a transfer or an opening, and
+  compares amounts, locations and opened state with what should come of them, also when some was
+  consumed or opened since. The note says what there should be at which location, next to the
+  entries as they are
+
 ## [0.7.0] - 2026-12-25
 
 Two breaking changes, both under Fixed:
