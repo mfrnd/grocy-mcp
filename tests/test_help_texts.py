@@ -25,7 +25,6 @@ ONE_SIDED = {
 SWITCH = "an on/off pair of options in the CLI, true or false in the tool"
 REPEATED = "an option given several times in the CLI, a list or an object in the tool"
 DIFFERENT = {
-    "stock_levels.high_churn": SWITCH,
     "stock_edit_entry.open": SWITCH,
     "product_list.fields": REPEATED,
     "product_list.userfields_set": REPEATED,

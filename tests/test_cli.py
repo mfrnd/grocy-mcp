@@ -882,16 +882,6 @@ def test_stock_levels_lists_products_at_zero_and_what_children_and_a_location_ho
     ]
 
 
-@pytest.mark.parametrize(
-    ("flags", "expected"),
-    [([], None), (["--high-churn"], True), (["--no-high-churn"], False)],
-)
-def test_stock_levels_filters_by_high_churn_only_when_asked(flags, expected):
-    _, data = _invoke_with_data("stock_levels_data", [], ["stock", "levels", *flags])
-
-    assert data.await_args.args[2] is expected
-
-
 def test_stock_by_location_groups_the_stock_under_each_location():
     rows = [
         {

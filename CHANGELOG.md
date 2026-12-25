@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   print it as `{"result": "<text>"}`, the shape in which the MCP tools of the same names give it as
   structured output. A script that reads the text of such a command takes it from `result`, or
   leaves out `--json`. The commands that printed data print the same as before
+- **Breaking: `stock_levels` no longer knows `high_churn`**: neither as a filter (`--high-churn` and
+  `--no-high-churn` in the CLI) nor in its rows. It is a userfield that one household made for
+  itself, and false for everybody else. `product_list` filters by any userfield: with
+  `userfields_match` set to `{"high_churn": "1"}` (`grocy product list --userfield-match
+  high_churn=1`) it gives the products that `high_churn` kept, and inactive ones, which
+  `stock_levels` leaves out
 
 ### Fixed
 

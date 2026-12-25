@@ -368,7 +368,6 @@ async def test_stock_levels_includes_zero_stock_and_filters(mock_client):
                     "qu_id_stock": 1,
                     "location_id": 1,
                     "product_group_id": 5,
-                    "userfields": {"high_churn": "1"},
                 },
                 {
                     "id": 2,
@@ -376,7 +375,6 @@ async def test_stock_levels_includes_zero_stock_and_filters(mock_client):
                     "qu_id_stock": 1,
                     "location_id": 2,
                     "product_group_id": 6,
-                    "userfields": {"high_churn": "0"},
                 },
                 {"id": 3, "name": "Old", "active": 0, "qu_id_stock": 1},
             ],
@@ -394,7 +392,6 @@ async def test_stock_levels_includes_zero_stock_and_filters(mock_client):
     assert cream["default_location"] == "Pantry"
     assert all(r["name"] != "Old" for r in rows)
 
-    assert [r["name"] for r in await stock_levels_data(mock_client, high_churn=True)] == ["Milk"]
     by_group = await stock_levels_data(mock_client, product_group="cooking")
     assert [r["name"] for r in by_group] == ["Cooking cream"]
 
