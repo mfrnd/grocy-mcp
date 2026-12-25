@@ -52,7 +52,7 @@ async def test_an_update_without_a_field_is_refused_before_any_request(client, m
 
 async def test_create_object(client, mock_api):
     mock_api.post("/objects/products").mock(
-        return_value=httpx.Response(200, json={"created_object_id": 5})
+        return_value=httpx.Response(200, json={"created_object_id": "5"})  # as Grocy sends it
     )
     result = await client.create_object("products", {"name": "Bread"})
     assert result == 5
@@ -408,7 +408,7 @@ async def test_add_shopping_list_item_without_product_sends_no_product_id(client
     route = mock_api.post("/objects/shopping_list").mock(
         return_value=httpx.Response(200, json={"created_object_id": "9"})
     )
-    assert await client.add_shopping_list_item(None, 1, 1, "Spinat") == "9"
+    assert await client.add_shopping_list_item(None, 1, 1, "Spinat") == 9
     assert json.loads(route.calls.last.request.content) == {
         "amount": 1,
         "shopping_list_id": 1,

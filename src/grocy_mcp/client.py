@@ -377,7 +377,7 @@ class GrocyClient:
                 ) from e
             _log.warning("%s", _AUTO_LIST_HINT)
             return newest[0]["id"]
-        return self._json(resp)["created_object_id"]
+        return int(self._json(resp)["created_object_id"])  # Grocy sends it as a string
 
     async def update_object(self, entity: str, obj_id: int, data: dict) -> None:
         """Change the fields in `data`; without any it is refused, as Grocy would accept it."""
@@ -399,7 +399,7 @@ class GrocyClient:
         """Copy a product's definition (Grocy 4.7.1+); returns the new product's ID."""
         self._named.pop("products", None)
         resp = await self._request("POST", f"/stock/products/{product_id}/copy")
-        return self._json(resp)["created_object_id"]
+        return int(self._json(resp)["created_object_id"])
 
     async def merge_products(self, keep_id: int, remove_id: int) -> None:
         """Move the records of `remove_id` to `keep_id` and delete it, in one transaction.

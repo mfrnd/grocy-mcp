@@ -309,7 +309,7 @@ async def product_create_data(
                     "duplicates": duplicates,
                 }
 
-        product_id = int(await client.create_object("products", data))
+        product_id = await client.create_object("products", data)
 
     result: dict[str, Any] = {
         "created": True,

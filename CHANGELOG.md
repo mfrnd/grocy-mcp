@@ -129,6 +129,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is refused. What `workflow_meal_plan_shopping_preview` returns is part of its description; it
   never reached an MCP client, and the command had it in the help of `--list-id`.
   `grocy stock --help` shows the whole first sentence of `edit-entry`
+- **`product_copy` gives the ID of the copy as a number**: `product_id` in its answer, and in that
+  of `grocy --json product copy`, was a string such as "21", next to a `source_id` that is a number
 
 ## [0.7.0] - 2026-12-25
 

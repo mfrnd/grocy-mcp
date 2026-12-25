@@ -312,7 +312,7 @@ def _product_client(calls):
 
         async def create_object(self, entity, data):
             calls.append(("create", data["name"]))
-            return "77"
+            return 77
 
         async def update_userfields(self, entity, obj_id, data):
             calls.append(("userfields", obj_id, data))

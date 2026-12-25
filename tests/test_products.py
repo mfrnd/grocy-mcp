@@ -651,7 +651,7 @@ async def grocy(base_url, api_key, mock_api, monkeypatch):
 def _grocy_with_copy(mock_api, version="4.7.1", copy_name="Copy of Milk"):
     mock_api.get("/system/info").respond(200, json={"grocy_version": {"Version": version}})
     mock_api.get("/objects/products").respond(200, json=[{"id": 3, "name": "Milk"}])
-    copy = mock_api.post("/stock/products/3/copy").respond(200, json={"created_object_id": 9})
+    copy = mock_api.post("/stock/products/3/copy").respond(200, json={"created_object_id": "9"})
     mock_api.get("/objects/products/9").respond(200, json={"id": 9, "name": copy_name})
     return copy
 
