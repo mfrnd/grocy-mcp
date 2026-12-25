@@ -147,6 +147,11 @@ class GrocyClient:
             return data[0] if data and isinstance(data[0], dict) else {}
         return data if isinstance(data, dict) else {}
 
+    async def get_users(self) -> list[dict]:
+        """Grocy's users, as it stores them bar the password; needs the permission USERS_READ."""
+        resp = await self._request("GET", "/users")
+        return self._json(resp)
+
     async def __aenter__(self) -> Self:
         return self
 

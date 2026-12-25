@@ -160,6 +160,8 @@ from grocy_mcp.core.system import (
     entity_set_userfields,
     entity_update,
     system_info,
+    system_user_list,
+    system_user_list_data,
 )
 from grocy_mcp.core.tasks import task_complete, task_create, task_delete, task_list, task_undo
 from grocy_mcp.core.utils import format_amount, parse_datetime
@@ -201,7 +203,7 @@ calendar_app = typer.Typer(help="Calendar: what is planned, and Grocy's iCal cal
 file_app = typer.Typer(help="Files that Grocy stores: download, upload and delete.")
 print_app = typer.Typer(help="Printing labels and the shopping list on Grocy's printers.")
 discover_app = typer.Typer(help="Discovery: find names, and the entities and fields Grocy has.")
-system_app = typer.Typer(help="System: Grocy's version, time zone and local time.")
+system_app = typer.Typer(help="System: Grocy's version, time zone, local time and users.")
 entity_app = typer.Typer(
     help="Any Grocy entity: list, details, create, update, delete and set userfields."
 )
@@ -2075,7 +2077,12 @@ def cmd_chore_execute(
         ..., help=('Chore name (e.g. "Vacuum living room") or numeric chore ID.')
     ),
     done_by: int | None = typer.Option(
-        None, "--done-by", help=("Optional Grocy user ID of the person who did the chore.")
+        None,
+        "--done-by",
+        help=(
+            "Optional Grocy user ID of the person who did the chore, as system_user_list lists "
+            "them; when omitted, Grocy records the API key's user."
+        ),
     ),
     tracked_time: str | None = typer.Option(
         None,
@@ -2249,7 +2256,12 @@ def cmd_task_create(
         None, "--due-date", help=("Optional due date in YYYY-MM-DD format.")
     ),
     assigned_to: int | None = typer.Option(
-        None, "--assigned-to", help=("Optional ID of the Grocy user to assign the task to.")
+        None,
+        "--assigned-to",
+        help=(
+            "Optional ID of the Grocy user to assign the task to, as system_user_list lists "
+            "them; Grocy does not check that the user exists."
+        ),
     ),
     description: str = typer.Option(
         "", "--description", "-d", help=("Optional longer description or notes.")
@@ -3253,6 +3265,29 @@ def cmd_system_info() -> None:
                 return await system_info(client)
 
         _exec(_inner())
+
+
+@system_app.command("user-list")
+def cmd_system_user_list() -> None:
+    """List Grocy's users: ID, display name and username.
+
+    These are the IDs that chore_execute takes as done_by and task_create as assigned_to.
+    The API key's user needs the permission USERS_READ.
+    """
+    if _output_json:
+
+        async def _inner_json():
+            async with _client() as client:
+                return await system_user_list_data(client)
+
+        _exec_json(_inner_json())
+        return
+
+    async def _inner():
+        async with _client() as client:
+            return await system_user_list(client)
+
+    _exec(_inner())
 
 
 # --------------------------------------------------------------------- Entity

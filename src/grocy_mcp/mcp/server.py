@@ -142,6 +142,7 @@ from grocy_mcp.core.system import (
     entity_set_userfields,
     entity_update,
     system_info,
+    system_user_list,
 )
 from grocy_mcp.core.tasks import task_complete, task_create, task_delete, task_list, task_undo
 from grocy_mcp.core.utils import NameOrId
@@ -316,7 +317,8 @@ TOOLSETS = (
 """The sets of tools a server can be limited to, one per CLI group; `core` is always on."""
 
 _CORE_PREFIXES = ("discover_", "system_")
-"""Tools in the `core` set, which no `--toolsets` leaves out: discovery and system information."""
+"""Tools in the `core` set, which no `--toolsets` leaves out: discovery, system information and
+the users."""
 
 # What a tool does to Grocy, told to clients as MCP tool annotations so that they can, for
 # instance, let read-only tools run without asking. A tool talks to one Grocy and nothing else,
@@ -1448,7 +1450,8 @@ def create_mcp_server(
 
         Args:
             chore: Chore name (e.g. "Vacuum living room") or numeric chore ID.
-            done_by: Optional Grocy user ID of the person who did the chore.
+            done_by: Optional Grocy user ID of the person who did the chore, as system_user_list
+                lists them; when omitted, Grocy records the API key's user.
             tracked_time: When it was done, now when omitted. A date such as "2026-12-19", or
                 a date and time such as "2026-12-19 18:00" in Grocy's local time; one with Z
                 or an offset such as "2026-12-19T17:00:00Z" is converted to it. A chore Grocy
@@ -1558,7 +1561,8 @@ def create_mcp_server(
         Args:
             name: Task description (e.g. "Buy birthday present").
             due_date: Optional due date in YYYY-MM-DD format.
-            assigned_to: Optional ID of the Grocy user to assign the task to.
+            assigned_to: Optional ID of the Grocy user to assign the task to, as
+                system_user_list lists them; Grocy does not check that the user exists.
             description: Optional longer description or notes.
         """
         async with _get_client() as client:
@@ -2117,6 +2121,16 @@ def create_mcp_server(
         """
         async with _get_client() as client:
             return await system_info(client)
+
+    @tool(READ_ONLY)
+    async def system_user_list_tool() -> str:
+        """List Grocy's users: ID, display name and username.
+
+        These are the IDs that chore_execute takes as done_by and task_create as assigned_to.
+        The API key's user needs the permission USERS_READ.
+        """
+        async with _get_client() as client:
+            return await system_user_list(client)
 
     # ----------------------------------------------------------------- Entity
 
