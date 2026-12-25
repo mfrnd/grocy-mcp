@@ -2457,7 +2457,7 @@ def cmd_task_delete(
 def cmd_meal_plan_list() -> None:
     """List all meal plan entries sorted by date.
 
-    Shows scheduled meals with their dates, recipe names, and notes.
+    Shows scheduled meals with their dates, recipe or product names, and notes.
     """
     if _output_json:
 
@@ -2572,7 +2572,7 @@ def cmd_meal_plan_summary(
         None, "--section-id", help="Optional meal-plan section filter."
     ),
 ) -> None:
-    """Summarise the meal plan over a date range, with recipe and section names."""
+    """Summarise the meal plan over a date range, with recipe, product and section names."""
     if _output_json:
 
         async def _inner_json():

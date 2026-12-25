@@ -1710,7 +1710,7 @@ def create_mcp_server(
     async def meal_plan_list_tool() -> str:
         """List all meal plan entries sorted by date.
 
-        Shows scheduled meals with their dates, recipe names, and notes.
+        Shows scheduled meals with their dates, recipe or product names, and notes.
         """
         async with _get_client() as client:
             return await meal_plan_list(client)
@@ -1783,7 +1783,7 @@ def create_mcp_server(
         end_date: str | None = None,
         section_id: int | None = None,
     ) -> dict:
-        """Summarise the meal plan over a date range, with recipe and section names.
+        """Summarise the meal plan over a date range, with recipe, product and section names.
 
         Args:
             start_date: Optional start date filter in YYYY-MM-DD format.

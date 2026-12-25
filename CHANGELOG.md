@@ -56,6 +56,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   answered "updated". They are refused now, with a request to give one, and so is `recipe_update`,
   which said "No fields to update." as if it had succeeded. Their commands, such as `grocy battery
   update`, end with exit code 1 then
+- **A product planned as a meal is shown by its name**: `meal_plan_list`, `meal_plan_summary` and
+  `calendar_summary` named a planned recipe, but gave a planned product only as "product", "entry"
+  or nothing. The data of the last two has a `product_name` next to `recipe_name`
 
 ## [0.7.0] - 2026-12-25
 

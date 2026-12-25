@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from grocy_mcp.client import GrocyClient
+from grocy_mcp.core.meal_plan import with_meal_names
 from grocy_mcp.core.utils import format_next_time, parse_datetime, require_dates
 
 
@@ -31,9 +32,6 @@ async def calendar_summary_data(
     chores = await client.get_chores()
     batteries = await client.get_batteries()
     meal_plan_entries = await client.get_objects("meal_plan")
-    recipes = await client.get_objects("recipes")
-
-    recipe_map = {recipe["id"]: recipe.get("name", f"Recipe {recipe['id']}") for recipe in recipes}
 
     def in_window(rows: list[dict], field: str) -> list[dict]:
         return [row for row in rows if _in_window(row.get(field), start_date, end_date)]
@@ -44,10 +42,7 @@ async def calendar_summary_data(
         "tasks": in_window(open_tasks, "due_date"),
         "chores": in_window(chores, "next_estimated_execution_time"),
         "batteries": in_window(batteries, "next_estimated_charge_time"),
-        "meal_plan": [
-            {**row, "recipe_name": recipe_map.get(row.get("recipe_id"))}
-            for row in in_window(meal_plan_entries, "day")
-        ],
+        "meal_plan": await with_meal_names(client, in_window(meal_plan_entries, "day")),
     }
 
 
@@ -93,7 +88,12 @@ async def calendar_summary(
     if data["meal_plan"]:
         lines.append("Meal plan:")
         for entry in sorted(data["meal_plan"], key=lambda row: row.get("day", ""))[:5]:
-            label = entry.get("recipe_name") or entry.get("note") or "entry"
+            label = (
+                entry.get("recipe_name")
+                or entry.get("product_name")
+                or entry.get("note")
+                or "entry"
+            )
             lines.append(f"  [{entry.get('id')}] {entry.get('day')} — {label}")
 
     return "\n".join(lines)
