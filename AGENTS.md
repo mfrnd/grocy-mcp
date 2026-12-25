@@ -54,7 +54,7 @@ uv run --locked ruff check src tests tools testbed
 uv run --locked ruff format --check src tests tools testbed
 uv run --locked mypy
 uv run --locked python tools/suppressions.py
-uv run --locked pytest -v
+uv run --locked pytest -n 8
 
 # Apply the formatter
 uv run --locked ruff format src tests tools testbed
@@ -221,4 +221,5 @@ Defined in `pyproject.toml`:
 ## Dependencies
 
 **Runtime**: fastmcp, httpx, typer, pydantic, platformdirs, tzdata, markdownify, markdown-it-py
-**Dev**: pytest, pytest-asyncio, respx, ruff, mypy, tree-sitter, tree-sitter-python
+**Dev**: pytest, pytest-asyncio, pytest-xdist, respx, dulwich, ruff, mypy, tree-sitter,
+tree-sitter-python

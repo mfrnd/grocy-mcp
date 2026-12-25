@@ -25,11 +25,12 @@ uv run --locked ruff check src tests tools testbed
 uv run --locked ruff format --check src tests tools testbed
 uv run --locked mypy
 uv run --locked python tools/suppressions.py
-uv run --locked pytest -v
+uv run --locked pytest -n 8
 ```
 
 `tools/suppressions.py` checks how CodeQL suppression comments are written; see
-[Code scanning](#code-scanning).
+[Code scanning](#code-scanning). `-n 8` runs the tests in eight processes; CI leaves it out and runs
+them one after another.
 
 One test file or one test: `uv run --locked pytest tests/test_stock.py -v`,
 `uv run --locked pytest tests/test_stock.py::test_stock_overview -v`. The end-to-end testbed needs

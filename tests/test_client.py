@@ -88,7 +88,7 @@ async def test_server_error(client, mock_api):
         await client.get_stock()
 
 
-async def test_retry_on_502(client, mock_api):
+async def test_retry_on_502(client, mock_api, no_backoff):
     route = mock_api.get("/stock")
     route.side_effect = [
         httpx.Response(502),
@@ -109,7 +109,12 @@ async def test_auth_header(client, mock_api, api_key):
 # --------------------------------------------------------- Retry and transport
 
 
-async def test_retry_on_503(client, mock_api):
+@pytest.fixture
+def no_backoff(monkeypatch):
+    monkeypatch.setattr(client_module, "_RETRY_BACKOFF", 0)
+
+
+async def test_retry_on_503(client, mock_api, no_backoff):
     """503 should also trigger retry."""
     route = mock_api.get("/stock")
     route.side_effect = [
@@ -121,7 +126,7 @@ async def test_retry_on_503(client, mock_api):
     assert route.call_count == 2
 
 
-async def test_retry_on_504(client, mock_api):
+async def test_retry_on_504(client, mock_api, no_backoff):
     """504 should also trigger retry."""
     route = mock_api.get("/stock")
     route.side_effect = [
@@ -132,7 +137,7 @@ async def test_retry_on_504(client, mock_api):
     assert result == []
 
 
-async def test_retry_exhaustion_raises(client, mock_api):
+async def test_retry_exhaustion_raises(client, mock_api, no_backoff):
     """All retries returning 502 should raise GrocyServerError."""
     route = mock_api.get("/stock")
     route.side_effect = [
@@ -145,7 +150,7 @@ async def test_retry_exhaustion_raises(client, mock_api):
     assert route.call_count == 3  # initial + 2 retries
 
 
-async def test_transport_error_retries(client, mock_api):
+async def test_transport_error_retries(client, mock_api, no_backoff):
     """Transport errors should be retried."""
     route = mock_api.get("/stock")
     route.side_effect = [
@@ -156,7 +161,7 @@ async def test_transport_error_retries(client, mock_api):
     assert result == []
 
 
-async def test_transport_error_exhaustion(client, mock_api):
+async def test_transport_error_exhaustion(client, mock_api, no_backoff):
     """Persistent transport errors should raise GrocyServerError."""
     route = mock_api.get("/stock")
     route.side_effect = [
@@ -169,11 +174,6 @@ async def test_transport_error_exhaustion(client, mock_api):
 
 
 # A write that may have reached Grocy is never sent again: Grocy's writes are not idempotent.
-
-
-@pytest.fixture
-def no_backoff(monkeypatch):
-    monkeypatch.setattr(client_module, "_RETRY_BACKOFF", 0)
 
 
 @pytest.mark.parametrize(

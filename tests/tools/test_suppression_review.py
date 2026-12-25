@@ -12,7 +12,6 @@ from __future__ import annotations
 import email.message
 import io
 import json
-import subprocess
 import threading
 import urllib.error
 import urllib.parse
@@ -23,6 +22,10 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import pytest
+from dulwich.index import IndexEntry
+from dulwich.objects import Blob, Commit, ObjectID, Tree
+from dulwich.refs import Ref
+from dulwich.repo import Repo
 
 import suppression_review as review
 import suppressions
@@ -549,7 +552,7 @@ class _Api(BaseHTTPRequestHandler):
 def api() -> Any:
     _Api.calls = []
     server = HTTPServer(("127.0.0.1", 0), _Api)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
     thread.start()
     yield f"http://127.0.0.1:{server.server_port}"
     server.shutdown()
@@ -664,27 +667,46 @@ def test_a_refusal_reaches_the_caller(api: str) -> None:
         review.GitHub("o/refuse", "secret", api).write_comment(5, None, "x")
 
 
-def _git(root: Path, *arguments: str) -> None:
-    subprocess.run(
-        ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *arguments],
-        cwd=root,
-        check=True,
-        capture_output=True,
-    )
+def _commit(root: Path, files: dict[str, str | bytes], *parents: str) -> str:
+    """Commit exactly `files` on top of `parents` and check them out, and answer with its name.
+
+    Written by a library, since a test's few commits take git, started for each step of them, longer
+    than the test itself. What is tested still asks git. A name Windows cannot write is in the
+    commit and the index alone.
+    """
+    if not root.exists():
+        root.mkdir()
+        Repo.init(str(root), default_branch=b"main").close()
+    with Repo(str(root)) as repository:
+        index, tree = repository.open_index(), Tree()
+        for old in list(index):
+            (root / old.decode()).unlink(missing_ok=True)
+        index.clear()
+        for name, content in files.items():
+            blob = Blob.from_string(content.encode() if isinstance(content, str) else content)
+            repository.object_store.add_object(blob)
+            tree.add(name.encode(), 0o100644, blob.id)
+            index[name.encode()] = IndexEntry(0, 0, 0, 0, 0o100644, 0, 0, len(blob.data), blob.id)
+            if '"' not in name:
+                (root / name).write_bytes(blob.data)
+        index.write()
+        commit = Commit()
+        commit.tree, commit.parents = tree.id, [ObjectID(parent.encode()) for parent in parents]
+        commit.author = commit.committer = b"t <t@example.com>"
+        commit.author_time = commit.commit_time = commit.author_timezone = 0
+        commit.commit_timezone, commit.message = 0, b"m"
+        repository.object_store.add_object(tree)
+        repository.object_store.add_object(commit)
+        repository.refs[Ref(b"refs/heads/main")] = commit.id
+        return commit.id.decode()
 
 
 def _history(root: Path) -> Path:
     """Two commits: the base suppresses one finding, the head another."""
     base = "class A:\n    a = 0\n    # codeql[py/a] why\n    m = 1\n    z = 0\n"
     head = "class A:\n    a = 0\n    m = 1\n    # codeql[py/b] the new one\n    n = 2\n    z = 0\n"
-    root.mkdir()
-    _git(root, "init", "-q")
-    (root / "A.py").write_text(base, encoding="utf-8", newline="\n")
-    (root / "keep.txt").write_text("x = 1\n", encoding="utf-8", newline="\n")
-    _git(root, "add", "A.py", "keep.txt")
-    _git(root, "commit", "-q", "-m", "base")
-    (root / "A.py").write_text(head, encoding="utf-8", newline="\n")
-    _git(root, "commit", "-q", "-am", "head")
+    first = _commit(root, {"A.py": base, "keep.txt": "x = 1\n"})
+    _commit(root, {"A.py": head, "keep.txt": "x = 1\n"}, first)
     return root
 
 
@@ -1185,42 +1207,26 @@ def test_a_line_moves_by_every_change_above_it_and_is_lost_to_one_over_it() -> N
     assert review.moved(7, []) == 7
 
 
-def _behind(root: Path) -> str:
+def _behind(root: Path, merged_as: str = "A.py") -> str:
     """A branch adding a suppression while the one it merges into puts three lines above it.
 
     The checkout is the commit merging the two, first parent first, as GitHub checks one out for a
-    pull request, and what comes back is the branch's own head.
+    pull request, and what comes back is the branch's own head. The branch it merges into can have
+    renamed the file to `merged_as` as well.
     """
     body = [f"    m{n} = {n}" for n in range(1, 11)]
-    root.mkdir()
-    _git(root, "init", "-q", "-b", "main")
-    (root / "A.py").write_text(
-        "\n".join(["class A:", "    a = 0", *body, "    z = 0"]) + "\n",
-        encoding="utf-8",
-        newline="\n",
-    )
-    _git(root, "add", "A.py")
-    _git(root, "commit", "-q", "-m", "base")
-    _git(root, "checkout", "-q", "-b", "pr")
     suppressed = [*body[:4], "    # codeql[py/b] the new one", *body[4:]]
-    (root / "A.py").write_text(
-        "\n".join(["class A:", "    a = 0", *suppressed, "    z = 0"]) + "\n",
-        encoding="utf-8",
-        newline="\n",
-    )
-    _git(root, "commit", "-q", "-am", "head")
-    head = subprocess.run(
-        ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=True
-    ).stdout.strip()
-    _git(root, "checkout", "-q", "main")
-    (root / "A.py").write_text(
-        "\n".join(["# one", "# two", "# three", "class A:", "    a = 0", *body, "    z = 0"])
-        + "\n",
-        encoding="utf-8",
-        newline="\n",
-    )
-    _git(root, "commit", "-q", "-am", "main moves")
-    _git(root, "merge", "-q", "--no-ff", "-m", "merge", "pr")
+
+    def text(lines: list[str], *above: str) -> str:
+        return "\n".join([*above, "class A:", "    a = 0", *lines, "    z = 0"]) + "\n"
+
+    above = ("# one", "# two", "# three")
+    base = _commit(root, {"A.py": text(body)})
+    head = _commit(root, {"A.py": text(suppressed)}, base)
+    main = _commit(root, {"A.py": text(body, *above)}, base)
+    if merged_as != "A.py":
+        main = _commit(root, {merged_as: text(body, *above)}, main)
+    _commit(root, {merged_as: text(suppressed, *above)}, main, head)
     return head
 
 
@@ -1249,58 +1255,13 @@ def test_a_twin_added_later_gets_a_thread_of_its_own_on_its_own_line(waits: list
 SUPPRESSED = "class A:\n    a = 0\n    # codeql[py/a] why\n    m = 1\n    z = 0\n"
 
 
-def _write(path: Path, content: str | bytes) -> None:
-    if isinstance(content, bytes):
-        path.write_bytes(content)
-    else:
-        path.write_text(content, encoding="utf-8", newline="\n")
-
-
-def _pull(
-    root: Path,
-    base: dict[str, str | bytes],
-    head: dict[str, str | bytes | None],
-    index_only: dict[str, str] | None = None,
-) -> None:
+def _pull(root: Path, base: dict[str, str | bytes], head: dict[str, str | bytes | None]) -> None:
     """A repository whose two commits are `base` and `head`, by file name and the file's content.
 
-    A name the head maps to None is deleted there, and `index_only` goes into the head through the
-    index alone, for a name Windows cannot write.
+    A name the head maps to None is deleted there, and one it does not name stays as it was.
     """
-    root.mkdir()
-    _git(root, "init", "-q", "-b", "main")
-    for name, content in base.items():
-        _write(root / name, content)
-    _git(root, "add", "--", *base)
-    _git(root, "commit", "-q", "-m", "base")
-    for name, after in head.items():
-        if after is None:
-            _git(root, "rm", "-q", "--", name)
-        else:
-            _write(root / name, after)
-            _git(root, "add", "--", name)
-    for name, text in (index_only or {}).items():
-        blob = (
-            subprocess.run(
-                ["git", "hash-object", "-w", "--stdin"],
-                cwd=root,
-                input=text.encode(),
-                capture_output=True,
-                check=True,
-            )
-            .stdout.decode()
-            .strip()
-        )
-        _git(
-            root,
-            "-c",
-            "core.protectNTFS=false",
-            "update-index",
-            "--add",
-            "--cacheinfo",
-            f"100644,{blob},{name}",
-        )
-    _git(root, "commit", "-q", "-m", "head")
+    after = {name: content for name, content in {**base, **head}.items() if content is not None}
+    _commit(root, after, _commit(root, base))
 
 
 def _gathered(
@@ -1348,8 +1309,7 @@ def test_names_git_quotes_are_read_as_they_are(tmp_path: Path) -> None:
     _pull(
         tmp_path / "r",
         {"keep.py": "k = 0\n"},
-        {"a b.py": SUPPRESSED, "ü.py": SUPPRESSED},
-        index_only={'q"t.py': SUPPRESSED},
+        {"a b.py": SUPPRESSED, "ü.py": SUPPRESSED, 'q"t.py': SUPPRESSED},
     )
     _, placed = _gathered(
         tmp_path / "r", _finding("py/a", 4, path="a b.py"), _finding("py/a", 4, path="ü.py")
@@ -1565,11 +1525,7 @@ def test_the_files_github_lists_keep_their_old_names() -> None:
 
 def test_a_file_the_branch_merged_into_renamed_keeps_its_findings(tmp_path: Path) -> None:
     root = tmp_path / "repository"
-    head = _behind(root)
-    _git(root, "checkout", "-q", "--detach", "HEAD^1")
-    _git(root, "mv", "A.py", "C.py")
-    _git(root, "commit", "-q", "-m", "main renames")
-    _git(root, "merge", "-q", "--no-ff", "-m", "merge", head)
+    head = _behind(root, merged_as="C.py")
     _, placed = review.gather(root, [_finding("py/b", 11, path="C.py")], "HEAD^1", head)
     assert [(n.kind, n.path, n.line) for n in placed] == [("added", "A.py", 7)]
     assert "(quality)" in placed[0].body

@@ -21,7 +21,7 @@ then why it is shaped the way it is. Leave out what the diff already says. -->
 <!-- What ran and where. The local checks are
 `uv run --locked ruff check src tests tools testbed`,
 `uv run --locked ruff format --check src tests tools testbed`, `uv run --locked mypy`,
-`uv run --locked python tools/suppressions.py` and `uv run --locked pytest`; CI's `gate passed`
+`uv run --locked python tools/suppressions.py` and `uv run --locked pytest -n 8`; CI's `gate passed`
 runs them all plus the testbed and the build. Name the test that fails without the change, and say
 what was measured rather than assumed. -->
 
