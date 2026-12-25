@@ -88,13 +88,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A failed connection to Grocy is named**: when the network gave no reason, as with most timeouts,
   the error of every tool and command read "Connection failed: ." It now says what it was, such as
   `ReadTimeout`
-- **A recipe with 0 base servings is no longer called cookable**: Grocy divides by them, so it has
-  no amount for the ingredients and says short by 0, which `recipe_fulfillment` took for everything
-  in stock, and its list for a recipe that can be made. `recipe_consume` said "consumed" without
-  deducting such an ingredient, or failed with a server error. `recipe_fulfillment` now says that
-  such a recipe cannot be made, and for one recipe why; `recipe_consume` refuses it and says what to
-  set. The same goes for a recipe that nests such a one, whose other ingredients it deducted before.
-  Grocy's web page does not take 0, but its API does, and so `entity_create` and `entity_update`
+- **A recipe with 0 servings is no longer called cookable or covered**: `entity_create` and
+  `entity_update` can set 0 or nothing as its `base_servings` or `desired_servings`, which Grocy's
+  web page does not take. Grocy then has no usable amounts, and `recipe_fulfillment` said that
+  everything is in stock, `recipe_consume` said "consumed" without deducting the ingredients, or
+  failed with an error, and `recipe_add_to_shopping_list` and `meal_plan_add_to_shopping_list` (and
+  their previews) said that stock and the lists cover it. `recipe_fulfillment` now says that such a
+  recipe cannot be made, and for one recipe why; `recipe_consume` refuses it and says what to set;
+  and the shopping tools order the rest, name the ingredients they could not count, and list them in
+  `not_counted` of the previews. The same goes for a recipe or meal that nests such a recipe, if its
+  base servings are 0 or not set
 - **Breaking: a product copied but not renamed is an error**: when the name was taken, for example,
   `product_copy` gave a normal reply with a `rename_error` in it, which is easy to miss, while
   `grocy product copy` ended in exit code 1. Both now end in an error, as `recipe_copy` does, that

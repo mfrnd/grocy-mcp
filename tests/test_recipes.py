@@ -79,12 +79,6 @@ def mock_client():
         {"id": 2, "name": "Omelette", "description": "Quick omelette"},
     ]
     client.get_recipe.return_value = {"id": 1, "name": "Pancakes", "description": "Fluffy pancakes"}
-    client.get_recipe_fulfillment.return_value = {
-        "recipe_id": 1,
-        "need_fulfilled": 1,
-        "need_fulfilled_with_shopping_list": 1,
-        "missing_products_count": 0,
-    }
     client.get_objects.return_value = []
     client.create_object.return_value = 10
     client.consume_recipe.return_value = None
@@ -348,12 +342,6 @@ async def test_recipe_list_empty(mock_client):
 
 
 async def test_recipe_fulfillment_cannot_fulfill(mock_client):
-    mock_client.get_recipe_fulfillment.return_value = {
-        "recipe_id": 1,
-        "need_fulfilled": 0,
-        "need_fulfilled_with_shopping_list": 1,
-        "missing_products_count": 2,
-    }
     mock_client.get_objects.return_value = RESOLVED
     with patch("grocy_mcp.core.recipes.resolve_recipe", return_value=1):
         result = await recipe_fulfillment(mock_client, "Pancakes")
@@ -377,23 +365,42 @@ async def test_recipe_fulfillment_says_listed_only_when_a_list_holds_the_ingredi
     salt |= {"amount_on_shopping_list": on_list, "need_fulfilled_with_shopping_list": 1}
     _rows(mock_client, [salt])
     mock_client.get_recipe.return_value |= {"not_check_shoppinglist": not_check_shoppinglist}
-    mock_client.get_recipe_fulfillment.return_value |= {"need_fulfilled": 0}
     with patch("grocy_mcp.core.recipes.resolve_recipe", return_value=1):
         result = await recipe_fulfillment(mock_client, "Pancakes")
     assert "Salt (not in stock)" in result
     assert ("already on the shopping list" in result) is covered
 
 
-async def test_a_recipe_with_0_base_servings_is_neither_fulfilled_nor_consumed(mock_client):
-    """Grocy divides by the base servings, and says short by 0 even of what is in stock."""
-    egg = _position("Egg", 2, 5) | {"recipe_amount": None, "need_fulfilled": 0}
-    _rows(mock_client, [egg])
-    mock_client.get_recipes.return_value = [{"id": 1, "name": "Pancakes"}]
-    mock_client.get_recipe_fulfillment.return_value["need_fulfilled"] = 0
+@pytest.mark.parametrize(
+    ("servings", "amount", "fulfilled"),
+    [
+        ({"base_servings": 0}, None, 0),
+        ({}, None, 0),  # a nested one has none
+        ({}, -1, 1),  # a nested one has -2
+        ({"base_servings": 0}, None, 1),  # set not to be checked for stock
+        ({"desired_servings": 0}, 0, 1),
+        ({"desired_servings": None}, 0, 1),
+        ({"base_servings": -2}, -1, 1),
+    ],
+)
+async def test_a_recipe_with_0_servings_is_neither_fulfilled_nor_consumed(
+    mock_client, servings, amount, fulfilled
+):
+    """The amount and verdict are Grocy's, whatever is in stock or on a list."""
+    egg = _position("Egg", 2, 5) | {"recipe_amount": amount, "need_fulfilled": fulfilled}
+    egg |= {"need_fulfilled_with_shopping_list": 1, "amount_on_shopping_list": 1}
+    mock_client.get_objects.side_effect = lambda entity, *_, **__: (
+        [dict(egg)] if entity == "recipes_pos_resolved" else []
+    )
+    recipe = {"id": 1, "name": "Pancakes", "base_servings": 1, "desired_servings": 1, **servings}
+    mock_client.get_recipe.return_value = recipe
+    mock_client.get_recipes.return_value = [recipe]
     with patch("grocy_mcp.core.recipes.resolve_recipe", return_value=1):
-        assert "Egg (amount unknown" in await recipe_fulfillment(mock_client, "Pancakes")
+        alone = await recipe_fulfillment(mock_client, "Pancakes")
+        assert "Egg (amount unknown" in alone and "shopping list" not in alone
         everything = await recipe_fulfillment(mock_client)
         assert "[1] Pancakes" in everything.split("Cannot be made:")[1]
+        assert "shopping list" not in everything
         assert "cannot be consumed" in await recipe_consume_preview(mock_client, "Pancakes")
         with pytest.raises(GrocyValidationError, match="nothing was deducted.*base_servings"):
             await recipe_consume(mock_client, "Pancakes", allow_partial=True)
@@ -438,7 +445,6 @@ async def test_recipe_fulfillment_without_a_recipe_agrees_with_each_recipe_alone
         if recipe["id"] < 0:
             continue
         mock_api.get(f"/objects/recipes/{recipe['id']}").respond(json=recipe)
-        mock_api.get(f"/recipes/{recipe['id']}/fulfillment").respond(json=records[-1])
     mock_api.get("/objects/recipes").respond(json=recipes)
     mock_api.get("/objects/recipes_pos").respond(json=[])
     mock_api.get("/objects/recipes_pos_resolved").respond(json=rows)
@@ -704,6 +710,30 @@ async def test_the_rows_count_at_the_recipes_desired_servings():
     preview = await recipe_add_to_shopping_list_preview_data(client, "7")
 
     assert to_buy(preview) == {"Eggs": 6.0}
+
+
+@pytest.mark.parametrize(
+    ("servings", "amount"),
+    [
+        ({"base_servings": 0}, None),
+        ({"desired_servings": 0}, 0),
+        ({"desired_servings": None}, 0),
+        ({}, None),  # a nested one has no base servings
+        ({}, -1),  # a nested one has -2
+    ],
+)
+async def test_a_recipe_with_0_servings_is_not_called_covered(servings, amount):
+    client = fake_grocy([], [recipe_row(7, EGGS, amount)], recipes=_recipe(**servings))
+
+    preview = await recipe_add_to_shopping_list_preview_data(client, "7")
+    result = await recipe_add_to_shopping_list(client, "7")
+
+    assert preview["not_counted"] == [
+        {"recipe_id": 7, "recipe_name": "Pancakes", "products": ["Eggs"]}
+    ]
+    assert preview["products"] == []
+    assert "cover" not in result and "no ingredients" not in result
+    assert "Eggs" in result and "base_servings" in result
 
 
 @pytest.mark.parametrize(

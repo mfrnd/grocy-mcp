@@ -17,9 +17,13 @@ from grocy_mcp.core.descriptions import (
 )
 from grocy_mcp.core.locks import keyed_lock, new_registry
 from grocy_mcp.core.meal_plan import (
+    NO_SERVINGS,
     RERUN,
     Household,
     Need,
+    amount_unknown,
+    no_servings,
+    nothing_known,
     require_shopping_list,
     shopping_actions,
     workflow_meal_plan_shopping_apply_data,
@@ -135,8 +139,16 @@ async def recipe_details(
     return "\n".join(lines)
 
 
-async def _resolved_positions(client: GrocyClient, recipe_id: int) -> list[dict]:
-    """A recipe's ingredients as Grocy calculates them.
+def _without_servings(recipe: dict, positions: list[dict]) -> list[dict]:
+    """The ingredients of `recipe`, without the amounts that its servings make meaningless."""
+    if no_servings(recipe):
+        for position in positions:
+            position["recipe_amount"] = None
+    return positions
+
+
+async def _resolved_positions(client: GrocyClient, recipe_id: int, recipe: dict) -> list[dict]:
+    """The ingredients of `recipe` as Grocy calculates them.
 
     Includes nested recipes, the selected number of servings, unit conversion, parent products
     and the per-ingredient stock settings, none of which the raw `recipes_pos` rows reflect.
@@ -152,7 +164,7 @@ async def _resolved_positions(client: GrocyClient, recipe_id: int) -> list[dict]
         }
         for position in positions:
             position["stock_unchecked"] = position.get("recipe_pos_id") in unchecked
-    return positions
+    return _without_servings(recipe, positions)
 
 
 def _name(position: dict) -> str:
@@ -168,15 +180,9 @@ def _unchecked(position: dict) -> bool:
     return bool(position.get("stock_unchecked"))
 
 
-# Grocy divides by the base servings, and then says short by 0
-_NO_AMOUNT = "the recipe or a nested one has 0 or no base servings"
-
-
 def _no_amount(position: dict) -> bool:
-    """Whether Grocy has no amount for an ingredient that its consume deducts."""
-    return position.get("recipe_amount") is None and not position.get(
-        "only_check_single_unit_in_stock"
-    )
+    """Whether Grocy has no usable amount for an ingredient that its consume deducts."""
+    return amount_unknown(position) and not position.get("only_check_single_unit_in_stock")
 
 
 def _shortfalls(positions: list[dict]) -> list[str]:
@@ -185,15 +191,16 @@ def _shortfalls(positions: list[dict]) -> list[str]:
     Grocy's own verdict per ingredient decides, as it does for its consume and its shopping list.
     An ingredient that only needs one unit in stock is never deducted, so it has no amount; a
     shortfall that rounds to nothing is float noise in Grocy's exact comparison, not a shortfall.
+    One whose amount is unknown is short whatever Grocy says, which can be either.
     """
     short = []
     for position in positions:
-        if int(position.get("need_fulfilled") or 0):
+        if _no_amount(position):
+            short.append(f"{_name(position)} (amount unknown: {NO_SERVINGS})")
+        elif int(position.get("need_fulfilled") or 0):
             continue
-        if position.get("only_check_single_unit_in_stock"):
+        elif position.get("only_check_single_unit_in_stock"):
             short.append(f"{_name(position)} (not in stock)")
-        elif _no_amount(position):
-            short.append(f"{_name(position)} (amount unknown: {_NO_AMOUNT})")
         elif (missing := tidy_amount(position.get("missing_amount"))) is None:
             # Grocy says short without a usable amount: short all the same
             short.append(f"{_name(position)} (short)")
@@ -211,7 +218,8 @@ def _on_shopping_list(recipe: dict, positions: list[dict]) -> bool:
     nested recipe does not count. Each ingredient is checked on its own, as Grocy does it.
     """
     return not int(recipe.get("not_check_shoppinglist") or 0) and all(
-        int(position.get("need_fulfilled_with_shopping_list") or 0)
+        not _no_amount(position)
+        and int(position.get("need_fulfilled_with_shopping_list") or 0)
         and (tidy_amount(position.get("amount_on_shopping_list")) or 0) > 0
         for position in positions
         if _shortfalls([position])
@@ -237,7 +245,7 @@ async def _fulfillment_of_all(client: GrocyClient) -> str:
     short: list[tuple[int, str]] = []
     for recipe in recipes:
         label = f"  [{recipe['id']}] {recipe.get('name', '?')}"
-        positions = rows.get(recipe["id"], [])
+        positions = _without_servings(recipe, rows.get(recipe["id"], []))
         if missing := len(_shortfalls(positions)):
             covered = _on_shopping_list(recipe, positions)
             note = ", covered by the shopping list" if covered else ""
@@ -271,16 +279,9 @@ async def recipe_fulfillment(client: GrocyClient, recipe: str | None = None) -> 
     recipe_id = await resolve_recipe(client, recipe)
     record = await client.get_recipe(recipe_id)
     name = record.get("name", f"Recipe {recipe_id}")
-    fulfillment = await client.get_recipe_fulfillment(recipe_id)
-
-    # `need_fulfilled` means "the need is fulfilled": 1 when everything is in stock
-    if int(fulfillment.get("need_fulfilled") or 0):
-        return f"Recipe '{name}' can be fulfilled: everything is in stock."
-
-    positions = await _resolved_positions(client, recipe_id)
+    positions = await _resolved_positions(client, recipe_id, record)
     missing = _shortfalls(positions)
     if not missing:
-        # Grocy compares exactly: a shortfall that rounds to nothing is float noise
         return f"Recipe '{name}' can be fulfilled: everything is in stock."
     lines = [f"Recipe '{name}' cannot be fulfilled: {len(missing)} product(s) missing."]
     lines.extend(f"  {item}" for item in missing)
@@ -307,12 +308,11 @@ async def recipe_consume(client: GrocyClient, recipe: str, allow_partial: bool =
     recipe_id = await resolve_recipe(client, recipe)
     record = await client.get_recipe(recipe_id)
     name = record.get("name") or f"Recipe {recipe_id}"
-    positions = await _resolved_positions(client, recipe_id)
+    positions = await _resolved_positions(client, recipe_id, record)
     if any(map(_no_amount, positions)):
         raise GrocyValidationError(
-            f"Recipe '{name}' was not consumed and nothing was deducted: {_NO_AMOUNT}. Set "
-            "base_servings and desired_servings of the one that has none with entity_update on "
-            "recipes."
+            f"Recipe '{name}' was not consumed and nothing was deducted: {NO_SERVINGS}. Set both "
+            "there with entity_update on recipes."
         )
     short = _shortfalls(positions)
     if short and not allow_partial:
@@ -385,11 +385,11 @@ async def recipe_consume(client: GrocyClient, recipe: str, allow_partial: bool =
 async def recipe_consume_preview(client: GrocyClient, recipe: str) -> str:
     """Preview what stock would be consumed for a recipe without actually consuming."""
     recipe_id = await resolve_recipe(client, recipe)
-    positions = await _resolved_positions(client, recipe_id)
+    positions = await _resolved_positions(client, recipe_id, await client.get_recipe(recipe_id))
     if not positions:
         return f"Recipe '{recipe}' has no ingredients — nothing to consume."
     if any(map(_no_amount, positions)):
-        return f"Recipe '{recipe}' cannot be consumed: {_NO_AMOUNT}."
+        return f"Recipe '{recipe}' cannot be consumed: {NO_SERVINGS}."
 
     lines = [f"Preview — consuming recipe '{recipe}' would deduct:"]
     for pos in positions:
@@ -433,8 +433,8 @@ async def recipe_add_to_shopping_list_preview_data(
     Returns:
         `actions` that `workflow_meal_plan_shopping_apply_data` writes, all or some, `products`
         with how each product's amount came about, the `servings` they are worked out at,
-        `lists_counted`, false for a recipe set not to check against the shopping list, and
-        `warnings`.
+        `lists_counted`, false for a recipe set not to check against the shopping list,
+        `not_counted` with the ingredients whose amounts Grocy cannot work out, and `warnings`.
     """
     recipe_id = await resolve_recipe(client, recipe)
     await require_shopping_list(client, list_id)
@@ -443,7 +443,7 @@ async def recipe_add_to_shopping_list_preview_data(
     row = recipes.get(recipe_id)
     if row is None:
         raise GrocyValidationError(f"There is no recipe with ID {recipe_id}.")
-    servings = tidy_amount(row.get("desired_servings")) or 1
+    servings = tidy_amount(row.get("desired_servings", 1)) or 0
     count_lists = not int(row.get("not_check_shoppinglist") or 0)
     result: dict = {
         "recipe_id": recipe_id,
@@ -453,6 +453,7 @@ async def recipe_add_to_shopping_list_preview_data(
         "lists_counted": count_lists,
         "actions": [],
         "products": [],
+        "not_counted": [],
         "warnings": [],
     }
     if not count_lists:
@@ -462,7 +463,9 @@ async def recipe_add_to_shopping_list_preview_data(
         )
     needs: dict[int, Need] = {}
     meal = {"type": "recipe", "recipe_id": recipe_id, "recipe_servings": servings}
-    await Household(client, recipes, products).add_needs(needs, [meal])
+    household = Household(client, recipes, products)
+    await household.add_needs(needs, [meal])
+    household.report_not_counted(result)
     await shopping_actions(
         client,
         result,
@@ -483,12 +486,13 @@ def recipe_add_to_shopping_list_preview_text(preview: dict) -> str:
         f"{'serving' if servings == 1 else 'servings'}"
     )
     if not preview["actions"]:
-        head = (
-            f"Nothing to put on a shopping list for {name}: "
-            + ("stock and the lists cover it." if preview["lists_counted"] else "stock covers it.")
-            if preview["products"]
-            else f"Recipe {name} has no ingredients to buy."
-        )
+        if preview["not_counted"]:
+            head = nothing_known(name)
+        elif preview["products"]:
+            cover = "stock and the lists cover" if preview["lists_counted"] else "stock covers"
+            head = f"Nothing to put on a shopping list for {name}: {cover} it."
+        else:
+            head = f"Recipe {name} has no ingredients to buy."
         return "\n".join([head, *preview["warnings"]])
     units = {item["product_id"]: item["unit"] for item in preview["products"]}
     lines = [f"Would put on shopping list {preview['list_id']} for {name}:"]
