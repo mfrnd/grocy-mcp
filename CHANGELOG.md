@@ -45,6 +45,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the parameter, and nothing is done. So is an array that holds something else than objects, which
   `workflow_stock_apply` reported per action, and `recipe_create` failed at after it had created
   the recipe
+- **Two checkouts can run the testbed at the same time**: `TESTBED_NAME` names its Compose project
+  and container, and `TESTBED_PORT` sets its port. A run from a worktree took down the demo Grocy of
+  the main checkout. Without the two variables nothing changes
 
 ### Fixed
 

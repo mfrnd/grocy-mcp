@@ -51,8 +51,15 @@ uv run --locked python -m testbed.runners.run_suite nightly
 
 ## Environment variables
 
+- `TESTBED_NAME`
+  Default: unset, so the Compose project is `testbed` and its container `grocy-mcp-testbed`. Set, it
+  names both. A run first takes down the container of its project, also one that another checkout
+  or worktree started: give each its own name and its own `TESTBED_PORT`, such as
+  `TESTBED_NAME=testbed-two TESTBED_PORT=9284`.
+- `TESTBED_PORT`
+  Default: `9283`, the port of the demo Grocy on this computer
 - `TESTBED_GROCY_BASE_URL`
-  Default: `http://127.0.0.1:9283`
+  Default: `http://127.0.0.1:` and `TESTBED_PORT`
 - `TESTBED_GROCY_API_KEY`
   Default: `testbed-demo-key`. The testbed writes it into the demo Grocy it manages; against a
   Grocy it does not manage (`TESTBED_MANAGE_ENV` off), it is a key of that Grocy.
