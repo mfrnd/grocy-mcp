@@ -16,7 +16,9 @@ from grocy_mcp.core.descriptions import (
     with_description,
 )
 from grocy_mcp.core.locks import keyed_lock, new_registry
-from grocy_mcp.core.meal_plan import (
+from grocy_mcp.core.products import is_truthy_value
+from grocy_mcp.core.resolve import resolve_product, resolve_recipe
+from grocy_mcp.core.shopping_needs import (
     NO_SERVINGS,
     RERUN,
     Household,
@@ -28,8 +30,6 @@ from grocy_mcp.core.meal_plan import (
     shopping_actions,
     workflow_meal_plan_shopping_apply_data,
 )
-from grocy_mcp.core.products import is_truthy_value
-from grocy_mcp.core.resolve import resolve_product, resolve_recipe
 from grocy_mcp.core.stock import require_own_stock
 from grocy_mcp.core.utils import (
     format_amount,

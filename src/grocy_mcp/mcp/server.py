@@ -74,7 +74,6 @@ from grocy_mcp.core.meal_plan import (
     meal_plan_list,
     meal_plan_remove,
     meal_plan_summary_data,
-    workflow_meal_plan_shopping_apply_data,
     workflow_meal_plan_shopping_preview_data,
 )
 from grocy_mcp.core.product_merge import product_merge, product_merge_preview
@@ -119,6 +118,7 @@ from grocy_mcp.core.shopping import (
     shopping_list_update,
     shopping_list_view,
 )
+from grocy_mcp.core.shopping_needs import workflow_meal_plan_shopping_apply_data
 from grocy_mcp.core.stock import (
     stock_add,
     stock_barcode,
