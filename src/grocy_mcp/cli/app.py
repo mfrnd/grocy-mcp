@@ -270,8 +270,13 @@ def _run_or_exit(coro):
 
 
 def _exec(coro) -> None:
-    """Run the coroutine and print the text it returns."""
-    typer.echo(_run_or_exit(coro))
+    """Run the coroutine and print the text it returns.
+
+    With `--json`, for a command without data of its own to print, the text is `{"result": ...}`,
+    as FastMCP gives the text of the same tool as structured output.
+    """
+    text = _run_or_exit(coro)
+    typer.echo(json.dumps({"result": text}) if _output_json else text)
 
 
 def _exec_json(coro) -> None:
@@ -383,7 +388,10 @@ def main_callback(
         help="Grocy API key. Without it, GROCY_API_KEY, GROCY_API_KEY_FILE or the config file.",
     ),
     output_json: bool = typer.Option(
-        False, "--json", help="Output raw JSON instead of formatted text."
+        False,
+        "--json",
+        help="Print one JSON value instead of text: the command's data, or "
+        '{"result": "<text>"} where it only has text. An error is {"error": "<text>"}.',
     ),
     use_best_match: bool = typer.Option(
         False,

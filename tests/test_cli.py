@@ -132,6 +132,16 @@ def test_stock_search_json_output():
     assert data == [{"id": 1, "name": "Milk"}]
 
 
+def test_json_wraps_the_text_of_a_command_without_data():
+    text = "Added 2 Pack of 'Käse'.\nNow in stock: 3"
+    with (
+        patch("grocy_mcp.cli.app.stock_add", new_callable=AsyncMock, return_value=text),
+        patch("grocy_mcp.cli.app._client"),
+    ):
+        result = runner.invoke(app, ["--json", "stock", "add", "Käse", "2"])
+    assert (result.exit_code, json.loads(result.stdout)) == (0, {"result": text})
+
+
 def test_recipe_details_json_output():
     """--json recipe details should return recipe data with ingredients."""
     with patch("grocy_mcp.cli.app.resolve_recipe", new_callable=AsyncMock) as mock_resolve:

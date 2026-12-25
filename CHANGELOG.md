@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `workflow_stock_intake_preview` gave the label "milk" the status `matched`, and an agent could
   add the wrong product to stock. The status is `ambiguous` now, with the product as the only
   candidate, for the user to confirm. Exact names and barcodes match as before
+- **Breaking: `grocy --json` prints JSON for every command**: about half of the commands, such as
+  `stock add`, `stock info` and `recipe consume`, ignored `--json` and printed their text. They now
+  print it as `{"result": "<text>"}`, the shape in which the MCP tools of the same names give it as
+  structured output. A script that reads the text of such a command takes it from `result`, or
+  leaves out `--json`. The commands that printed data print the same as before
 
 ### Fixed
 

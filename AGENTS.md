@@ -83,7 +83,7 @@ besides the change.
 
 **Dual interface, shared core logic:**
 
-1. **`core/`** — Shared business logic modules. Each function takes a `GrocyClient` and usually returns formatted human-readable text for both CLI and MCP use. Some CLI `--json` paths call the client layer directly or compose structured data in the CLI.
+1. **`core/`** — Shared business logic modules. Each function takes a `GrocyClient` and usually returns formatted human-readable text for both CLI and MCP use. Some CLI `--json` paths call the client layer directly or compose structured data in the CLI; a command without one prints its text as `{"result": ...}`.
 2. **`mcp/server.py`** — FastMCP tool definitions that call into `core/` modules. Each tool creates a `GrocyClient` from config, calls core logic, and formats the response as a string.
 3. **`cli/app.py`** — Typer commands that call into `core/` modules. Same pattern: create client, call core, print output.
 4. **`client.py`** — Async HTTP wrapper over the Grocy REST API with retry logic and error mapping.
