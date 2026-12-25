@@ -35,6 +35,8 @@ NameOrId = Annotated[
     WithJsonSchema({"type": ["string", "integer"]}),
 ]
 
+NEVER_DATE = "2999-12-31"  # Grocy's stand-in for "never due"
+
 _DATETIME_FORMATS = [
     "%Y-%m-%d %H:%M:%S",
     "%Y-%m-%dT%H:%M:%S",
@@ -43,13 +45,13 @@ _DATETIME_FORMATS = [
 
 
 def parse_datetime(value: str | None) -> datetime | None:
-    """Parse a datetime string from Grocy, returning None if unparseable.
+    """Parse a datetime string from Grocy, returning None if unparseable or "never".
 
     Grocy writes its times without a time zone, as the wall-clock time where it runs. The result
     has no time zone either and is compared with `GrocyClient.get_local_time()`, never with this
     machine's clock.
     """
-    if not value:
+    if not value or value.startswith(NEVER_DATE):
         return None
     for fmt in _DATETIME_FORMATS:
         try:
@@ -104,15 +106,21 @@ async def grocy_time_input(client: GrocyClient, value: str, field: str) -> str:
     return when.strftime(GROCY_TIME_FORMAT)
 
 
-NEVER_DATE = "2999-12-31"  # Grocy's stand-in for "never due"
-
-
 def format_due_date(value: object) -> str:
     """Date part of a Grocy due date; its far-future placeholder and empty values in words."""
     text = str(value or "")[:10]
     if not text:
         return "unknown"
     return "never" if text == NEVER_DATE else text
+
+
+def format_next_time(value: object, empty: str = "not scheduled") -> str:
+    """When a chore or battery is due next, as Grocy gives it; without a schedule, in words.
+
+    `empty` is what no date at all means: a chore without a schedule, or a battery never charged.
+    """
+    text = str(value or "")
+    return "not scheduled" if text.startswith(NEVER_DATE) else text or empty
 
 
 AMOUNT_DECIMALS = 6

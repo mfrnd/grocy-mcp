@@ -7,7 +7,7 @@ from typing import Any
 
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.descriptions import LIST_DESCRIPTION_LENGTH, description_excerpt
-from grocy_mcp.core.resolve import rank_candidates
+from grocy_mcp.core.resolve import name_key, rank_candidates
 from grocy_mcp.exceptions import GrocyValidationError
 
 EXPOSED_ENTITIES = {
@@ -230,10 +230,6 @@ def _require_catalog_entity(entity: str) -> EntitySpec:
     return ENTITY_SPECS[entity]
 
 
-def _normalize_query(value: str) -> str:
-    return " ".join(value.casefold().split())
-
-
 def _display_name(item: dict[str, Any], spec: EntitySpec) -> str:
     for field in spec.name_fields:
         value = item.get(field)
@@ -265,7 +261,7 @@ def _summary_parts(
 
 
 def _row_matches(item: dict[str, Any], query: str) -> bool:
-    normalized_query = _normalize_query(query)
+    key = name_key(query)
     for value in item.values():
         if isinstance(value, dict):
             if _row_matches(value, query):
@@ -273,14 +269,12 @@ def _row_matches(item: dict[str, Any], query: str) -> bool:
             continue
         if isinstance(value, list):
             if any(
-                _row_matches(v, query)
-                if isinstance(v, dict)
-                else normalized_query in _normalize_query(str(v))
+                _row_matches(v, query) if isinstance(v, dict) else key in name_key(str(v))
                 for v in value
             ):
                 return True
             continue
-        if value is not None and normalized_query in _normalize_query(str(value)):
+        if value is not None and key in name_key(str(value)):
             return True
     return False
 

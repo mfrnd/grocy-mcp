@@ -9,6 +9,12 @@ import pytest
 
 from grocy_mcp import client as client_module
 from grocy_mcp.client import GrocyClient, parse_grocy_version
+from grocy_mcp.core.batteries import battery_update
+from grocy_mcp.core.equipment import equipment_update
+from grocy_mcp.core.recipes import recipe_update
+from grocy_mcp.core.reference_data import catalog_update
+from grocy_mcp.core.shopping import shopping_list_update
+from grocy_mcp.core.system import entity_update
 from grocy_mcp.exceptions import (
     GrocyAuthError,
     GrocyNotFoundError,
@@ -22,6 +28,23 @@ from grocy_mcp.exceptions import (
 async def client(base_url, api_key, mock_api):
     async with GrocyClient(base_url, api_key) as c:
         yield c
+
+
+@pytest.mark.parametrize(
+    "update",
+    [
+        lambda c: battery_update(c, "1"),
+        lambda c: equipment_update(c, "1"),
+        lambda c: recipe_update(c, "1"),
+        lambda c: catalog_update(c, "product_groups", 1, {}),
+        lambda c: entity_update(c, "chores", 1, {}),
+        lambda c: shopping_list_update(c, 1, {}),
+    ],
+)
+async def test_an_update_without_a_field_is_refused_before_any_request(client, mock_api, update):
+    with pytest.raises(GrocyValidationError, match="at least one field"):
+        await update(client)
+    assert not mock_api.calls
 
 
 async def test_create_object(client, mock_api):

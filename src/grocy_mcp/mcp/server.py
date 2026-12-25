@@ -1710,7 +1710,7 @@ def create_mcp_server(
     async def meal_plan_list_tool() -> str:
         """List all meal plan entries sorted by date.
 
-        Shows scheduled meals with their dates, recipe names, and notes.
+        Shows scheduled meals with their dates, recipe or product names, and notes.
         """
         async with _get_client() as client:
             return await meal_plan_list(client)
@@ -1783,7 +1783,7 @@ def create_mcp_server(
         end_date: str | None = None,
         section_id: int | None = None,
     ) -> dict:
-        """Summarise the meal plan over a date range, with recipe and section names.
+        """Summarise the meal plan over a date range, with recipe, product and section names.
 
         Args:
             start_date: Optional start date filter in YYYY-MM-DD format.
@@ -2381,6 +2381,11 @@ def create_mcp_server(
         Use this when an LLM or another client has already converted a receipt,
         chat message, or image into a normalized item list and you need Grocy
         product IDs before applying stock changes.
+
+        An item is `matched` only by the exact barcode or name of one product. When
+        its label is only a part of a name, or fits several products, it is
+        `ambiguous`, with the products as candidates to confirm with the user, also
+        when there is only one.
 
         Args:
             items: JSON array of normalized input items.

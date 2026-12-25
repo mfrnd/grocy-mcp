@@ -1,5 +1,6 @@
 """Tests for workflow-oriented preview/apply helpers."""
 
+import unicodedata
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -54,12 +55,22 @@ async def test_workflow_match_products_preview_exact_name():
     assert result[0]["matched_product_id"] == 1
 
 
-async def test_workflow_match_products_preview_ambiguous_substring():
+async def test_workflow_match_products_preview_ignores_the_unicode_form():
     client = AsyncMock()
-    client.get_objects.side_effect = [
-        [{"id": 1, "name": "Whole Milk"}, {"id": 2, "name": "Oat Milk"}],
-        [],
-    ]
+    client.get_objects.side_effect = [[{"id": 5, "name": "Pâté"}], []]
+
+    result = await workflow_match_products_preview_data(
+        client, [{"label": unicodedata.normalize("NFD", "pâté")}]
+    )
+
+    assert result[0]["matched_product_id"] == 5
+
+
+@pytest.mark.parametrize("names", [["Whole Milk", "Oat Milk"], ["Milk chocolate"]])
+async def test_workflow_match_products_preview_takes_a_part_of_a_name_only_as_candidate(names):
+    client = AsyncMock()
+    products = [{"id": index, "name": name} for index, name in enumerate(names, 1)]
+    client.get_objects.side_effect = [products, []]
 
     result = await workflow_match_products_preview_data(
         client,
@@ -67,7 +78,8 @@ async def test_workflow_match_products_preview_ambiguous_substring():
     )
 
     assert result[0]["status"] == "ambiguous"
-    assert len(result[0]["candidates"]) == 2
+    assert "matched_product_id" not in result[0]
+    assert [candidate["name"] for candidate in result[0]["candidates"]] == names
 
 
 async def test_workflow_match_products_preview_unmatched():
@@ -167,6 +179,35 @@ async def test_workflow_shopping_reconcile_preview_data_partial():
 
     assert result[0]["status"] == "partial"
     assert result[0]["unapplied_amount"] == 1
+
+
+@pytest.mark.parametrize(
+    ("listed", "bought", "actions", "statuses"),
+    [
+        ([0.1, 0.2], [0.3], ["remove", "remove"], ["matched"]),
+        ([0.3], [0.1, 0.2], ["set_amount", "remove"], ["matched", "matched"]),
+        ([0.2, 0.1], [0.3], ["remove", "remove"], ["matched"]),
+        ([1], [1 / 3] * 3, ["set_amount", "set_amount", "remove"], ["matched"] * 3),
+        ([1 / 3] * 3, [1], ["remove"] * 3, ["matched"]),
+        # a line that an earlier version set to the residue of such a sum
+        ([2.8e-17], [1], ["remove"], ["partial"]),
+    ],
+)
+async def test_workflow_shopping_reconcile_preview_leaves_no_float_residue(
+    listed, bought, actions, statuses
+):
+    client = AsyncMock()
+    client.get_shopping_list.return_value = [
+        {"id": index, "product_id": 12, "amount": amount} for index, amount in enumerate(listed)
+    ]
+
+    result = await workflow_shopping_reconcile_preview_data(
+        client, [{"product_id": 12, "amount": amount} for amount in bought]
+    )
+
+    assert [item["status"] for item in result] == statuses
+    assert [action["action"] for item in result for action in item["actions"]] == actions
+    assert sum(item["unapplied_amount"] for item in result) == (statuses == ["partial"])
 
 
 async def test_workflow_shopping_reconcile_preview_actions_pass_straight_to_apply():

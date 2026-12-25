@@ -167,7 +167,7 @@ from grocy_mcp.core.system import (
     system_user_list_data,
 )
 from grocy_mcp.core.tasks import task_complete, task_create, task_delete, task_list, task_undo
-from grocy_mcp.core.utils import format_amount, parse_datetime
+from grocy_mcp.core.utils import format_amount, format_due_date, parse_datetime
 from grocy_mcp.core.workflows import (
     workflow_match_products_preview,
     workflow_match_products_preview_data,
@@ -642,7 +642,7 @@ def cmd_stock_entries(
                 f"{format_amount(entry['amount'])} in {entry['location']}",
                 *(["opened"] if entry["opened"] else []),
                 *(
-                    [f"best before {entry['best_before_date']}"]
+                    [f"best before {format_due_date(entry['best_before_date'])}"]
                     if entry.get("best_before_date")
                     else []
                 ),
@@ -2457,7 +2457,7 @@ def cmd_task_delete(
 def cmd_meal_plan_list() -> None:
     """List all meal plan entries sorted by date.
 
-    Shows scheduled meals with their dates, recipe names, and notes.
+    Shows scheduled meals with their dates, recipe or product names, and notes.
     """
     if _output_json:
 
@@ -2572,7 +2572,7 @@ def cmd_meal_plan_summary(
         None, "--section-id", help="Optional meal-plan section filter."
     ),
 ) -> None:
-    """Summarise the meal plan over a date range, with recipe and section names."""
+    """Summarise the meal plan over a date range, with recipe, product and section names."""
     if _output_json:
 
         async def _inner_json():
@@ -3643,6 +3643,11 @@ def cmd_workflow_match_products_preview(
     Use this when an LLM or another client has already converted a receipt,
     chat message, or image into a normalized item list and you need Grocy
     product IDs before applying stock changes.
+
+    An item is `matched` only by the exact barcode or name of one product. When
+    its label is only a part of a name, or fits several products, it is
+    `ambiguous`, with the products as candidates to confirm with the user, also
+    when there is only one.
     """
     parsed_items = _parse_json(items, "items")
     if _output_json:

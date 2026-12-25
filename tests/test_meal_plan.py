@@ -4,11 +4,13 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from grocy_mcp.core.calendar import calendar_summary
 from grocy_mcp.core.meal_plan import (
     meal_plan_add,
     meal_plan_add_to_shopping_list,
     meal_plan_list,
     meal_plan_remove,
+    meal_plan_summary,
     meal_plan_summary_data,
     workflow_meal_plan_shopping_apply_data,
     workflow_meal_plan_shopping_preview_data,
@@ -52,6 +54,22 @@ async def test_meal_plan_list():
     assert "Eat out" in result
     assert "[1]" in result
     assert "[2]" in result
+
+
+async def test_a_planned_product_is_shown_by_its_name():
+    client = AsyncMock()
+    client.get_objects.side_effect = lambda entity: {
+        "meal_plan": [
+            {"id": 3, "day": "2026-04-06", "recipe_id": None, "type": "product", "product_id": 5}
+        ],
+        "products": [{"id": 5, "name": "Skyr"}],
+    }.get(entity, [])
+    client.get_tasks.return_value = client.get_chores.return_value = []
+    client.get_batteries.return_value = []
+
+    assert "[3] 2026-04-06 (product) — Skyr" in await meal_plan_list(client)
+    assert "[3] 2026-04-06 — Skyr" in await meal_plan_summary(client)
+    assert "[3] 2026-04-06 — Skyr" in await calendar_summary(client)
 
 
 async def test_meal_plan_list_empty():

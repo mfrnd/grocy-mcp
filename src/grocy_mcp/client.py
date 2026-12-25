@@ -365,7 +365,10 @@ class GrocyClient:
         return self._json(resp)["created_object_id"]
 
     async def update_object(self, entity: str, obj_id: int, data: dict) -> None:
+        """Change the fields in `data`; without any it is refused, as Grocy would accept it."""
         _path_name(entity, "entity")
+        if not data:
+            raise GrocyValidationError("Give at least one field to change.")
         _require_plain_values(data)
         if entity == "products":
             await self._write("PUT", f"/objects/{entity}/{obj_id}", data)

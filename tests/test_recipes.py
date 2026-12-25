@@ -597,12 +597,6 @@ async def test_recipe_update(mock_client):
     assert "updated" in result.lower()
 
 
-async def test_recipe_update_no_fields(mock_client):
-    with patch("grocy_mcp.core.recipes.resolve_recipe", return_value=1):
-        result = await recipe_update(mock_client, "Pancakes")
-    assert "No fields" in result
-
-
 async def test_recipe_add_ingredient(mock_client):
     mock_client.create_object.return_value = 20
     with (

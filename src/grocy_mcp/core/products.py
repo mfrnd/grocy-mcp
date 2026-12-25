@@ -15,7 +15,7 @@ from urllib.parse import unquote_plus
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.descriptions import DescriptionFormat, description_from_grocy, with_description
 from grocy_mcp.core.locks import keyed_lock, new_registry
-from grocy_mcp.core.resolve import resolve_product
+from grocy_mcp.core.resolve import name_key, resolve_item, resolve_product
 from grocy_mcp.core.utils import format_amount, format_due_date, tidy_amount
 from grocy_mcp.exceptions import GrocyError, GrocyServerError, GrocyValidationError
 
@@ -37,21 +37,19 @@ def is_truthy_value(value: Any) -> bool:
 
 
 def userfield_tokens(value: Any) -> list[str]:
-    """Split a comma-separated userfield value into trimmed, lower-cased tokens."""
+    """Split a comma-separated userfield value into tokens, as `name_key` compares them."""
     # Only None is "no value": a numeric 0 (or False) is a real userfield value
-    return [
-        t.strip().lower() for t in ("" if value is None else str(value)).split(",") if t.strip()
-    ]
+    return [name_key(t) for t in ("" if value is None else str(value)).split(",") if t.strip()]
 
 
 def userfield_contains(value: Any, needle: str) -> bool:
     """Case-insensitive substring match, also against the URL-decoded value (query=hakket%20...)."""
     if value is None:
         return False
-    # Decode before lowercasing: %C3%98 decodes to "Ø", which only lowercases once it is decoded.
+    # Decode before case folding: %C3%98 decodes to "Ø", which only folds once it is decoded.
     raw = str(value)
-    needle = needle.strip().lower()
-    return bool(needle) and (needle in raw.lower() or needle in unquote_plus(raw).lower())
+    needle = name_key(needle)
+    return bool(needle) and (needle in name_key(raw) or needle in name_key(unquote_plus(raw)))
 
 
 def _select_fields(product: dict, fields: list[str]) -> dict:
@@ -121,7 +119,7 @@ async def product_list_data(
             continue
         userfields = product["userfields"]
         if userfields_match and not all(
-            needle.strip().lower() in userfield_tokens(userfields.get(name))
+            name_key(needle) in userfield_tokens(userfields.get(name))
             for name, needle in userfields_match.items()
         ):
             continue
@@ -147,7 +145,7 @@ def _words(name: str) -> list[str]:
     return re.findall(r"\w+", _nfc(name).casefold())
 
 
-def _name_key(name: str) -> str:
+def _word_key(name: str) -> str:
     """Case-insensitive name with the words sorted, so word order and punctuation do not matter."""
     return " ".join(sorted(_words(name)))
 
@@ -214,23 +212,19 @@ def _words_similar(a: list[str], b: list[str]) -> bool:
     return max(best.values()) / n >= _WORDS_MEAN_RATIO
 
 
-def _plain_name(name: str) -> str:
-    """Case-folded name with whitespace collapsed; unlike the word key it keeps every character,
-    so names made only of symbols or emoji can still be compared."""
-    return " ".join(_nfc(name).casefold().split())
-
-
 def find_near_duplicates(name: str, products: list[dict]) -> list[dict]:
     """Return existing products whose name is the same, or nearly the same, as ``name``."""
-    plain = _plain_name(name)
-    key = _name_key(name)
+    # Unlike the word key it keeps every character, so names made only of symbols or emoji can
+    # still be compared
+    plain = name_key(name)
+    key = _word_key(name)
     words = _words(name)
     found = []
     for product in products:
         other_name = product.get("name") or ""
         if not other_name.strip():
             continue
-        if _plain_name(other_name) == plain or (key and _name_key(other_name) == key):
+        if name_key(other_name) == plain or (key and _word_key(other_name) == key):
             reason = "same name (ignoring case and word order)"
         elif key and _words_similar(words, _words(other_name)):
             reason = "very similar name"
@@ -238,23 +232,6 @@ def find_near_duplicates(name: str, products: list[dict]) -> list[dict]:
             continue
         found.append({"product_id": product["id"], "name": product.get("name"), "reason": reason})
     return found
-
-
-def _resolve_known(items: list[dict], value: str | int, label: str) -> dict:
-    """Find an item by ID or exact (case-insensitive) name; the error lists the valid values.
-
-    IDs are searched first, like ``core/resolve.py``: an item that happens to be *named* "4"
-    must not shadow the item whose ID is 4 (a stock unit cannot be changed once stock exists).
-    """
-    text = str(value).strip()
-    for item in items:
-        if str(item["id"]) == text:
-            return item
-    for item in items:
-        if (item.get("name") or "").casefold() == text.casefold():
-            return item
-    valid = ", ".join(f"{i.get('name')} ({i['id']})" for i in items) or "none defined"
-    raise GrocyValidationError(f"Unknown {label} '{text}'. Valid values: {valid}.")
 
 
 async def product_create_data(
@@ -298,13 +275,11 @@ async def product_create_data(
                     f"userfield '{field}' must be text, a boolean or a finite number."
                 )
 
-    unit = _resolve_known(await client.get_objects("quantity_units"), stock_unit, "stock unit")
-    place = _resolve_known(await client.get_objects("locations"), location, "location")
+    unit = await resolve_item(client, "quantity_units", str(stock_unit))
+    place = await resolve_item(client, "locations", str(location))
     group = None
     if product_group is not None:
-        group = _resolve_known(
-            await client.get_objects("product_groups"), product_group, "product group"
-        )
+        group = await resolve_item(client, "product_groups", str(product_group))
 
     data: dict[str, Any] = {
         "name": name,

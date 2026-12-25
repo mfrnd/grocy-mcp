@@ -34,6 +34,8 @@ _SINGULAR = {
     "recipes": "recipe",
     "chores": "chore",
     "locations": "location",
+    "quantity_units": "quantity unit",
+    "product_groups": "product group",
     "shopping_locations": "store",
     "batteries": "battery",
     "equipment": "equipment item",
@@ -177,7 +179,8 @@ async def resolve_entity(
 ) -> int:
     """The ID of the item with this exact name or numeric ID, or a refusal with candidates.
 
-    With `exact_only`, `--best-match` does not apply.
+    An ID is not looked up: `resolve_item` also makes sure that it exists. With `exact_only`,
+    `--best-match` does not apply.
     """
     query = name_or_id.strip()
     if is_numeric_id(query):
@@ -185,6 +188,32 @@ async def resolve_entity(
 
     # Recipes: only the ones a person made, not those Grocy keeps for the meal plan.
     items = await client.get_recipes() if entity == "recipes" else await client.get_objects(entity)
+    return _named_item(items, entity, query, name_field, exact_only)["id"]
+
+
+async def resolve_item(client: GrocyClient, entity: str, name_or_id: str) -> dict:
+    """The item with this exact name or numeric ID, which must exist.
+
+    For the kinds of item a household has few of, such as locations: the refusal lists them all.
+    """
+    query = name_or_id.strip()
+    items = await client.get_objects(entity)
+    try:
+        if not is_numeric_id(query):
+            return _named_item(items, entity, query)
+        for item in items:
+            if item["id"] == int(query):
+                return item
+        raise GrocyResolveError(f"No {_SINGULAR.get(entity, entity)} has the ID {query}.")
+    except GrocyResolveError as error:
+        valid = ", ".join(f"{item.get('name')} ({item['id']})" for item in items) or "none"
+        raise GrocyResolveError(f"{error} Valid values: {valid}.") from None
+
+
+def _named_item(
+    items: list[dict], entity: str, query: str, name_field: str = "name", exact_only: bool = False
+) -> dict:
+    """The one of `items` with this exact name, or a refusal with candidates."""
     singular = _SINGULAR.get(entity, entity)
     candidates = rank_candidates(items, query, lambda item: item.get(name_field) or "")
 
@@ -192,7 +221,7 @@ async def resolve_entity(
     # Names that differ only in case, spacing or Unicode form: the one stored as given wins.
     verbatim = [c for c in exact if c.name == query]
     if len(exact) == 1 or len(verbatim) == 1:
-        return (exact[0] if len(exact) == 1 else verbatim[0]).item["id"]
+        return (exact[0] if len(exact) == 1 else verbatim[0]).item
     if exact:
         raise GrocyResolveError(
             f"{len(exact)} {_PLURAL.get(entity, entity.replace('_', ' '))} are named '{query}': "
@@ -208,7 +237,7 @@ async def resolve_entity(
         if len(plausible) == 1 and _pickable(plausible[0], key):
             chosen = plausible[0]
             on_pick(f'Using "{chosen.name}" ({chosen.item["id"]}) for "{query}".')
-            return chosen.item["id"]
+            return chosen.item
         if len(plausible) > 1:
             raise GrocyResolveError(
                 f"No {singular} is named '{query}', and no single candidate is closest: "

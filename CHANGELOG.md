@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The documented way to run the tests, `uv run --locked pytest -n 8`, runs them in eight processes,
   in about a third of the time on Windows. The `dev` extra gains `pytest-xdist` and `dulwich`
+- **Breaking: a label that is only a part of a product's name no longer counts as matched**: with
+  "Milk chocolate" as the only product whose name holds "milk", `workflow_match_products_preview`
+  and `workflow_stock_intake_preview` gave the label "milk" the status `matched`, and an agent could
+  add the wrong product to stock. The status is `ambiguous` now, with the product as the only
+  candidate, for the user to confirm. Exact names and barcodes match as before
 
 ### Fixed
 
@@ -25,6 +30,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The required check `code scanning passed` no longer fails on every pull request from a fork. The
   `codeql` workflow wrote a comment about suppressions on each pull request, which it may not do on
   one from a fork. It now writes one only when there is something to report
+- **Breaking: units, locations and product groups are looked up like every other name**: with units
+  "t" and "T", `product_create` with the stock unit "T" (`grocy product create --stock-unit T`) took
+  the first of the two; now the one stored exactly as given is taken, and a name that fits several
+  otherwise is refused. A name made only of digits is read as an ID, as elsewhere. `stock_levels`
+  with the ID of a product group that does not exist answered with an empty list; it is an error
+  now, as for a location. The error for an unknown name or ID still lists the valid ones. Spacing
+  and the Unicode form of an accented letter no longer matter in these names either, and
+  `--best-match` applies to them as to other names
+- **Searches find a name whatever way its accents are typed**: "Pâté" with each accent as a
+  character of its own, as text copied from a Mac can have it, was found by `stock_info` but not by
+  `stock_search`, `catalog_list`, `workflow_match_products_preview`, the userfield filters of
+  `product_list` or the `skip_if_present` of a note on the shopping list. All of them now compare
+  text as names are compared: ignoring case, spacing and the Unicode form
+- **Rounding residue no longer counts as an amount**: with 0.1 and 0.2 of a product on the
+  shopping list and 0.3 bought, `workflow_shopping_reconcile_preview` left the second line on the
+  list with 0.00000000000000003 instead of removing it, and could call a purchase that fits the list
+  exactly `partial`. `stock_transfer` without `from_location` counted a location that holds only
+  such a residue, and asked which one to take from. `stock_barcode`, `shopping_list_view`,
+  `recipe_details` and the workflow previews printed 0.30000000000000004 for 0.3
+- **What is never due is no longer due in the year 2999**: Grocy gives a battery without a charge
+  interval the date 2999-12-31. `calendar_summary` with only a start date counted such batteries as
+  due in the window, and leaves them out now. `grocy battery list`, `battery details` and `calendar
+  summary` showed the date, and say "not scheduled", as `chore_list` does for a chore without a
+  schedule. A battery that was never charged has no date in Grocy, and they say "unknown" instead of
+  "None". For stock that never expires, `grocy stock entries` and the reply of `stock_edit_entry`
+  say "never", as `stock_info` does. The JSON answers keep Grocy's date
+- **Breaking: an update without a field to change is an error**: `battery_update`,
+  `equipment_update`, `entity_update`, `catalog_update` and `shopping_list_update` without a field
+  answered "updated". They are refused now, with a request to give one, and so is `recipe_update`,
+  which said "No fields to update." as if it had succeeded. Their commands, such as `grocy battery
+  update`, end with exit code 1 then
+- **A product planned as a meal is shown by its name**: `meal_plan_list`, `meal_plan_summary` and
+  `calendar_summary` named a planned recipe, but gave a planned product only as "product", "entry"
+  or nothing. The data of the last two has a `product_name` next to `recipe_name`
+- **`grocy calendar summary` names the batteries**, which it listed by ID only, and no longer says
+  "due None" for a task without a due date
 
 ## [0.7.0] - 2026-12-25
 
