@@ -48,7 +48,9 @@ from a loose name first looks it up with `discover_candidates` or `stock_search`
 
 1. `stock_entries("Beef")` — list the product's entries with their `entry_id`
 2. `stock_edit_entry(entry_id, price=..., best_before_date=...)` — fix one entry
-3. Or `stock_journal("Beef")` — find the booking, then `stock_undo(booking_id)`
+3. Or `stock_journal("Beef")` — find the booking, then `stock_undo(booking_id)`; with
+   `whole_transaction=True` it undoes all bookings of one transaction, such as a consumed recipe,
+   which the journal marks as belonging together
 
 Entry IDs are **not stable**: any booking (transfer, consume, open, inventory, undo, or another
 edit) can replace or split entries, and undoing a consume brings the unit back as a *new* entry.
@@ -205,6 +207,7 @@ grocy stock usage-stats Milk --days 30
 grocy stock search hakket --include-userfields
 grocy stock edit-entry 24 --price 2.5 --best-before-date 2026-12-31
 grocy stock undo 512
+grocy stock undo 512 --whole-transaction
 grocy shopping-list view --list-id 1
 grocy shopping-list add "Oat Milk" --amount 2 --list-id 2 --note "for breakfast"
 

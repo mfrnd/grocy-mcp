@@ -13,6 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   display name and username of each user, and nothing else Grocy holds on them, so that
   `chore_execute` can be told who did a chore and `task_create` whom to assign a task to. It is
   offered with every `--toolsets`. The API key's user needs the permission `USERS_READ`
+- **`stock_undo` undoes a whole transaction**: a consumed recipe, or one consume that takes from
+  several stock entries, is several bookings, and each had to be undone alone. With
+  `whole_transaction` (`grocy stock undo BOOKING_ID --whole-transaction`), any one of them undoes
+  all that are not undone yet, and the reply lists them with their products. Grocy undoes them one
+  by one and can stop in between, for example at a stock entry edited since; the error then lists
+  what was undone and what was not. `stock_journal` (and `grocy stock journal`) shows which
+  bookings belong to one transaction. A product that a recipe produces is booked apart, and Grocy
+  cannot undo that booking
 
 ## [0.6.0] - 2026-12-23
 
