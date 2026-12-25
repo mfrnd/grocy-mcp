@@ -309,16 +309,20 @@ async def test_workflow_stock_intake_apply_rejects_non_finite_price_before_any_w
 async def test_workflow_stock_apply_runs_every_action_and_reports_each():
     client = AsyncMock()
     with (
-        patch("grocy_mcp.core.stock.stock_consume", AsyncMock(return_value="Consumed")) as consume,
         patch(
-            "grocy_mcp.core.stock.stock_open_outcome",
+            "grocy_mcp.core.workflows.stock_consume", AsyncMock(return_value="Consumed")
+        ) as consume,
+        patch(
+            "grocy_mcp.core.workflows.stock_open_outcome",
             AsyncMock(return_value=StockOutcome(True, "Opened")),
         ) as open_,
         patch(
-            "grocy_mcp.core.stock.stock_inventory_outcome",
+            "grocy_mcp.core.workflows.stock_inventory_outcome",
             AsyncMock(return_value=StockOutcome(True, "Inv")),
         ) as inv,
-        patch("grocy_mcp.core.stock.stock_transfer", AsyncMock(return_value="Moved")) as transfer,
+        patch(
+            "grocy_mcp.core.workflows.stock_transfer", AsyncMock(return_value="Moved")
+        ) as transfer,
     ):
         result = await workflow_stock_apply_data(
             client,
@@ -362,11 +366,11 @@ async def test_workflow_stock_apply_failing_action_does_not_abort_the_rest():
     client = AsyncMock()
     with (
         patch(
-            "grocy_mcp.core.stock.stock_consume",
+            "grocy_mcp.core.workflows.stock_consume",
             AsyncMock(side_effect=[GrocyValidationError("holds 0"), "Consumed"]),
         ),
         patch(
-            "grocy_mcp.core.stock.stock_open_outcome",
+            "grocy_mcp.core.workflows.stock_open_outcome",
             AsyncMock(return_value=StockOutcome(True, "Opened")),
         ),
     ):
@@ -386,7 +390,7 @@ async def test_workflow_stock_apply_failing_action_does_not_abort_the_rest():
 async def test_workflow_stock_apply_invalid_items_are_reported_by_index():
     client = AsyncMock()
     with patch(
-        "grocy_mcp.core.stock.stock_open_outcome",
+        "grocy_mcp.core.workflows.stock_open_outcome",
         AsyncMock(return_value=StockOutcome(True, "Opened")),
     ) as open_:
         result = await workflow_stock_apply_data(
@@ -418,7 +422,7 @@ async def test_workflow_stock_apply_text_summary():
 
     client = AsyncMock()
     with patch(
-        "grocy_mcp.core.stock.stock_open_outcome",
+        "grocy_mcp.core.workflows.stock_open_outcome",
         AsyncMock(return_value=StockOutcome(True, "Opened 1 of 'Milk'.")),
     ):
         text = await workflow_stock_apply(client, [{"action": "open", "product": "Milk"}])
@@ -431,7 +435,7 @@ async def test_workflow_stock_apply_strips_grocy_json_wrapper_and_names_unknown_
     wrapped = GrocyValidationError(
         'Validation error: {"error_message":"Amount to be consumed cannot be > current stock"}'
     )
-    with patch("grocy_mcp.core.stock.stock_consume", AsyncMock(side_effect=wrapped)):
+    with patch("grocy_mcp.core.workflows.stock_consume", AsyncMock(side_effect=wrapped)):
         result = await workflow_stock_apply_data(
             client,
             [
@@ -704,7 +708,7 @@ async def test_workflow_stock_apply_non_ascii_digit_product_is_a_per_item_failur
 async def test_workflow_stock_apply_unexpected_errors_are_isolated_to_their_item():
     client = AsyncMock()
     with patch(
-        "grocy_mcp.core.stock.stock_consume",
+        "grocy_mcp.core.workflows.stock_consume",
         AsyncMock(side_effect=[RuntimeError("boom"), "Consumed"]),
     ):
         result = await workflow_stock_apply_data(

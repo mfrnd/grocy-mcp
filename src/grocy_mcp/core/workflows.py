@@ -10,6 +10,14 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.resolve import name_key
+from grocy_mcp.core.stock import (
+    add_stock_net,
+    check_booking_ids,
+    stock_consume,
+    stock_inventory_outcome,
+    stock_open_outcome,
+    stock_transfer,
+)
 from grocy_mcp.core.utils import format_amount, tidy_amount
 from grocy_mcp.exceptions import GrocyError, GrocyValidationError
 from grocy_mcp.workflow_models import (
@@ -224,8 +232,6 @@ async def workflow_stock_intake_preview(client: GrocyClient, items: list[dict] |
 
 async def workflow_stock_intake_apply_data(client: GrocyClient, items: list[dict] | object) -> dict:
     """Apply confirmed stock additions using explicit product IDs."""
-    from grocy_mcp.core.stock import add_stock_net, check_booking_ids
-
     parsed_items = parse_model_list(items, WorkflowApplyItem, "items")
 
     # Check every location and store once, before anything is written
@@ -463,13 +469,6 @@ async def workflow_stock_apply_data(client: GrocyClient, actions: list[dict] | o
     own result, and the reply says exactly which were applied. Actions run in the order given, so
     several actions on the same product see each other's effects.
     """
-    from grocy_mcp.core.stock import (
-        stock_consume,
-        stock_inventory_outcome,
-        stock_open_outcome,
-        stock_transfer,
-    )
-
     if not isinstance(actions, list):
         raise GrocyValidationError("Invalid actions: expected a JSON array")
     if len(actions) > _MAX_STOCK_ACTIONS:
