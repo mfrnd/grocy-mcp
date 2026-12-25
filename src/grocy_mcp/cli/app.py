@@ -1481,7 +1481,8 @@ def cmd_recipe_fulfillment(
 
     Each recipe, and each ingredient in it, is checked on its own against the whole
     stock and shopping list, for the servings set in the recipe (desired_servings).
-    An ingredient set in Grocy not to be checked for stock counts as available.
+    An ingredient set in Grocy not to be checked for stock counts as available. A recipe
+    with 0 servings has no amounts, so it cannot be made.
 
     With --json, prints Grocy's own records instead, in Grocy's order. Grocy compares
     exactly there, so a rounding residue can count as short, and it rounds for the
@@ -1521,10 +1522,10 @@ def cmd_recipe_consume(
     skips the rest without an error. Grocy checks each ingredient against the whole
     stock, so ingredients drawing on the same stock (one product in two rows, a parent
     product and its child) can each pass and still be short together.
-    recipe_consume_preview shows what would be deducted. An ingredient set in Grocy not
-    to be checked for stock never refuses; the result names it. When the recipe produces
-    a product, Grocy books it, and the result says so. When that product is inactive or
-    set to have no stock of its own, nothing is consumed.
+    recipe_consume_preview shows what would be deducted. An ingredient set in Grocy not to be
+    checked for stock never refuses; the result names it. A recipe with 0 servings has no amounts
+    and is refused. When the recipe produces a product, Grocy books it, and the result says so.
+    When that product is inactive or set to have no stock of its own, nothing is consumed.
     """
 
     async def _inner():
@@ -1553,7 +1554,9 @@ def cmd_recipe_add_to_shopping_list(
     on what is left. Grocy's own "put missing products on shopping list" checks each row
     alone and puts new lines on list 1 only. A recipe set in Grocy not to check against the
     shopping list orders its whole shortfall, whatever the lists hold, as Grocy does, so each
-    run adds it again.
+    run adds it again. The ingredients of a recipe without base or desired servings above 0, or
+    of a nested one without base servings above 0, have no amount and are not ordered; the reply
+    names them.
     """
 
     async def _inner():
@@ -1574,9 +1577,9 @@ def cmd_recipe_add_to_shopping_list_preview(
 ) -> None:
     """Preview what recipe_add_to_shopping_list would put on a list; writes nothing.
 
-    Returns the actions it would write, each product with how its amount came about
-    (needed, in stock, available to it, on the lists, to buy), the servings, whether the
-    lists were counted, and warnings, worked out as recipe_add_to_shopping_list describes.
+    Returns the actions it would write, each product with how its amount came about (needed, in
+    stock, available to it, on the lists, to buy), the servings, whether the lists were counted,
+    what was not counted, and warnings, worked out as recipe_add_to_shopping_list describes.
     Show the actions to the user, then pass the confirmed ones to
     workflow_meal_plan_shopping_apply.
     """
@@ -3518,7 +3521,8 @@ def cmd_entity_create(
         help=(
             "JSON object with fields for the new entity. Required fields vary by entity type. "
             'Example for products: \'{"name": "Oat Milk"}\'. Example for locations: \'{"name": '
-            '"Pantry", "is_freezer": 0}\'. '
+            '"Pantry", "is_freezer": 0}\'. A value is never an object or a list: another record is '
+            "given by its ID, as in category_id. "
             'A user ID in the fields of a task or chore must be an existing user\'s, or null or "" '
             'for nobody; `assignment_config` of chores takes several, such as "1,2". Without the '
             "permission USERS_READ only the key's own ID is accepted."
@@ -3549,7 +3553,8 @@ def cmd_entity_update(
         ...,
         help=(
             'JSON object with fields to update. Example: \'{"name": "Updated Name", "description": '
-            '"New desc"}\'. '
+            '"New desc"}\'. A value is never an object or a list: another record is given by its '
+            "ID, as in category_id. "
             'A user ID in the fields of a task or chore must be an existing user\'s, or null or "" '
             'for nobody; `assignment_config` of chores takes several, such as "1,2". Without the '
             "permission USERS_READ only the key's own ID is accepted."
@@ -3843,7 +3848,9 @@ def cmd_workflow_meal_plan_shopping_preview(
         help=(
             "Shopping list the actions write to (default 1). Returns: `actions` (add a line, or "
             "raise an open line), `products` with each product's needed, in_stock, held_back, "
-            "available, on_lists and to_buy amounts in its stock unit, and `warnings`, such as "
+            "available, on_lists and to_buy amounts in its stock unit, `not_counted` with the "
+            "ingredients of each recipe that have no amount, as it has no base or desired "
+            "servings above 0 or a nested one no base servings above 0, and `warnings`, such as "
             "meals planned at 1 serving."
         ),
     ),

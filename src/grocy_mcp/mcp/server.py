@@ -1123,7 +1123,8 @@ def create_mcp_server(
 
         Each recipe, and each ingredient in it, is checked on its own against the whole
         stock and shopping list, for the servings set in the recipe (desired_servings).
-        An ingredient set in Grocy not to be checked for stock counts as available.
+        An ingredient set in Grocy not to be checked for stock counts as available. A recipe
+        with 0 servings has no amounts, so it cannot be made.
 
         Args:
             recipe: Recipe name (e.g. "Spaghetti Bolognese") or numeric recipe ID; leave out for
@@ -1141,10 +1142,11 @@ def create_mcp_server(
         skips the rest without an error. Grocy checks each ingredient against the whole
         stock, so ingredients drawing on the same stock (one product in two rows, a parent
         product and its child) can each pass and still be short together.
-        recipe_consume_preview shows what would be deducted. An ingredient set in Grocy not
-        to be checked for stock never refuses; the result names it. When the recipe produces
-        a product, Grocy books it, and the result says so. When that product is inactive or
-        set to have no stock of its own, nothing is consumed.
+        recipe_consume_preview shows what would be deducted. An ingredient set in Grocy not to be
+        checked for stock never refuses; the result names it. A recipe with 0 servings has no
+        amounts and is refused. When the recipe produces a product, Grocy books it, and the result
+        says so. When that product is inactive or set to have no stock of its own, nothing is
+        consumed.
 
         Args:
             recipe: Recipe name (e.g. "Spaghetti Bolognese") or numeric recipe ID.
@@ -1165,7 +1167,9 @@ def create_mcp_server(
         on what is left. Grocy's own "put missing products on shopping list" checks each row
         alone and puts new lines on list 1 only. A recipe set in Grocy not to check against the
         shopping list orders its whole shortfall, whatever the lists hold, as Grocy does, so each
-        run adds it again.
+        run adds it again. The ingredients of a recipe without base or desired servings above 0, or
+        of a nested one without base servings above 0, have no amount and are not ordered; the reply
+        names them.
 
         Args:
             recipe: Recipe name (e.g. "Spaghetti Bolognese") or numeric recipe ID.
@@ -1178,9 +1182,10 @@ def create_mcp_server(
     async def recipe_add_to_shopping_list_preview_tool(recipe: NameOrId, list_id: int = 1) -> dict:
         """Preview what recipe_add_to_shopping_list would put on a list; writes nothing.
 
-        Returns the actions it would write, each product with how its amount came about
-        (needed, in stock, available to it, on the lists, to buy), the servings, whether the
-        lists were counted, and warnings, worked out as recipe_add_to_shopping_list describes.
+        Returns the actions it would write, each product with how its amount came about (needed, in
+        stock, available to it, on the lists, to buy), the servings, whether the lists were
+        counted, what was not counted, and warnings, worked out as recipe_add_to_shopping_list
+        describes.
         Show the actions to the user, then pass the confirmed ones to
         workflow_meal_plan_shopping_apply.
 
@@ -2298,10 +2303,11 @@ def create_mcp_server(
             entity: Entity type name (e.g. 'products', 'locations', 'tasks').
             data: JSON object with fields for the new entity. Required fields vary by
                 entity type. Example for products: '{"name": "Oat Milk"}'. Example for
-                locations: '{"name": "Pantry", "is_freezer": 0}'. A user ID in the fields of a
-                task or chore must be an existing user's, or null or "" for nobody;
-                `assignment_config` of chores takes several, such as "1,2". Without the
-                permission USERS_READ only the key's own ID is accepted.
+                locations: '{"name": "Pantry", "is_freezer": 0}'. A value is never an object or a
+                list: another record is given by its ID, as in category_id. A user ID in the fields
+                of a task or chore must be an existing user's, or null or "" for nobody;
+                `assignment_config` of chores takes several, such as "1,2". Without the permission
+                USERS_READ only the key's own ID is accepted.
         """
         parsed_data = _parse_json_arg(data, "data")
         async with _get_client() as client:
@@ -2319,10 +2325,11 @@ def create_mcp_server(
             entity: Entity type name (e.g. 'products', 'locations').
             obj_id: The object ID to update (use entity_list to find IDs).
             data: JSON object with fields to update. Example: '{"name": "Updated Name",
-                "description": "New desc"}'. A user ID in the fields of a task or chore must be
-                an existing user's, or null or "" for nobody; `assignment_config` of chores takes
-                several, such as "1,2". Without the permission USERS_READ only the key's own ID
-                is accepted.
+                "description": "New desc"}'. A value is never an object or a list: another record
+                is given by its ID, as in category_id. A user ID in the fields of a task or chore
+                must be an existing user's, or null or "" for nobody; `assignment_config` of chores
+                takes several, such as "1,2". Without the permission USERS_READ only the key's own
+                ID is accepted.
         """
         parsed_data = _parse_json_arg(data, "data")
         async with _get_client() as client:
@@ -2499,7 +2506,9 @@ def create_mcp_server(
         Returns:
             `actions` (add a line, or raise an open line), `products` with each product's
             needed, in_stock, held_back, available, on_lists and to_buy amounts in its stock
-            unit, and `warnings`, such as meals planned at 1 serving.
+            unit, `not_counted` with the ingredients of each recipe that have no amount, as it has
+            no base or desired servings above 0 or a nested one no base servings above 0, and
+            `warnings`, such as meals planned at 1 serving.
         """
         async with _get_client() as client:
             return await workflow_meal_plan_shopping_preview_data(

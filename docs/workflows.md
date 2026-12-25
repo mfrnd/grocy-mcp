@@ -124,6 +124,7 @@ need, at their servings, nets it once against stock and every shopping list, and
     {"product_id": 4, "product_name": "Eggs", "needed": 9, "needs_some": 0, "in_stock": 6,
      "held_back": 0, "available": 6, "on_lists": 0, "to_buy": 3, "unit": "pieces"}
   ],
+  "not_counted": [],
   "warnings": []
 }
 ```
@@ -142,6 +143,10 @@ need, at their servings, nets it once against stock and every shopping list, and
   ordered (they count as bought, as in Grocy, and are counted twice if already booked into stock),
   and a child product in another unit than its parent with no unit conversion, whose stock counts
   for the parent as it is.
+- `not_counted` holds, as `{"recipe_id": 9, "recipe_name": "Stew", "products": ["Beef"]}`, the
+  ingredients Grocy has no usable amount for, as the recipe has no `base_servings` or
+  `desired_servings` above 0, or a nested one no `base_servings` above 0. They are not ordered,
+  and a warning says so; a product that another meal needs too is ordered for that meal only.
 - `workflow_meal_plan_shopping_apply` takes the actions, all or some, and writes exactly
   those; nothing is worked out again. It refuses an action whose line changed since the preview:
   a raised line must still be open and hold `previous_amount`, and an added product must still
@@ -165,8 +170,9 @@ the parent. Grocy's own recipe check counts the child's stock for both and can f
 when only one is.
 
 A recipe's shopping works out the same for one recipe at its desired servings.
-`recipe_add_to_shopping_list_preview` returns the same `actions`, `products` and `warnings`, with
-`recipe_id`, `recipe_name`, `servings` and `list_id` in place of the window;
+`recipe_add_to_shopping_list_preview` returns the same `actions`, `products`, `not_counted`
+and `warnings`, with `recipe_id`, `recipe_name`, `servings`, `list_id` and `lists_counted` in place
+of the window;
 `workflow_meal_plan_shopping_apply` writes its actions, all or some, and
 `recipe_add_to_shopping_list` does both in one step. A recipe set in Grocy not to check against
 the shopping list orders its whole shortfall, whatever the lists hold, as Grocy does: each run

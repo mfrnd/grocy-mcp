@@ -638,6 +638,25 @@ async def test_text_that_would_change_the_path_sends_nothing(base_url, api_key, 
             await call(client)
 
 
+@pytest.mark.parametrize("value", [{"id": 1}, {}, [1], []])
+@pytest.mark.parametrize(
+    "write",
+    [
+        lambda c, data: c.create_object("tasks", data),
+        lambda c, data: c.update_object("tasks", 1, data),
+        lambda c, data: c.update_object("products", 1, data),
+        lambda c, data: c.update_userfields("tasks", 1, data),
+    ],
+)
+async def test_an_object_or_a_list_as_a_value_is_refused_before_a_request(
+    base_url, api_key, write, value
+):
+    """Grocy saves the rest of the record first, then fails or leaves the value out."""
+    async with GrocyClient(base_url, api_key) as client:
+        with pytest.raises(GrocyValidationError, match="'category'.*not written"):
+            await write(client, {"name": "Shop", "category": value})
+
+
 async def test_a_userentitys_userfields_are_still_set(base_url, api_key, mock_api):
     put = mock_api.put("/userfields/userentity-my_list2/1").mock(return_value=httpx.Response(204))
     async with GrocyClient(base_url, api_key) as client:

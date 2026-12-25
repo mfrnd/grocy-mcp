@@ -109,6 +109,31 @@ async def meal_plan_remove(client: GrocyClient, entry_id: int) -> str:
     return f"Meal plan entry {entry_id} removed."
 
 
+NO_SERVINGS = (
+    "the recipe has no base_servings or desired_servings above 0, or a nested one no "
+    "base_servings above 0"
+)
+
+
+def no_servings(recipe: dict) -> bool:
+    """Whether a recipe's own servings leave Grocy's amounts for its ingredients meaningless.
+
+    Grocy multiplies by the desired servings and divides by the base servings. The web form takes
+    no 0 for either, the API does. Of a nested recipe only the base servings count, and they show
+    in the rows: see `amount_unknown`.
+    """
+    return any(
+        (tidy_amount(recipe.get(field, 1)) or 0) <= 0
+        for field in ("base_servings", "desired_servings")
+    )
+
+
+def amount_unknown(row: dict) -> bool:
+    """Whether a resolved ingredient has no usable amount: none, or one below 0."""
+    amount = tidy_amount(row.get("recipe_amount"))
+    return amount is None or amount < 0
+
+
 @dataclass
 class Need:
     """What meals or a recipe need of one product, in its stock unit."""
@@ -144,6 +169,8 @@ class Household:
         self._rows: dict[int, list[dict]] = {}
         self._unchecked: set[int] | None = None
         self._factors: dict[int, dict[tuple[int, int], float]] = {}
+        # by recipe, the products whose amounts Grocy cannot work out
+        self._not_counted: dict[int, set[str]] = {}
 
     async def rows(self, recipe_id: int) -> list[dict]:
         """The recipe's resolved ingredients, nested recipes included, at its desired servings.
@@ -208,14 +235,29 @@ class Household:
                 if int(row.get("recipe_pos_id") or 0) in unchecked:
                     continue
                 product_id = int(row["product_id"])
-                need = needs.setdefault(
-                    product_id,
-                    Need(str(row.get("product_name") or self._product_name(product_id))),
-                )
+                name = str(row.get("product_name") or self._product_name(product_id))
+                if amount_unknown(row) or no_servings(recipe):
+                    self._not_counted.setdefault(recipe_id, set()).add(name)
+                    continue
+                need = needs.setdefault(product_id, Need(name))
                 if row.get("only_check_single_unit_in_stock"):
                     need.some = max(need.some, await self.in_stock_unit(row) * factor)
                 else:
                     need.amount += (tidy_amount(row.get("recipe_amount")) or 0.0) * factor
+
+    def report_not_counted(self, result: dict) -> None:
+        """Say in `result` which ingredients `add_needs` left out, as they have no amount."""
+        for recipe_id, names in self._not_counted.items():
+            recipe_name = str(self.recipes[recipe_id].get("name") or f"Recipe {recipe_id}")
+            products = sorted(names)
+            result["not_counted"].append(
+                {"recipe_id": recipe_id, "recipe_name": recipe_name, "products": products}
+            )
+            result["warnings"].append(
+                f"Not counted for '{recipe_name}', as the amounts are unknown: "
+                f"{', '.join(products)}. The reason: {NO_SERVINGS}. Set both there with "
+                "entity_update on recipes and work it out again."
+            )
 
     def _product_name(self, product_id: int) -> str:
         return str((self.products.get(product_id) or {}).get("name") or f"Product {product_id}")
@@ -541,7 +583,8 @@ async def workflow_meal_plan_shopping_preview_data(
 
     Returns:
         `actions` to pass to `workflow_meal_plan_shopping_apply_data` as they are, `products`
-        with how each product's amount came about, and `warnings`.
+        with how each product's amount came about, `not_counted` with the ingredients of each
+        recipe whose amounts Grocy cannot work out, and `warnings`.
     """
     require_dates(start_date=start_date or None, end_date=end_date or None)
     today = (await client.get_local_time()).date().isoformat()
@@ -555,6 +598,7 @@ async def workflow_meal_plan_shopping_preview_data(
         "list_id": list_id,
         "actions": [],
         "products": [],
+        "not_counted": [],
         "warnings": [],
     }
     if start_date and start_date < today:
@@ -575,6 +619,7 @@ async def workflow_meal_plan_shopping_preview_data(
     await household.add_needs(needs, meals)
     earlier_needs: dict[int, Need] = {}
     await household.add_needs(earlier_needs, earlier)
+    household.report_not_counted(result)
 
     for meal in meals:
         recipe = recipes.get(int(meal.get("recipe_id") or 0))
@@ -686,16 +731,24 @@ def _window(preview: dict) -> str:
     )
 
 
+def nothing_known(what: str) -> str:
+    """The first line of a preview without actions that had to leave ingredients out."""
+    return f"Nothing to put on a shopping list for {what}, as far as the amounts are known."
+
+
 def workflow_meal_plan_shopping_preview_text(preview: dict) -> str:
     """The preview for people to read."""
     actions = preview["actions"]
     if not actions:
-        head = (
-            f"Nothing to put on a shopping list for {_window(preview)}: stock and the lists "
-            "cover it."
-            if preview["products"]
-            else f"No meals planned that are not done yet, for {_window(preview)}."
-        )
+        if preview["not_counted"]:
+            head = nothing_known(_window(preview))
+        elif preview["products"]:
+            head = (
+                f"Nothing to put on a shopping list for {_window(preview)}: stock and the lists "
+                "cover it."
+            )
+        else:
+            head = f"No meals planned that are not done yet, for {_window(preview)}."
         return "\n".join([head, *preview["warnings"]])
     units = {item["product_id"]: item["unit"] for item in preview["products"]}
     lines = [f"Would put on shopping list {preview['list_id']} for {_window(preview)}:"]

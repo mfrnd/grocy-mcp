@@ -99,6 +99,24 @@ def _path_name(name: str, kind: str) -> str:
     return name
 
 
+def _require_plain_values(data: object) -> None:
+    """Refuse an object or a list as a field's value, before anything is sent.
+
+    Grocy's database layer takes one for a row of another table, and either ignores it or fails,
+    often only after it saved the record itself: a second try then makes a second record.
+    """
+    if not isinstance(data, dict):
+        raise GrocyValidationError("The data must be one JSON object of fields and their values.")
+    for field, value in data.items():
+        if isinstance(value, (dict, list)):
+            kind = "an object" if isinstance(value, dict) else "a list"
+            raise GrocyValidationError(
+                f"The field '{field}' was given {kind}, but a field takes one plain value, and "
+                "this record was not written. Another record is given by its ID, as in "
+                "category_id; userfields are set with entity_set_userfields."
+            )
+
+
 class GrocyClient:
     """Thin async wrapper around the Grocy REST API."""
 
@@ -325,6 +343,7 @@ class GrocyClient:
 
     async def create_object(self, entity: str, data: dict) -> int:
         _path_name(entity, "entity")
+        _require_plain_values(data)
         try:
             resp = await self._request("POST", f"/objects/{entity}", json=data)
         except GrocyValidationError as e:
@@ -347,6 +366,7 @@ class GrocyClient:
 
     async def update_object(self, entity: str, obj_id: int, data: dict) -> None:
         _path_name(entity, "entity")
+        _require_plain_values(data)
         if entity == "products":
             await self._write("PUT", f"/objects/{entity}/{obj_id}", data)
         else:
@@ -370,6 +390,7 @@ class GrocyClient:
         await self._request("POST", path, timeout=httpx.Timeout(10.0, read=300.0))
 
     async def update_userfields(self, entity: str, obj_id: int, data: dict) -> None:
+        _require_plain_values(data)
         await self._request(
             "PUT", f"/userfields/{_path_name(entity, 'entity')}/{obj_id}", json=data
         )

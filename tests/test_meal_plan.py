@@ -437,6 +437,35 @@ async def test_any_amount_is_ordered_in_its_recipe_amount_when_nothing_is_left()
     assert to_buy(await workflow_meal_plan_shopping_preview_data(client)) == {"Salt": 500}
 
 
+async def test_a_recipe_without_servings_is_named_and_the_other_meals_are_ordered():
+    recipes = [
+        {"id": 7, "name": "Omelette", "base_servings": 1, "desired_servings": 1},
+        {"id": 8, "name": "Pancakes", "base_servings": 0, "desired_servings": 1},
+    ]
+    rows = [recipe_row(7, EGGS, 3), recipe_row(8, EGGS, None), recipe_row(8, FLOUR, None)]
+    rows.append(recipe_row(8, SALT, None))
+    client = fake_grocy(
+        [planned_meal(1, TODAY), planned_meal(2, TODAY, 8), planned_meal(3, TODAY, 8)],
+        rows,
+        unchecked=[800 + SALT],
+        recipes=recipes,
+    )
+
+    preview = await workflow_meal_plan_shopping_preview_data(client)
+
+    assert to_buy(preview) == {"Eggs": 3.0}
+    assert [product["product_name"] for product in preview["products"]] == ["Eggs"]
+    assert preview["not_counted"] == [
+        {"recipe_id": 8, "recipe_name": "Pancakes", "products": ["Eggs", "Flour"]}
+    ]
+    assert len(preview["warnings"]) == 1
+
+    client = fake_grocy([planned_meal(2, TODAY, 8)], rows, recipes=recipes)
+    result = await meal_plan_add_to_shopping_list(client)
+    assert "cover" not in result and "No meals planned" not in result
+    assert "Flour" in result
+
+
 async def test_a_meal_planned_at_one_serving_of_a_bigger_recipe_is_named():
     recipes = [{"id": 7, "name": "Lasagne", "base_servings": 4, "desired_servings": 1}]
     client = fake_grocy([planned_meal(5, "2026-12-22")], [recipe_row(7, EGGS, 1)], recipes=recipes)
