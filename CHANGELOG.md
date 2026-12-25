@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-25
+
+Two breaking changes, both under Fixed:
+
+- A user ID given for a task, a chore or the userfields of a user is refused when no user has it. An
+  API key whose user lacks the permission `USERS_READ` can give only its own user's ID.
+- `product_copy` ends in an error, and its command in exit code 1, when the copy could not be
+  renamed; `rename_error` is gone from the reply. The copy exists then, and the error gives its ID.
+
 ### Added
 
 - **The list of Grocy's users**: `system_user_list` (and `grocy system user-list`) gives the ID,
