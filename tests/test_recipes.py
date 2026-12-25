@@ -384,6 +384,26 @@ async def test_recipe_fulfillment_says_listed_only_when_a_list_holds_the_ingredi
     assert ("already on the shopping list" in result) is covered
 
 
+async def test_a_recipe_with_0_base_servings_is_neither_fulfilled_nor_consumed(mock_client):
+    """Grocy divides by the base servings, and says short by 0 even of what is in stock."""
+    egg = _position("Egg", 2, 5) | {"recipe_amount": None, "need_fulfilled": 0}
+    _rows(mock_client, [egg])
+    mock_client.get_recipes.return_value = [{"id": 1, "name": "Pancakes"}]
+    mock_client.get_recipe_fulfillment.return_value["need_fulfilled"] = 0
+    with patch("grocy_mcp.core.recipes.resolve_recipe", return_value=1):
+        assert "Egg (amount unknown" in await recipe_fulfillment(mock_client, "Pancakes")
+        everything = await recipe_fulfillment(mock_client)
+        assert "[1] Pancakes" in everything.split("Cannot be made:")[1]
+        assert "cannot be consumed" in await recipe_consume_preview(mock_client, "Pancakes")
+        with pytest.raises(GrocyValidationError, match="nothing was deducted.*base_servings"):
+            await recipe_consume(mock_client, "Pancakes", allow_partial=True)
+        mock_client.consume_recipe.assert_not_called()
+
+        # one that only needs some in stock has no amount either, but is never deducted
+        _rows(mock_client, [egg | {"need_fulfilled": 1, "only_check_single_unit_in_stock": 1}])
+        assert "consumed" in await recipe_consume(mock_client, "Pancakes")
+
+
 async def test_recipe_fulfillment_without_a_recipe_agrees_with_each_recipe_alone(
     base_url, api_key, mock_api
 ):
