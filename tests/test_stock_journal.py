@@ -212,6 +212,26 @@ async def test_stock_journal_marks_undone_bookings():
     assert "(undone)" not in ordinary
 
 
+async def test_stock_journal_shows_which_bookings_are_one_transaction():
+    client = AsyncMock()
+    client.get_objects.side_effect = [
+        [
+            _booking(1, transaction_id=None),
+            _booking(2, transaction_id=None),
+            _booking(3, transaction_id="6b2e"),
+            _booking(4, transaction_id="6b2e", product_id=2),
+            _booking(5, transaction_id="6b2f"),
+        ],
+        [{"id": 1, "name": "Beef"}, {"id": 2, "name": "Milk"}],
+    ]
+    # the filter hides booking 4, which an undo of the transaction undoes too
+    with patch("grocy_mcp.core.stock_journal.resolve_product", return_value=1):
+        lines = (await stock_journal(client, "Beef")).splitlines()[1:]
+    marked = [line for line in lines if "transaction" in line]
+    assert len(lines) == 4 and len(marked) == 1
+    assert "[3]" in marked[0] and "transaction of booking 3 (2 bookings)" in marked[0]
+
+
 # A purchase, a consume and a transfer as Grocy 4.7.1 logs them; Grocy 4.4.1 leaves the store
 # of a consume out
 _PLACED = [

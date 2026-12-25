@@ -1262,6 +1262,148 @@ async def test_stock_undo_of_an_unknown_booking_is_a_clear_error(mock_client):
     mock_client.undo_booking.assert_not_called()
 
 
+class _FakeTransactionClient:
+    """Bookings that Grocy undoes newest first, one by one, until one in `blocked`."""
+
+    def __init__(self, *rows, stock=(), blocked=(), error=None):
+        self.rows = [
+            {"undone": 0, "transaction_id": "6b2e", "transaction_type": "consume", **row}
+            for row in rows
+        ]
+        self.stock, self.blocked, self.error = list(stock), blocked, error
+        self.unreadable = False
+        self.running: set[int] = set()
+
+    async def get_object(self, entity, obj_id):
+        return next(dict(row) for row in self.rows if row["id"] == obj_id)
+
+    async def get_objects(self, entity, query=None):
+        await asyncio.sleep(0)
+        if entity == "products":
+            return [{"id": 1, "name": "Flour"}, {"id": 9, "name": "Milk"}]
+        if self.unreadable:
+            raise GrocyServerError("Connection failed")
+        field, value = query.split("=")
+        rows = self.rows if entity == "stock_log" else self.stock
+        return [dict(row) for row in rows if str(row[field]) == value]
+
+    async def undo_transaction(self, transaction_id):
+        todo = [r for r in self.rows if r["transaction_id"] == transaction_id and not r["undone"]]
+        products = {row["product_id"] for row in todo}
+        assert not products & self.running, "two undos of one product overlap"
+        self.running |= products
+        await asyncio.sleep(0.01)
+        self.running -= products
+        for row in sorted(todo, key=lambda r: -r["id"]):
+            if row["id"] in self.blocked:
+                if self.error:
+                    raise GrocyServerError("timed out")
+                raise GrocyValidationError("subsequent dependent bookings")
+            row["undone"] = 1
+        if self.error:
+            self.unreadable = self.error == "unreadable"
+            raise GrocyServerError("timed out")
+
+
+_RECIPE = (
+    {"id": 20, "product_id": 1, "amount": -1, "recipe_id": 4},
+    {"id": 21, "product_id": 9, "amount": -2, "recipe_id": 4},
+    {"id": 22, "product_id": 9, "amount": -0.5, "recipe_id": 4},
+)
+
+
+async def test_undo_of_a_transaction_lists_every_booking_it_undid():
+    from grocy_mcp.core.stock import stock_undo
+
+    client = _FakeTransactionClient({**_RECIPE[0], "undone": 1}, *_RECIPE[1:])
+    # by a booking undone before: the others of its transaction are still undone
+    lines = (await stock_undo(client, 20, whole_transaction=True)).splitlines()
+    assert lines[1:3] == ["  [22] Milk — consume -0.5", "  [21] Milk — consume -2"]
+    assert "Undone already before this: 20." in lines
+    with pytest.raises(GrocyValidationError, match="undone already"):
+        await stock_undo(client, 20, whole_transaction=True)
+
+
+async def test_undo_of_a_transaction_that_stops_says_what_was_and_was_not_undone():
+    from grocy_mcp.core.stock import stock_undo
+
+    client = _FakeTransactionClient(*_RECIPE, blocked={21})
+    with pytest.raises(GrocyValidationError) as error:
+        await stock_undo(client, 20, whole_transaction=True)
+    undone, missing = str(error.value).split("Not undone:")
+    assert "[22]" in undone and "[21]" not in undone and "[20]" not in undone
+    assert "[21]" in missing and "[20]" in missing and "[22]" not in missing
+    assert "stopped at booking 21" in missing
+
+
+async def test_undo_of_a_transaction_cut_off_halfway_does_not_say_that_grocy_stopped():
+    from grocy_mcp.core.stock import stock_undo
+
+    client = _FakeTransactionClient(*_RECIPE, blocked={21}, error="timeout")
+    with pytest.raises(GrocyServerError) as error:
+        await stock_undo(client, 20, whole_transaction=True)
+    undone, missing = str(error.value).split("Not undone:")
+    assert "[22]" in undone and "[21]" in missing and "[20]" in missing
+    assert "may still be undoing" in missing and "stopped at" not in missing
+
+
+@pytest.mark.parametrize(
+    ("error", "said"),
+    [("timeout", "All bookings of the transaction are undone"), ("unreadable", "not be checked")],
+)
+async def test_undo_of_a_transaction_without_an_answer_is_read_again(error, said):
+    from grocy_mcp.core.stock import stock_undo
+
+    client = _FakeTransactionClient(*_RECIPE, error=error)
+    with pytest.raises(GrocyServerError, match=said):
+        await stock_undo(client, 20, whole_transaction=True)
+
+
+async def test_undo_of_a_transaction_names_the_amount_removed_for_each_add():
+    from grocy_mcp.core.stock import stock_undo
+
+    add = {"product_id": 1, "amount": 1, "transaction_type": "purchase"}
+    client = _FakeTransactionClient(
+        {**add, "id": 30, "stock_id": "xa"},
+        {**add, "id": 31, "stock_id": "xb"},
+        {**add, "id": 32, "stock_id": "xc"},
+        stock=[
+            {"product_id": 1, "stock_id": "xa", "amount": 1},
+            {"product_id": 1, "stock_id": "xb", "amount": 0.25},
+            {"product_id": 1, "stock_id": "xb", "amount": 0.5},
+        ],
+    )
+    lines = (await stock_undo(client, 30, whole_transaction=True)).splitlines()
+    assert lines[1].endswith("(Grocy removed 0 from stock)")
+    assert lines[2].endswith("(Grocy removed 0.75 from stock)")
+    assert lines[3] == "  [30] Flour — purchase 1"
+
+
+async def test_undo_of_a_booking_without_a_transaction_does_not_reach_others_without_one():
+    from grocy_mcp.core.stock import stock_undo
+
+    client = _FakeTransactionClient(*({**row, "transaction_id": None} for row in _RECIPE))
+    with pytest.raises(GrocyValidationError, match="without whole_transaction"):
+        await stock_undo(client, 20, whole_transaction=True)
+    assert not any(row["undone"] for row in client.rows)
+
+
+async def test_undos_of_two_transactions_of_the_same_products_do_not_block_each_other():
+    from grocy_mcp.core.stock import _product_lock, stock_undo
+
+    other = [{**row, "id": row["id"] + 10, "transaction_id": "6b2f"} for row in _RECIPE]
+    client = _FakeTransactionClient(*_RECIPE, *reversed(other))  # the products in another order
+    # both start while another tool holds one product: each could then take one lock of the two
+    async with _product_lock(1):
+        calls = asyncio.gather(
+            *(stock_undo(client, booking, whole_transaction=True) for booking in (20, 30))
+        )
+        await asyncio.sleep(0.05)
+        assert not any(row["undone"] for row in client.rows)
+    await asyncio.wait_for(calls, timeout=5)
+    assert all(row["undone"] for row in client.rows)
+
+
 async def test_stock_entries_lists_ids_and_location_names(mock_client):
     from grocy_mcp.core.stock import stock_entries_data
 

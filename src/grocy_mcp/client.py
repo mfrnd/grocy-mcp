@@ -381,6 +381,10 @@ class GrocyClient:
     async def undo_booking(self, booking_id: int) -> None:
         await self._request("POST", f"/stock/bookings/{booking_id}/undo")
 
+    async def undo_transaction(self, transaction_id: str) -> None:
+        """Undo the bookings of a transaction, newest first; an error keeps those undone so far."""
+        await self._request("POST", f"/stock/transactions/{transaction_id}/undo")
+
     async def get_stock_locations(self, product_id: int) -> list[dict]:
         resp = await self._request("GET", f"/stock/products/{product_id}/locations")
         return self._json(resp)

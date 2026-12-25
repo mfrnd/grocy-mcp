@@ -880,6 +880,11 @@ def cmd_stock_edit_entry(
 @stock_app.command("undo")
 def cmd_stock_undo(
     booking_id: int = typer.Argument(..., help="Booking ID from stock_journal."),
+    whole_transaction: bool = typer.Option(
+        False,
+        "--whole-transaction",
+        help="Also undo the other bookings of the same transaction.",
+    ),
 ) -> None:
     """Reverse a stock booking, e.g. an add or consume made by mistake.
 
@@ -892,11 +897,20 @@ def cmd_stock_undo(
     details, which Grocy keeps as one entry, and only what is left of it after a part was
     consumed or split off by opening. The reply says so when the amount removed is not the
     booking's.
+
+    With --whole-transaction, every booking of the same transaction that is not undone yet
+    is undone. One consume, transfer or opening can touch several stock entries, and a
+    consumed recipe books each ingredient, all in one transaction; stock_journal shows which
+    bookings belong together. The reply lists the bookings undone. Grocy undoes them one by
+    one, newest first, and stops at the first it cannot undo, such as one whose stock entry
+    was edited or transferred since; the error then lists what was undone and what was not. A
+    product that the recipe produces is booked apart, and Grocy cannot undo that booking; take
+    it out with stock_consume.
     """
 
     async def _inner():
         async with _client() as client:
-            return await stock_undo(client, booking_id)
+            return await stock_undo(client, booking_id, whole_transaction)
 
     _exec(_inner())
 
@@ -1144,6 +1158,8 @@ def cmd_stock_journal(
     undone "(undone)". Each line names the location, the price per stock unit ("price 1.5
     each") and the store of the booking, where Grocy recorded them. Optionally filter by
     product. The number in brackets on each line is the booking ID that stock_undo takes.
+    Bookings that Grocy made in one transaction, which stock_undo can undo together, name the
+    same booking, its first: "transaction of booking 385 (3 bookings)".
     """
     if _output_json:
 

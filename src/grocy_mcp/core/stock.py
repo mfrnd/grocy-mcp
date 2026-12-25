@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+from contextlib import AsyncExitStack
 from dataclasses import dataclass
 
 from grocy_mcp.client import GrocyClient
@@ -1277,7 +1278,124 @@ async def stock_edit_entry(
     return f"Updated stock entry {entry_id}: {detail}."
 
 
-async def stock_undo(client: GrocyClient, booking_id: int) -> str:
+# Why the undo of an add can remove another amount than was booked, and what to do about it
+_WHOLE_ENTRY_UNDONE = (
+    "it keeps stock added with the same details as one entry, and the undo removes what is left "
+    "of that entry (opening a part makes the rest an entry of its own). Compare stock_info with "
+    "what is really there, and correct the amount with stock_inventory."
+)
+
+
+def _adds_stock(booking: dict) -> bool:
+    """Whether the undo of this `stock_log` row deletes a stock entry."""
+    kind, amount = booking.get("transaction_type"), float(booking.get("amount") or 0)
+    return kind in ("purchase", "inventory-correction") and amount > 0
+
+
+async def _undo_transaction(client: GrocyClient, booking: dict) -> str:
+    """Undo every booking of the transaction that `booking`, a `stock_log` row, belongs to.
+
+    Grocy undoes them newest first and one by one, and stops at the first it cannot undo, so after
+    an error the bookings are read again to say which were undone. A transaction can hold several
+    products; their locks are taken in the order of the IDs, so that two calls cannot each wait
+    for the other.
+    """
+    booking_id = booking["id"]
+    if not booking.get("transaction_id"):
+        raise GrocyValidationError(
+            f"Nothing was undone: Grocy recorded no transaction for booking {booking_id}. Undo it "
+            "without whole_transaction (--whole-transaction in the CLI)."
+        )
+    transaction = ("stock_log", f"transaction_id={booking['transaction_id']}")
+    names = {p["id"]: p.get("name") for p in await client.get_objects("products")}
+    products = {row["product_id"] for row in await client.get_objects(*transaction)}
+
+    async with AsyncExitStack() as locks:
+        for product_id in sorted(products):
+            await locks.enter_async_context(_product_lock(product_id))
+        rows = sorted(await client.get_objects(*transaction), key=lambda r: r["id"], reverse=True)
+        before = [row for row in rows if is_truthy_value(row.get("undone"))]
+        todo = [row for row in rows if row not in before]
+        if not todo:
+            raise GrocyValidationError(
+                f"Nothing was undone: all bookings of the transaction of booking {booking_id} "
+                "are undone already."
+            )
+        in_entry: dict[str, float] = {}
+        for product_id in {row["product_id"] for row in todo if _adds_stock(row)}:
+            for entry in await client.get_objects("stock", f"product_id={product_id}"):
+                left = in_entry.get(entry["stock_id"], 0)
+                in_entry[entry["stock_id"]] = left + float(entry.get("amount") or 0)
+        failure: GrocyValidationError | GrocyServerError | None = None
+        undone = todo
+        try:
+            await client.undo_transaction(booking["transaction_id"])
+        except (GrocyValidationError, GrocyServerError) as error:
+            failure = error
+            try:
+                now = await client.get_objects(*transaction)
+            except GrocyError:
+                ids = ", ".join(str(row["id"]) for row in todo)
+                raise type(error)(
+                    f"{error} Which of the bookings {ids} were undone all the same could not be "
+                    "checked; see stock_journal before trying again."
+                ) from error
+            done = {row["id"] for row in now if is_truthy_value(row.get("undone"))}
+            undone = [row for row in todo if row["id"] in done]
+
+    def line(row: dict) -> str:
+        name = names.get(row["product_id"]) or f"Product {row['product_id']}"
+        amount = format_amount(float(row.get("amount") or 0))
+        return f"  [{row['id']}] {name} — {row.get('transaction_type')} {amount}"
+
+    listed, other_amount = [], False
+    for row in undone:
+        text = line(row)
+        if _adds_stock(row):
+            removed = in_entry.pop(row["stock_id"], 0)  # gone with the first undo of the entry
+            if abs(removed - float(row["amount"])) > _AMOUNT_EPSILON:
+                other_amount = True
+                text += f" (Grocy removed {format_amount(removed)} from stock)"
+        listed.append(text)
+    notes = []
+    if before:
+        ids = ", ".join(str(row["id"]) for row in before)
+        notes.append(f"Undone already before this: {ids}.")
+    if other_amount:
+        notes.append(f"Grocy removed another amount than booked where noted: {_WHOLE_ENTRY_UNDONE}")
+    if any(row.get("recipe_id") for row in undone):
+        notes.append(
+            "If the recipe produces a product, its booking stands: Grocy books that apart and "
+            "cannot undo it. Take the product out with stock_consume."
+        )
+    if failure is None:
+        return "\n".join([f"Undid the transaction of booking {booking_id}:", *listed, *notes])
+
+    missing = [row for row in todo if row not in undone]
+    unsure = isinstance(failure, GrocyServerError)
+    if not missing:
+        lines = [f"All bookings of the transaction are undone, but Grocy failed: {failure}"]
+        lines += ["Undone:", *listed]
+    else:
+        part = "only a part" if undone else "nothing"
+        so_far = " so far" if unsure else ""
+        lines = [f"Undid {part} of the transaction of booking {booking_id}{so_far}: {failure}"]
+        if undone:
+            lines += ["Undone:", *listed]
+        lines += ["Not undone:", *map(line, missing)]
+        if unsure:
+            notes.append(
+                "Grocy may still be undoing the rest; see stock_journal before trying again."
+            )
+        else:
+            notes.append(
+                f"Grocy stopped at booking {missing[0]['id']}. Once that can be undone, trying "
+                "again undoes only the bookings not undone yet."
+            )
+    raise type(failure)("\n".join([*lines, *notes])) from failure
+
+
+async def stock_undo(client: GrocyClient, booking_id: int, whole_transaction: bool = False) -> str:
     """Reverse a stock booking (a stock journal entry). This rewrites history.
 
     The booking's product is looked up first so the undo runs under the same per-product lock as
@@ -1286,6 +1404,8 @@ async def stock_undo(client: GrocyClient, booking_id: int) -> str:
     Grocy adds stock alike in every detail to the entry it has, under one `stock_id`, and the undo
     of either booking deletes that whole entry, or what is left of it. The answer says so when
     that is another amount than the booking's.
+
+    With `whole_transaction`, every booking that Grocy made in the same transaction is undone.
     """
     try:
         booking = await client.get_object("stock_log", booking_id)
@@ -1294,8 +1414,10 @@ async def stock_undo(client: GrocyClient, booking_id: int) -> str:
             f"Could not undo booking {booking_id}: it does not exist. "
             "Booking IDs are the numbers in brackets in stock_journal."
         ) from e
+    if whole_transaction:
+        return await _undo_transaction(client, booking)
     amount = float(booking.get("amount") or 0)
-    adds = booking.get("transaction_type") in ("purchase", "inventory-correction") and amount > 0
+    adds = _adds_stock(booking)
     removed = amount
     async with _product_lock(booking["product_id"]):
         if adds:
@@ -1311,9 +1433,6 @@ async def stock_undo(client: GrocyClient, booking_id: int) -> str:
     if abs(removed - amount) > _AMOUNT_EPSILON:
         text += (
             f" Grocy removed {format_amount(removed)} from stock, not the {format_amount(amount)} "
-            "of this booking: it keeps stock added with the same details as one entry, and the "
-            "undo removes what is left of that entry (opening a part makes the rest an entry of "
-            "its own). Compare stock_info with what is really there, and correct the amount with "
-            "stock_inventory."
+            f"of this booking: {_WHOLE_ENTRY_UNDONE}"
         )
     return text

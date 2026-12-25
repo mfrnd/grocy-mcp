@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import Counter
+
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.resolve import resolve_product
 from grocy_mcp.core.utils import format_amount, tidy_amount
@@ -76,6 +78,13 @@ async def stock_journal(client: GrocyClient, product: str | None = None) -> str:
     products = await client.get_objects("products")
     product_map = {p["id"]: p.get("name", f"Product {p['id']}") for p in products}
 
+    # Counted before the filter: the other bookings of a transaction can be of other products
+    sizes = Counter(e.get("transaction_id") for e in entries)
+    first: dict[str | None, int] = {}
+    for entry in entries:
+        key = entry.get("transaction_id")
+        first[key] = min(entry["id"], first.get(key, entry["id"]))
+
     # Filter by product if specified
     if product is not None:
         product_id = await resolve_product(client, product)
@@ -99,9 +108,15 @@ async def stock_journal(client: GrocyClient, product: str | None = None) -> str:
         undone = " (undone)" if int(entry.get("undone") or 0) else ""
         timestamp = entry.get("row_created_timestamp", "?")
         place = _place(entry, locations, stores)
+        key = entry.get("transaction_id")
+        together = (
+            f" — transaction of booking {first[key]} ({sizes[key]} bookings)"
+            if key and sizes[key] > 1
+            else ""
+        )
         lines.append(
             f"  [{entry.get('id', '?')}] {prod_name} — {txn_type} {amount}{spoiled}{undone}{place}"
-            f" — {timestamp}"
+            f" — {timestamp}{together}"
         )
 
     if hidden:
