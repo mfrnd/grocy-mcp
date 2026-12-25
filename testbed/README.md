@@ -94,8 +94,10 @@ scenarios check that handoff through the normalized workflow schema of
 **Demo household.** `compose.yaml` defines the stack and `seed/demo_profile.json` is the canonical
 household snapshot: quantity units, locations, shopping lists and shopping locations, products
 and barcodes, shopping-list entries, recipes, and a few tasks, chores, batteries, equipment items
-and meal-plan entries. A reset stops the stack, wipes `testbed/runtime/`, starts it fresh and
-seeds the household again.
+and meal-plan entries. `reset_demo_env` stops the stack, wipes the data in `testbed/runtime/`,
+starts Grocy fresh, seeds the household and keeps a copy of the database, `runtime/seeded.db`. So
+does a suite when it starts; before each further scenario it only copies that database back, which
+Grocy needs no restart for, as it opens the database anew for every request.
 
 **Scenarios.** Each manifest in `scenarios/*.json` names the seed profile, the task type
 (`receipt_stock`, `pantry_audit`, `recipe_url_shopping`, `meal_plan_shopping` or `recipe_shopping`),

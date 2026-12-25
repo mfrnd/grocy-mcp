@@ -26,11 +26,12 @@ from testbed.seed.manage import (
     _compose_env,
     _create_named_entities,
     check_api_key,
-    compose_restart,
     compose_up,
     ensure_demo_environment,
     install_api_key,
+    keep_seeded_copy,
     reset_demo_data,
+    reset_runtime_dirs,
     wait_for_grocy,
 )
 from testbed.utils import TESTBED_DIR
@@ -328,9 +329,7 @@ async def test_stdio_runner_unwraps_fastmcp_call_tool_result():
 
 
 @pytest.mark.asyncio
-async def test_run_suite_bootstraps_once_then_resets(monkeypatch):
-    bootstrap_calls: list[str] = []
-    reset_calls: list[str] = []
+async def test_run_suite_seeds_once_then_resets(monkeypatch):
     run_mock = AsyncMock(
         side_effect=[
             SimpleNamespace(duration_ms=101),
@@ -353,15 +352,13 @@ async def test_run_suite_bootstraps_once_then_resets(monkeypatch):
     monkeypatch.setattr("testbed.runners.run_suite.check_api_key", check_api_key)
     monkeypatch.setattr(
         "testbed.runners.run_suite.bootstrap_demo_household",
-        lambda config, seed_profile: (
-            steps.append("seed") or bootstrap_calls.append(str(seed_profile)) or []
-        ),
+        lambda config, seed_profile: steps.append("seed") or [],
     )
     monkeypatch.setattr(
-        "testbed.runners.run_suite.reset_demo_data",
-        lambda config, seed_profile: (
-            steps.append("reset") or reset_calls.append(str(seed_profile)) or []
-        ),
+        "testbed.runners.run_suite.keep_seeded_copy", lambda config: steps.append("keep")
+    )
+    monkeypatch.setattr(
+        "testbed.runners.run_suite.reset_demo_data", lambda config: steps.append("reset")
     )
     monkeypatch.setattr("testbed.runners.run_suite.run_scenario", run_mock)
     monkeypatch.setattr("testbed.runners.run_suite.source_ready", lambda source, config: True)
@@ -380,9 +377,8 @@ async def test_run_suite_bootstraps_once_then_resets(monkeypatch):
     warnings = await run_suite("pr")
 
     assert warnings == []
-    assert len(bootstrap_calls) == 1, "full bootstrap should run exactly once"
-    assert len(reset_calls) == 1, "lightweight reset should run for subsequent scenarios"
-    assert steps == ["start", "check key", "seed", "reset"], "the key is checked before seeding"
+    # the key is checked before seeding, and the copy is kept before a scenario changes anything
+    assert steps == ["start", "check key", "seed", "keep", "reset"]
     assert run_mock.await_count == 2
 
 
@@ -464,7 +460,7 @@ async def test_run_suite_prints_skipped_provider_summary(monkeypatch, capsys):
 def _record_lifecycle(monkeypatch) -> list[str]:
     """Record the demo Grocy's lifecycle steps in `testbed.seed.manage`, in their order."""
     steps: list[str] = []
-    for name in ("compose_down", "reset_runtime_dirs", "compose_up", "compose_restart"):
+    for name in ("compose_down", "reset_runtime_dirs", "compose_up", "keep_seeded_copy"):
         monkeypatch.setattr(
             f"testbed.seed.manage.{name}", lambda config, name=name: steps.append(name)
         )
@@ -499,13 +495,51 @@ def test_ensure_demo_environment_installs_the_key_before_seeding(monkeypatch, tm
         "wait_for_grocy",
         "install key",
         "seed",
+        "keep_seeded_copy",
     ]
 
 
-def test_reset_demo_data_installs_the_key_again_before_seeding(monkeypatch, tmp_path):
-    steps = _record_lifecycle(monkeypatch)
-    reset_demo_data(_managed_config(tmp_path), tmp_path / "profile.json")
-    assert steps == ["compose_restart", "wait_for_grocy", "install key", "seed"]
+def _write(database: Path, statement: str) -> None:
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute(statement)
+
+
+def _stock(database: Path) -> list[tuple]:
+    with closing(sqlite3.connect(database)) as connection:
+        return connection.execute("SELECT amount FROM stock ORDER BY amount").fetchall()
+
+
+@pytest.mark.parametrize("journal_mode", ["delete", "wal"])
+def test_reset_demo_data_brings_the_seeded_database_back(tmp_path, journal_mode):
+    config = _managed_config(tmp_path)
+    database = tmp_path / "grocy-data" / "data" / "grocy.db"
+    database.parent.mkdir(parents=True)
+    _write(database, "CREATE TABLE stock (amount)")
+    _write(database, "INSERT INTO stock VALUES (6)")
+    keep_seeded_copy(config)
+
+    with closing(sqlite3.connect(database)) as grocy, grocy:
+        # stays open, so that in the mode `wal` the change is still in the `-wal` file
+        grocy.execute(f"PRAGMA journal_mode = {journal_mode}")
+        grocy.execute("INSERT INTO stock VALUES (1)")
+        grocy.commit()
+        assert _stock(database) == [(1,), (6,)]
+        reset_demo_data(config)
+        assert _stock(database) == [(6,)]
+
+
+def test_reset_demo_data_needs_the_copy_of_this_demo_grocy(tmp_path):
+    """The copy of the Grocy before this one, perhaps of another version, goes with its data."""
+    config = _managed_config(tmp_path)
+    database = tmp_path / "grocy-data" / "data" / "grocy.db"
+    database.parent.mkdir(parents=True)
+    _write(database, "CREATE TABLE stock (amount)")
+    keep_seeded_copy(config)
+    reset_runtime_dirs(config)
+
+    with pytest.raises(RuntimeError, match="no seeded database"):
+        reset_demo_data(config)
+    assert not database.exists()
 
 
 def _compose_config(tmp_path, grocy_image=None):
@@ -554,13 +588,10 @@ def _failing_compose(monkeypatch) -> list[list[str]]:
     return calls
 
 
-@pytest.mark.parametrize(
-    ("helper", "command"), [(compose_up, "up -d"), (compose_restart, "restart")]
-)
-def test_compose_fails_once_with_dockers_output(monkeypatch, tmp_path, helper, command):
+def test_compose_fails_once_with_dockers_output(monkeypatch, tmp_path):
     calls = _failing_compose(monkeypatch)
     with pytest.raises(RuntimeError) as failure:
-        helper(_compose_config(tmp_path))
-    assert f"docker compose {command} failed with exit status 1" in str(failure.value)
+        compose_up(_compose_config(tmp_path))
+    assert "docker compose up -d failed with exit status 1" in str(failure.value)
     assert "Error: port 9283 in use" in str(failure.value)
     assert len(calls) == 1  # no second try: a failure is reported, not retried

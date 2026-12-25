@@ -12,6 +12,7 @@ from testbed.runners.run_scenario import run_scenario
 from testbed.seed.manage import (
     bootstrap_demo_household,
     check_api_key,
+    keep_seeded_copy,
     reset_demo_data,
     start_demo_grocy,
 )
@@ -62,10 +63,10 @@ async def run_suite(name: str) -> list[str]:
     """Run every scenario in the named suite matrix.
 
     When ``config.manage_environment`` is ``True`` the Docker-backed demo
-    environment is started once before the first scenario, then reset
-    with a lightweight DB-wipe between subsequent scenarios (avoiding a full
-    Docker Compose down/up cycle each time). Before anything is seeded or run,
-    the API key is checked against Grocy, managed or not.
+    environment is started and seeded once before the first scenario, then
+    brought back to that state between subsequent scenarios by copying the
+    seeded database back. Before anything is seeded or run, the API key is
+    checked against Grocy, managed or not.
     """
     config = TestbedConfig.from_env()
     if name not in SUITES:
@@ -83,11 +84,12 @@ async def run_suite(name: str) -> list[str]:
     await check_api_key(config)
     if config.manage_environment:
         warnings.extend(bootstrap_demo_household(config, seed_profile))
+        keep_seeded_copy(config)
     for scenario_id, mode, source, transport in SUITES[name]:
         scenario_index = passed + skipped + 1
         if config.manage_environment and scenario_index > 1:
             print(f"[{scenario_index}/{total}] Resetting demo data before {scenario_id}...")
-            warnings.extend(reset_demo_data(config, seed_profile))
+            reset_demo_data(config)
         if not source_ready(source, config):
             print(
                 f"[{scenario_index}/{total}] Skipped {scenario_id} ({mode}/{source}/{transport}): "
