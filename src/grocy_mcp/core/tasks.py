@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from grocy_mcp.client import GrocyClient
+from grocy_mcp.core.users import require_users
 from grocy_mcp.core.utils import grocy_time_input, require_dates
 
 
@@ -38,12 +39,18 @@ async def task_create(
     assigned_to: int | None = None,
     description: str = "",
 ) -> str:
-    """Create a new task."""
+    """Create a new task.
+
+    Raises:
+        GrocyNotFoundError: No user has the ID `assigned_to`.
+        GrocyAuthError: The ID cannot be checked (see `require_users`).
+    """
     require_dates(due_date=due_date or None)
     data: dict = {"name": name}
     if due_date:
         data["due_date"] = due_date
     if assigned_to is not None:
+        await require_users(client, [assigned_to])
         data["assigned_to_user_id"] = assigned_to
     if description:
         data["description"] = description

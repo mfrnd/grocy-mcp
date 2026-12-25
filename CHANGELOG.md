@@ -43,6 +43,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   some in stock, or whose shortfall the rounding hides, as covered when no list held it, and as
   covered in a recipe set not to check against the shopping list. `recipe_fulfillment` (and `grocy
   recipe fulfillment`) passed this on; now a list has to hold the ingredient
+- **A name in a request can no longer reach another endpoint**: an entity, file group or barcode
+  given as text went into the address as it was, so that "tasks?x=1" or "../objects/tasks" passed
+  the checks for another name, `entity_update` on "tasks/3?x=" changed task 3, and `file_delete`
+  with such a group could delete any object. An entity or file group (also of the commands) now
+  takes only ASCII letters, digits, "_" and "-", which refuses a userentity that was given another
+  character through the API. A barcode with "?", "#" or "%" is now looked up whole by
+  `stock_barcode` (Grocy 4.4.1 still decodes a "%" followed by two hex digits), and one with "/",
+  which Grocy cannot look up, is refused. So is a file name whose base64 form has a "/", as some
+  with a letter outside ASCII do: Grocy 4.7.1 answered as if the file had been stored or deleted
+- **Breaking: a task or chore is assigned only to a user that exists**: Grocy saves any ID as the
+  user of a task or chore, so that it belonged to nobody. `task_create` (`assigned_to`) and
+  `entity_create` and `entity_update` (`assigned_to_user_id` of tasks; `assignment_config`,
+  `next_execution_assigned_to_user_id` and `rescheduled_next_execution_assigned_to_user_id` of
+  chores), and their commands, now refuse an ID that no user has, also 0, with an error that names
+  it, and write nothing. Null or "" still stands for nobody, and `assignment_config` takes its IDs
+  in one string, such as "1,2", now without spaces or leading zeros, with which Grocy never picks
+  the user for a chore of the type `who-least-did-first`. An object under a field's name without
+  "_id", such as `assigned_to_user`, is refused, as Grocy saved its ID and then failed.
+  `entity_set_userfields` on `users` refuses an `obj_id` that no user has. A key whose user lacks
+  the permission `USERS_READ` can now give only its own user's ID; any other is refused.
+  `chore_execute` and `grocy chore execute` are the exception, as Grocy checks `done_by` itself, for
+  every key: they now refuse 0, which Grocy recorded as the key's user, and the error for an unknown
+  ID names it and `system_user_list`
 
 ## [0.6.0] - 2026-12-23
 

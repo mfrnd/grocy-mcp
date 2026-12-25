@@ -1495,7 +1495,8 @@ def create_mcp_server(
         Args:
             chore: Chore name (e.g. "Vacuum living room") or numeric chore ID.
             done_by: Optional Grocy user ID of the person who did the chore, as system_user_list
-                lists them; when omitted, Grocy records the API key's user.
+                lists them; when omitted, Grocy records the API key's user. An ID that no user
+                has, also 0, is refused.
             tracked_time: When it was done, now when omitted. A date such as "2026-12-19", or
                 a date and time such as "2026-12-19 18:00" in Grocy's local time; one with Z
                 or an offset such as "2026-12-19T17:00:00Z" is converted to it. A chore Grocy
@@ -1606,7 +1607,9 @@ def create_mcp_server(
             name: Task description (e.g. "Buy birthday present").
             due_date: Optional due date in YYYY-MM-DD format.
             assigned_to: Optional ID of the Grocy user to assign the task to, as
-                system_user_list lists them; Grocy does not check that the user exists.
+                system_user_list lists them. An ID that no user has is refused. Without the
+                permission USERS_READ only the key's own ID can be checked, and any other is
+                refused.
             description: Optional longer description or notes.
         """
         async with _get_client() as client:
@@ -2170,7 +2173,8 @@ def create_mcp_server(
     async def system_user_list_tool() -> str:
         """List Grocy's users: ID, display name and username.
 
-        These are the IDs that chore_execute takes as done_by and task_create as assigned_to.
+        These are the IDs that chore_execute takes as done_by, task_create as assigned_to and
+        the entity tools in the user fields of tasks and chores and as obj_id of users.
         The API key's user needs the permission USERS_READ.
         """
         async with _get_client() as client:
@@ -2244,7 +2248,10 @@ def create_mcp_server(
             entity: Entity type name (e.g. 'products', 'locations', 'tasks').
             data: JSON object with fields for the new entity. Required fields vary by
                 entity type. Example for products: '{"name": "Oat Milk"}'. Example for
-                locations: '{"name": "Pantry", "is_freezer": 0}'.
+                locations: '{"name": "Pantry", "is_freezer": 0}'. A user ID in the fields of a
+                task or chore must be an existing user's, or null or "" for nobody;
+                `assignment_config` of chores takes several, such as "1,2". Without the
+                permission USERS_READ only the key's own ID is accepted.
         """
         parsed_data = _parse_json_arg(data, "data")
         async with _get_client() as client:
@@ -2262,7 +2269,10 @@ def create_mcp_server(
             entity: Entity type name (e.g. 'products', 'locations').
             obj_id: The object ID to update (use entity_list to find IDs).
             data: JSON object with fields to update. Example: '{"name": "Updated Name",
-                "description": "New desc"}'.
+                "description": "New desc"}'. A user ID in the fields of a task or chore must be
+                an existing user's, or null or "" for nobody; `assignment_config` of chores takes
+                several, such as "1,2". Without the permission USERS_READ only the key's own ID
+                is accepted.
         """
         parsed_data = _parse_json_arg(data, "data")
         async with _get_client() as client:
@@ -2290,7 +2300,9 @@ def create_mcp_server(
 
         Args:
             entity: Entity type name (e.g. 'products', 'locations').
-            obj_id: The object ID to update (use entity_list to find IDs).
+            obj_id: The object ID to update (use entity_list to find IDs). For the entity
+                users it is a user ID, as system_user_list lists them: one that no user has is
+                refused, and without the permission USERS_READ only the key's own is accepted.
             data: JSON object of userfield name -> value. Example: '{"ai_notes": "Prefer
                 paprika flavour"}'.
         """

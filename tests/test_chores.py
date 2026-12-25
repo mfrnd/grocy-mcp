@@ -14,7 +14,7 @@ from grocy_mcp.core.chores import (
     chore_overdue,
     chore_undo,
 )
-from grocy_mcp.exceptions import GrocyServerError, GrocyValidationError
+from grocy_mcp.exceptions import GrocyNotFoundError, GrocyServerError, GrocyValidationError
 
 
 @pytest.fixture
@@ -136,7 +136,7 @@ async def test_a_failed_chore_does_not_take_an_overlapping_execution_for_its_own
     async def execute(chore_id, done_by, tracked_time):
         await asyncio.sleep(0)
         if done_by == 99:
-            raise GrocyValidationError("User does not exist")
+            raise GrocyValidationError("Chore is not active")
         log.append({"id": log[-1]["id"] + 1})
 
     mock_client.get_objects.side_effect = newest
@@ -147,7 +147,7 @@ async def test_a_failed_chore_does_not_take_an_overlapping_execution_for_its_own
             chore_execute(mock_client, "Vacuum"),
             return_exceptions=True,
         )
-    assert str(failed) == "User does not exist"
+    assert str(failed) == "Chore is not active"
     assert done == "Chore 'Vacuum' executed."
 
 
@@ -252,3 +252,18 @@ async def test_chore_list_empty(mock_client):
     mock_client.get_chores.return_value = []
     result = await chore_list(mock_client)
     assert result == "No chores found."
+
+
+async def test_chore_execute_refuses_done_by_0_which_grocy_takes_for_the_keys_user():
+    client = AsyncMock()
+    with pytest.raises(GrocyNotFoundError, match="User 0 does not exist"):
+        await chore_execute(client, "1", done_by=0)
+    client.execute_chore.assert_not_awaited()
+
+
+async def test_chore_execute_names_the_user_that_grocy_refuses():
+    client = AsyncMock()
+    client.get_objects.return_value = []
+    client.execute_chore.side_effect = GrocyValidationError("User does not exist")
+    with pytest.raises(GrocyNotFoundError, match="User 999 does not exist; system_user_list"):
+        await chore_execute(client, "1", done_by=999)

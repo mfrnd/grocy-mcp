@@ -11,6 +11,7 @@ from grocy_mcp.core.reference_data import (
     READ_ONLY_ENTITIES,
     _format_details,
 )
+from grocy_mcp.core.users import require_user_fields, require_users
 from grocy_mcp.core.utils import tidy_amount, zero_rows_note
 from grocy_mcp.exceptions import (
     GrocyAuthError,
@@ -381,6 +382,7 @@ async def entity_details(client: GrocyClient, entity: str, obj_id: int) -> str:
 async def entity_create(client: GrocyClient, entity: str, data: dict | None = None) -> str:
     """Create an object of any Grocy entity type from the fields given."""
     _reject_read_only(entity, "create")
+    await require_user_fields(client, entity, data)
     try:
         created_id = await client.create_object(entity, data or {})
     except GrocyValidationError as e:
@@ -395,6 +397,7 @@ async def entity_update(client: GrocyClient, entity: str, obj_id: int, data: dic
         raise GrocyValidationError(
             "Use entity_set_userfields for userfields; entity updates cannot change them."
         )
+    await require_user_fields(client, entity, data)
     try:
         await client.update_object(entity, obj_id, data)
     except GrocyValidationError as e:
@@ -410,10 +413,17 @@ async def entity_delete(client: GrocyClient, entity: str, obj_id: int) -> str:
 
 
 async def entity_set_userfields(client: GrocyClient, entity: str, obj_id: int, data: dict) -> str:
-    """Set userfield values on an existing Grocy entity object."""
+    """Set userfield values on an existing Grocy entity object.
+
+    Raises:
+        GrocyNotFoundError: `entity` is "users" and no user has the ID `obj_id`.
+        GrocyAuthError: That ID cannot be checked (see `require_users`).
+    """
     if not isinstance(data, dict) or not data:
         raise GrocyValidationError(
             "entity_set_userfields requires a non-empty object of field values."
         )
+    if entity == "users":
+        await require_users(client, [obj_id])  # Grocy saves them for any ID
     await client.update_userfields(entity, obj_id, data)
     return f"Updated userfields for {entity} object ID {obj_id}."

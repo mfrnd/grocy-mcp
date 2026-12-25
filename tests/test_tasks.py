@@ -68,6 +68,7 @@ async def test_task_create():
 
 async def test_task_create_with_all_options():
     client = AsyncMock()
+    client.get_users.return_value = [{"id": 2}]
     client.create_object.return_value = 11
     result = await task_create(
         client, "Fix door", due_date="2026-04-10", assigned_to=2, description="Squeaky"

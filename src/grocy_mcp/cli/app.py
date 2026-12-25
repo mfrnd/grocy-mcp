@@ -2143,7 +2143,8 @@ def cmd_chore_execute(
         "--done-by",
         help=(
             "Optional Grocy user ID of the person who did the chore, as system_user_list lists "
-            "them; when omitted, Grocy records the API key's user."
+            "them; when omitted, Grocy records the API key's user. An ID that no user has, also "
+            "0, is refused."
         ),
     ),
     tracked_time: str | None = typer.Option(
@@ -2322,7 +2323,8 @@ def cmd_task_create(
         "--assigned-to",
         help=(
             "Optional ID of the Grocy user to assign the task to, as system_user_list lists "
-            "them; Grocy does not check that the user exists."
+            "them. An ID that no user has is refused. Without the permission USERS_READ only "
+            "the key's own ID can be checked, and any other is refused."
         ),
     ),
     description: str = typer.Option(
@@ -3333,7 +3335,8 @@ def cmd_system_info() -> None:
 def cmd_system_user_list() -> None:
     """List Grocy's users: ID, display name and username.
 
-    These are the IDs that chore_execute takes as done_by and task_create as assigned_to.
+    These are the IDs that chore_execute takes as done_by, task_create as assigned_to and
+    the entity tools in the user fields of tasks and chores and as obj_id of users.
     The API key's user needs the permission USERS_READ.
     """
     if _output_json:
@@ -3457,7 +3460,10 @@ def cmd_entity_create(
         help=(
             "JSON object with fields for the new entity. Required fields vary by entity type. "
             'Example for products: \'{"name": "Oat Milk"}\'. Example for locations: \'{"name": '
-            '"Pantry", "is_freezer": 0}\'.'
+            '"Pantry", "is_freezer": 0}\'. '
+            'A user ID in the fields of a task or chore must be an existing user\'s, or null or "" '
+            'for nobody; `assignment_config` of chores takes several, such as "1,2". Without the '
+            "permission USERS_READ only the key's own ID is accepted."
         ),
     ),
 ) -> None:
@@ -3485,7 +3491,10 @@ def cmd_entity_update(
         ...,
         help=(
             'JSON object with fields to update. Example: \'{"name": "Updated Name", "description": '
-            '"New desc"}\'.'
+            '"New desc"}\'. '
+            'A user ID in the fields of a task or chore must be an existing user\'s, or null or "" '
+            'for nobody; `assignment_config` of chores takes several, such as "1,2". Without the '
+            "permission USERS_READ only the key's own ID is accepted."
         ),
     ),
 ) -> None:
@@ -3524,7 +3533,12 @@ def cmd_entity_delete(
 def cmd_entity_set_userfields(
     entity: str = typer.Argument(..., help="Entity type name (e.g. 'products', 'locations')."),
     obj_id: int = typer.Argument(
-        ..., help="The object ID to update (use entity_list to find IDs)."
+        ...,
+        help=(
+            "The object ID to update (use entity_list to find IDs). For the entity users it is a "
+            "user ID, as system_user_list lists them: one that no user has is refused, and "
+            "without the permission USERS_READ only the key's own is accepted."
+        ),
     ),
     data: str = typer.Argument(
         ...,

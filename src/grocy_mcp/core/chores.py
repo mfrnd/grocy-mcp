@@ -5,6 +5,7 @@ from __future__ import annotations
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.locks import keyed_lock, new_registry
 from grocy_mcp.core.resolve import resolve_chore
+from grocy_mcp.core.users import unknown_user_error
 from grocy_mcp.core.utils import (
     NEVER_DATE,
     grocy_time_input,
@@ -73,7 +74,15 @@ async def chore_execute(
     next one, and keeps the record when one of these fails. The error then says that the chore was
     recorded, so that nobody executes it a second time. The lock keeps an overlapping execution
     from being taken for this one; it covers this server process only.
+
+    Grocy itself refuses a `done_by` that no user has, without the permission USERS_READ, but
+    takes 0 for the key's own user; so 0 and below are refused here.
+
+    Raises:
+        GrocyNotFoundError: No user has the ID `done_by`.
     """
+    if done_by is not None and done_by < 1:
+        raise unknown_user_error(done_by)
     if tracked_time is not None:
         text = tracked_time.strip()
         if is_iso_date(text):
@@ -92,6 +101,9 @@ async def chore_execute(
         try:
             await client.execute_chore(chore_id, done_by, tracked_time)
         except (GrocyValidationError, GrocyServerError) as error:
+            # Grocy checks the user before it records anything
+            if done_by is not None and "User does not exist" in str(error):
+                raise unknown_user_error(done_by) from error
             try:
                 recorded = await newest_id(client, *execution) != before
             except GrocyError:
