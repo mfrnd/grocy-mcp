@@ -1495,7 +1495,8 @@ def create_mcp_server(
         Args:
             chore: Chore name (e.g. "Vacuum living room") or numeric chore ID.
             done_by: Optional Grocy user ID of the person who did the chore, as system_user_list
-                lists them; when omitted, Grocy records the API key's user.
+                lists them; when omitted, Grocy records the API key's user. An ID that no user
+                has, also 0, is refused.
             tracked_time: When it was done, now when omitted. A date such as "2026-12-19", or
                 a date and time such as "2026-12-19 18:00" in Grocy's local time; one with Z
                 or an offset such as "2026-12-19T17:00:00Z" is converted to it. A chore Grocy

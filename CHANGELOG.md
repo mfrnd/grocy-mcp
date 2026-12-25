@@ -62,7 +62,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the user for a chore of the type `who-least-did-first`. An object under a field's name without
   "_id", such as `assigned_to_user`, is refused, as Grocy saved its ID and then failed.
   `entity_set_userfields` on `users` refuses an `obj_id` that no user has. A key whose user lacks
-  the permission `USERS_READ` can now give only its own user's ID; any other is refused
+  the permission `USERS_READ` can now give only its own user's ID; any other is refused.
+  `chore_execute` and `grocy chore execute` are the exception, as Grocy checks `done_by` itself, for
+  every key: they now refuse 0, which Grocy recorded as the key's user, and the error for an unknown
+  ID names it and `system_user_list`
 
 ## [0.6.0] - 2026-12-23
 

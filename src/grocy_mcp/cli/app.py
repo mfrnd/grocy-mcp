@@ -2143,7 +2143,8 @@ def cmd_chore_execute(
         "--done-by",
         help=(
             "Optional Grocy user ID of the person who did the chore, as system_user_list lists "
-            "them; when omitted, Grocy records the API key's user."
+            "them; when omitted, Grocy records the API key's user. An ID that no user has, also "
+            "0, is refused."
         ),
     ),
     tracked_time: str | None = typer.Option(
