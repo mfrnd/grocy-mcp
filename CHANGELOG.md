@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The documented way to run the tests, `uv run --locked pytest -n 8`, runs them in eight processes,
+  in about a third of the time on Windows. The `dev` extra gains `pytest-xdist` and `dulwich`
+
 ### Fixed
 
 - **`stock_undo` notices when Grocy's undo changes the wrong part of a stock entry**: when an entry
