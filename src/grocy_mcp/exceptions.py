@@ -29,5 +29,9 @@ class GrocyResolveError(GrocyError):
     """Raised when name-to-ID resolution fails (zero or ambiguous matches)."""
 
 
+class GrocyConfigError(GrocyError, ValueError):
+    """Raised when the Grocy URL, the API key or the config file is missing or unusable."""
+
+
 class GrocyVersionError(GrocyError):
     """Raised when a tool needs a newer Grocy than the connected one."""

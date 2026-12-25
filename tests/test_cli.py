@@ -132,6 +132,16 @@ def test_stock_search_json_output():
     assert data == [{"id": 1, "name": "Milk"}]
 
 
+def test_json_wraps_the_text_of_a_command_without_data():
+    text = "Added 2 Pack of 'Käse'.\nNow in stock: 3"
+    with (
+        patch("grocy_mcp.cli.app.stock_add", new_callable=AsyncMock, return_value=text),
+        patch("grocy_mcp.cli.app._client"),
+    ):
+        result = runner.invoke(app, ["--json", "stock", "add", "Käse", "2"])
+    assert (result.exit_code, json.loads(result.stdout)) == (0, {"result": text})
+
+
 def test_recipe_details_json_output():
     """--json recipe details should return recipe data with ingredients."""
     with patch("grocy_mcp.cli.app.resolve_recipe", new_callable=AsyncMock) as mock_resolve:
@@ -315,6 +325,56 @@ def test_cli_error_json_mode():
 
     data = json.loads(result.output)
     assert "error" in data
+
+
+def _shown_error(args: list[str], exit_code: int = 1) -> str:
+    """The error of a failing command: one line on stderr, and with `--json` an object on stdout."""
+    text, as_json = runner.invoke(app, args), runner.invoke(app, ["--json", *args])
+    assert (text.exit_code, as_json.exit_code) == (exit_code, exit_code)
+    assert (text.stdout, as_json.stderr) == ("", "")
+    message = json.loads(as_json.stdout)["error"]
+    assert text.stderr == f"Error: {message}\n"
+    return message
+
+
+@pytest.fixture
+def no_config(monkeypatch, tmp_path):
+    """No Grocy is configured; returns the folder the config file would be in."""
+    monkeypatch.setattr("grocy_mcp.config.user_config_dir", lambda name: str(tmp_path))
+    for name in ("GROCY_URL", "GROCY_API_KEY", "GROCY_API_KEY_FILE"):
+        monkeypatch.delenv(name, raising=False)
+    return tmp_path
+
+
+@pytest.mark.parametrize(
+    ("config", "said"),
+    [
+        (None, "Grocy URL not configured"),
+        (b'[grocy]\nurl = "http://grocy.test"', "API key not configured"),
+        (b"[grocy\n", "is not valid TOML"),
+        (b'[grocy]\nurl = "http://a:b"', "URL is not valid"),
+    ],
+)
+def test_an_unusable_configuration_is_one_error(no_config, config, said):
+    if config is not None:
+        (no_config / "config.toml").write_bytes(config)
+    assert said in _shown_error(["stock", "overview"])
+
+
+def test_a_local_file_that_cannot_be_read_or_written_is_one_error(
+    monkeypatch, tmp_path, base_url, api_key, mock_api
+):
+    monkeypatch.setattr("grocy_mcp.cli.app._client", lambda: GrocyClient(base_url, api_key))
+    missing = str(tmp_path / "none" / "a.png")
+    upload = ["file", "upload", "productpictures", "a.png", missing]
+    assert f"Cannot read '{missing}'" in _shown_error(upload)
+    mock_api.get(url__regex="/files/productpictures/").respond(200, content=b"png")
+    download = ["file", "download", "productpictures", "a.png", "--output", missing]
+    assert f"Cannot write '{missing}'" in _shown_error(download)
+
+
+def test_an_argument_that_is_not_json_is_one_error_with_exit_code_2():
+    assert "invalid JSON for data" in _shown_error(["entity", "create", "products", "{bad"], 2)
 
 
 def test_cli_task_list_command():

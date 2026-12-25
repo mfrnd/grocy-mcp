@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `workflow_stock_intake_preview` gave the label "milk" the status `matched`, and an agent could
   add the wrong product to stock. The status is `ambiguous` now, with the product as the only
   candidate, for the user to confirm. Exact names and barcodes match as before
+- **Breaking: `grocy --json` prints JSON for every command**: about half of the commands, such as
+  `stock add`, `stock info` and `recipe consume`, ignored `--json` and printed their text. They now
+  print it as `{"result": "<text>"}`, the shape in which the MCP tools of the same names give it as
+  structured output. A script that reads the text of such a command takes it from `result`, or
+  leaves out `--json`. The commands that printed data print the same as before
 
 ### Fixed
 
@@ -66,6 +71,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or nothing. The data of the last two has a `product_name` next to `recipe_name`
 - **`grocy calendar summary` names the batteries**, which it listed by ID only, and no longer says
   "due None" for a task without a due date
+- **A refused MCP tool call is no longer logged as a crash**: a call that a tool refuses, such as
+  one for a name that no product has, wrote a traceback of dozens of lines to the server's log. It
+  now writes one line, which names the tool, and the reply is the reason alone, without
+  "Error calling tool '...':" before it. The same goes for a configuration that breaks while the
+  server runs, such as a key file that is gone. An unexpected error, which is a bug, keeps its
+  traceback and that prefix. With `FASTMCP_MASK_ERROR_DETAILS=true` the reason of a refusal reaches
+  the client now, too
+- **FastMCP 4.2.9 is the oldest version allowed** (before: 3.2.0): with many older ones the server
+  did not start with `--allowed-hosts`, or did not check the `Host` header as documented. The
+  container image already has it
+- **`grocy` says in one line what is wrong with its configuration or a local file**: without a Grocy
+  URL or API key, with a URL or a config file that is not valid, and when `grocy file upload` could
+  not read its file or `grocy file download` not write to `--output`, it printed a Python traceback
+  of about 100 lines, also with `--json`. It now prints one `Error: ...` line, or
+  `{"error": "..."}` with `--json`, and still ends with exit code 1. An argument that should be JSON
+  and is not also follows `--json` now, with exit code 2 as before
+- **`grocy-mcp` says in one line what is wrong with the URL or the config file**: a URL such as
+  `http://host:port`, a config file that cannot be read and one in which `grocy` is not a table
+  ended its start with a traceback, and the line about a file that is not valid TOML did not name
+  the file. Both commands refuse a URL without `http://` or `https://`, without a host or with
+  a space in its host before they connect
+- **A password in the Grocy URL no longer gets into the log**: with `http://user:password@host`,
+  `grocy-mcp` logged the whole URL at every start with `--auth passthrough`, and otherwise when the
+  check of the API key failed. It now leaves out the user name and the password
+- **Tool descriptions and help texts say what applies to every Grocy**: `stock_search` said that
+  product names are in English and named the userfields of one household, and so did the examples of
+  `product_list`, `product_create` and `entity_set_userfields`. They now say in general words what
+  the parameters do, such as what `include_userfields` finds
+- **Tool descriptions and help texts leave out nothing a caller needs**:
+  `workflow_match_products_preview` and `workflow_stock_intake_preview` name the fields an item
+  takes (`label`, `quantity`, `unit_text`, `barcode` and `note`), where a guessed one such as `name`
+  is refused. What `workflow_meal_plan_shopping_preview` returns is part of its description; it
+  never reached an MCP client, and the command had it in the help of `--list-id`.
+  `grocy stock --help` shows the whole first sentence of `edit-entry`
 
 ## [0.7.0] - 2026-12-25
 

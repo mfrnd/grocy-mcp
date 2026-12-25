@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import os
+import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import httpx
 from platformdirs import user_config_dir
+
+from grocy_mcp.exceptions import GrocyConfigError
 
 
 @dataclass(frozen=True)
@@ -21,11 +25,58 @@ class Config:
 
 def _load_toml() -> dict:
     config_path = Path(user_config_dir("grocy-mcp")) / "config.toml"
-    if config_path.exists():
+    try:
+        if not config_path.exists():
+            return {}
         with open(config_path, "rb") as f:
-            data = tomllib.load(f)
-        return data.get("grocy", {})
-    return {}
+            table = tomllib.load(f).get("grocy", {})
+    except tomllib.TOMLDecodeError as e:
+        # only the place: the parser's own words can quote the file, which holds the key
+        place = re.search(r" \(at [^()]*\)$", str(e))
+        raise GrocyConfigError(
+            f"The config file {config_path} is not valid TOML{place[0] if place else ''}."
+        ) from None
+    except (OSError, UnicodeDecodeError) as e:
+        raise GrocyConfigError(
+            f"The config file {config_path} cannot be read: {type(e).__name__}."
+        ) from None
+    if not isinstance(table, dict):
+        raise GrocyConfigError(
+            f"In the config file {config_path}, grocy must be a table: a line [grocy] with url and "
+            "api_key below it."
+        )
+    return table
+
+
+def _checked_url(value: object) -> str:
+    """The configured Grocy URL without spaces around it or a slash at its end.
+
+    The errors do not quote it: a URL can hold a password, and a mistaken one the API key.
+    """
+    if not value:
+        raise GrocyConfigError(
+            "Grocy URL not configured. Set the GROCY_URL environment variable "
+            "or add url to the config file."
+        )
+    text = str(value).strip()
+    try:
+        url = httpx.URL(text)
+        # httpx escapes what a host name cannot hold; only an IPv6 address may have a "%"
+        host_ok = bool(url.host) and ("%" not in url.host or ":" in url.host)
+        valid = url.scheme in ("http", "https") and host_ok
+    except httpx.InvalidURL:
+        valid = False
+    if not valid:
+        raise GrocyConfigError(
+            "The Grocy URL is not valid. It takes http:// or https://, a host and, where needed, a "
+            "port number and a path, such as https://grocy.example.com or http://192.168.1.5:9283."
+        )
+    return text.rstrip("/")
+
+
+def url_to_show(url: str) -> str:
+    """A configured URL for a log line or an error, without the user name and password in it."""
+    return str(httpx.URL(url).copy_with(userinfo=b""))
 
 
 def _key_from_env() -> tuple[str, str] | None:
@@ -33,7 +84,9 @@ def _key_from_env() -> tuple[str, str] | None:
     key = os.environ.get("GROCY_API_KEY")
     path = os.environ.get("GROCY_API_KEY_FILE")
     if key and path:
-        raise ValueError("Both GROCY_API_KEY and GROCY_API_KEY_FILE are set. Set only one of them.")
+        raise GrocyConfigError(
+            "Both GROCY_API_KEY and GROCY_API_KEY_FILE are set. Set only one of them."
+        )
     if key:
         return key, "GROCY_API_KEY"
     if not path:
@@ -42,13 +95,13 @@ def _key_from_env() -> tuple[str, str] | None:
         text = Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as e:
         # the error names the variable and the kind of failure, never the file's content
-        raise ValueError(
+        raise GrocyConfigError(
             f"GROCY_API_KEY_FILE cannot be read: {type(e).__name__}. It must name a file that "
             "holds only the API key."
         ) from None
     key = text.rstrip("\r\n")
     if not key.strip():
-        raise ValueError("GROCY_API_KEY_FILE names an empty file. It must hold the API key.")
+        raise GrocyConfigError("GROCY_API_KEY_FILE names an empty file. It must hold the API key.")
     return key, "GROCY_API_KEY_FILE"
 
 
@@ -56,15 +109,9 @@ def load_url(url: str | None = None) -> str:
     """The Grocy URL alone, for a server that holds no key (`--auth passthrough`).
 
     Raises:
-        ValueError: No URL is configured.
+        GrocyConfigError: No URL is configured, or not a valid one.
     """
-    resolved = url or os.environ.get("GROCY_URL") or _load_toml().get("url")
-    if not resolved:
-        raise ValueError(
-            "Grocy URL not configured. Set the GROCY_URL environment variable "
-            "or add url to the config file."
-        )
-    return resolved.rstrip("/")
+    return _checked_url(url or os.environ.get("GROCY_URL") or _load_toml().get("url"))
 
 
 def configured_key_sources() -> list[str]:
@@ -87,17 +134,12 @@ def load_config(
     used.
 
     Raises:
-        ValueError: The URL or the key is missing, or the key's environment variables are not
-            usable. The message never contains the key.
+        GrocyConfigError: The URL, the key, its environment variables or the config file is
+            missing or not usable. The message never contains the key.
     """
     toml = _load_toml()
 
-    resolved_url = url or os.environ.get("GROCY_URL") or toml.get("url")
-    if not resolved_url:
-        raise ValueError(
-            "Grocy URL not configured. Set the GROCY_URL environment variable "
-            "or add url to the config file."
-        )
+    resolved_url = _checked_url(url or os.environ.get("GROCY_URL") or toml.get("url"))
 
     found: tuple[str, str] | None
     if api_key:
@@ -107,9 +149,9 @@ def load_config(
         if found is None and toml.get("api_key"):
             found = str(toml["api_key"]), "config file"
     if found is None:
-        raise ValueError(
+        raise GrocyConfigError(
             "Grocy API key not configured. Set the GROCY_API_KEY or GROCY_API_KEY_FILE "
             "environment variable, or add api_key to the config file."
         )
 
-    return Config(url=resolved_url.rstrip("/"), api_key=found[0], key_source=found[1])
+    return Config(url=resolved_url, api_key=found[0], key_source=found[1])

@@ -16,7 +16,7 @@ config folder keep the original's names.
 ## Tech Stack
 
 - **Language**: Python 3.12 to 3.15
-- **MCP Framework**: FastMCP (>=3.2.0)
+- **MCP Framework**: FastMCP (>=4.2.9)
 - **HTTP Client**: httpx (async)
 - **CLI Framework**: Typer
 - **Data Validation**: Pydantic v2
@@ -83,7 +83,7 @@ besides the change.
 
 **Dual interface, shared core logic:**
 
-1. **`core/`** — Shared business logic modules. Each function takes a `GrocyClient` and usually returns formatted human-readable text for both CLI and MCP use. Some CLI `--json` paths call the client layer directly or compose structured data in the CLI.
+1. **`core/`** — Shared business logic modules. Each function takes a `GrocyClient` and usually returns formatted human-readable text for both CLI and MCP use. Some CLI `--json` paths call the client layer directly or compose structured data in the CLI; a command without one prints its text as `{"result": ...}`.
 2. **`mcp/server.py`** — FastMCP tool definitions that call into `core/` modules. Each tool creates a `GrocyClient` from config, calls core logic, and formats the response as a string.
 3. **`cli/app.py`** — Typer commands that call into `core/` modules. Same pattern: create client, call core, print output.
 4. **`client.py`** — Async HTTP wrapper over the Grocy REST API with retry logic and error mapping.
@@ -144,11 +144,14 @@ reached through the generic entity tools.
   parameter's `Args` entry, so a change to one is made to the other. A parameter named in the text
   is marked `` `from_location` `` in the tool and spelt `--from-location` (an argument `NEW_AMOUNT`)
   in the CLI. They differ only where the interfaces do: a repeatable option, an on/off pair such as
-  `--open/--no-open`, a CLI default of its own, and advice to an agent about asking the user
+  `--open/--no-open`, a CLI default of its own, and advice to an agent about asking the user;
+  `tests/test_help_texts.py` compares them and lists what may differ, with the reason
 
 ### Error Handling
 - Custom exception hierarchy rooted at `GrocyError` in `exceptions.py`
-- Subtypes: `GrocyAuthError`, `GrocyValidationError`, `GrocyNotFoundError`, `GrocyServerError`, `GrocyResolveError`, `GrocyVersionError`
+- Subtypes: `GrocyAuthError`, `GrocyValidationError`, `GrocyNotFoundError`, `GrocyServerError`, `GrocyResolveError`, `GrocyConfigError`, `GrocyVersionError`
+- `@tool` passes a `GrocyError` on as FastMCP's `ToolError` with the same text, which logs one line;
+  any other exception counts as a bug and logs its traceback, so raise a `GrocyError` to refuse
 - A tool that needs a newer Grocy than the oldest supported one (`docs/compatibility.md`) calls
   `client.require_version("X.Y.Z", "Doing this")` before that endpoint and names the minimum in
   its description ("requires Grocy X.Y.Z or newer")

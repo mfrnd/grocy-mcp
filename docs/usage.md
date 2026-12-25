@@ -197,11 +197,22 @@ grocy system ...
 grocy entity ...
 ```
 
-`grocy --help` and `grocy <group> --help` list every command. `--json`, given before the group,
-switches the list, view and report commands to machine-readable output. `--url` and `--api-key`
-override the configured Grocy for one call. `--best-match` takes, for a name that matches nothing
-exactly, the one candidate that holds it as whole words or is it with a typo, instead of
-refusing it, and says which on stderr:
+`grocy --help` and `grocy <group> --help` list every command.
+
+`--json`, given before the group, makes every command print one JSON value on stdout:
+
+- the data, for a command that has some, such as the lists, the reports and the workflow commands
+- `{"result": "<text>"}` for a command that only has text, such as `stock add`, `stock info` or
+  `recipe consume-preview`, with the text it prints without `--json`
+- `{"error": "<text>"}` for an error, with exit code 1, or 2 when an argument that should be JSON is
+  not. A wrong option or a missing argument is still reported as text on stderr, with exit code 2.
+
+`product create` that finds similar products and creates nothing prints them as data, with
+`"created": false` and exit code 1.
+
+`--url` and `--api-key` override the configured Grocy for one call. `--best-match` takes, for a name
+that matches nothing exactly, the one candidate that holds it as whole words or is it with a typo,
+instead of refusing it, and says which on stderr:
 
 ```bash
 grocy --best-match stock consume tomatos 2
@@ -221,7 +232,7 @@ grocy stock transfer Beef 1 Fridge --entry-id 24
 grocy stock levels --product-group Dairy
 grocy stock by-location --freezer-only
 grocy stock usage-stats Milk --days 30
-grocy stock search hakket --include-userfields
+grocy stock search smoked --include-userfields
 grocy stock edit-entry 24 --price 2.5 --best-before-date 2026-12-31
 grocy stock undo 512
 grocy stock undo 512 --whole-transaction
@@ -264,5 +275,5 @@ grocy --json discover candidates products milk
 grocy entity list stock_log --query product_id=12 --query 'amount>1' --order id:desc --limit 10
 grocy --json entity details product_barcodes 3
 grocy entity update locations 3 '{"description":"Top shelf"}'
-grocy entity set-userfields products 12 '{"ai_notes":"Prefer paprika"}'
+grocy entity set-userfields products 12 '{"notes":"Prefer paprika"}'
 ```

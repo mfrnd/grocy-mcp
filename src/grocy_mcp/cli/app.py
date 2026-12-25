@@ -6,7 +6,7 @@ import asyncio
 import base64
 import json
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, NoReturn
 
 import typer
 
@@ -252,39 +252,36 @@ def _run(coro):
         return asyncio.run(coro)
 
 
-def _exec(coro) -> None:
-    """Run the coroutine, print the result, and catch GrocyError."""
-    try:
-        result = _run(coro)
-        typer.echo(result)
-    except GrocyError as e:
-        if _output_json:
-            typer.echo(json.dumps({"error": str(e)}))
-        else:
-            typer.echo(f"Error: {e}", err=True)
-        raise typer.Exit(1)
+def _fail(message: str, exit_code: int = 1) -> NoReturn:
+    """Print an error, on stderr or with `--json` as `{"error": ...}` on stdout, and exit."""
+    if _output_json:
+        typer.echo(json.dumps({"error": message}))
+    else:
+        typer.echo(f"Error: {message}", err=True)
+    raise typer.Exit(exit_code)
 
 
 def _run_or_exit(coro):
-    """Run the coroutine and return its result; a GrocyError is reported as `_exec` does."""
+    """Run the coroutine and return its result; a GrocyError ends the command with `_fail`."""
     try:
         return _run(coro)
     except GrocyError as e:
-        if _output_json:
-            typer.echo(json.dumps({"error": str(e)}))
-        else:
-            typer.echo(f"Error: {e}", err=True)
-        raise typer.Exit(1) from None
+        _fail(str(e))
+
+
+def _exec(coro) -> None:
+    """Run the coroutine and print the text it returns.
+
+    With `--json`, for a command without data of its own to print, the text is `{"result": ...}`,
+    as FastMCP gives the text of the same tool as structured output.
+    """
+    text = _run_or_exit(coro)
+    typer.echo(json.dumps({"result": text}) if _output_json else text)
 
 
 def _exec_json(coro) -> None:
     """Run the coroutine and print the result as a JSON string."""
-    try:
-        result = _run(coro)
-        typer.echo(json.dumps(result, default=str))
-    except GrocyError as e:
-        typer.echo(json.dumps({"error": str(e)}))
-        raise typer.Exit(1)
+    typer.echo(json.dumps(_run_or_exit(coro), default=str))
 
 
 def _client() -> GrocyClient:
@@ -311,18 +308,25 @@ def _parse_json(value: str, label: str) -> dict | list:
     try:
         return json.loads(value)
     except json.JSONDecodeError as e:
-        typer.echo(f"Error: invalid JSON for {label}: {e}", err=True)
-        raise typer.Exit(2) from e
+        _fail(f"invalid JSON for {label}: {e}", exit_code=2)
 
 
 def _read_file_base64(path: str) -> str:
     """Read a local file and return base64 content."""
-    return base64.b64encode(Path(path).read_bytes()).decode("ascii")
+    try:
+        content = Path(path).read_bytes()
+    except OSError as e:
+        _fail(f"Cannot read '{path}': {e.strerror or e}")
+    return base64.b64encode(content).decode("ascii")
 
 
 def _write_downloaded_file(output: str, content_base64: str) -> None:
     """Write a base64 payload to disk."""
-    Path(output).write_bytes(base64.b64decode(content_base64.encode("ascii")))
+    content = base64.b64decode(content_base64.encode("ascii"))
+    try:
+        Path(output).write_bytes(content)
+    except OSError as e:
+        _fail(f"Cannot write '{output}': {e.strerror or e}")
 
 
 async def _recipe_details_json(client: GrocyClient, recipe: str) -> dict:
@@ -384,7 +388,10 @@ def main_callback(
         help="Grocy API key. Without it, GROCY_API_KEY, GROCY_API_KEY_FILE or the config file.",
     ),
     output_json: bool = typer.Option(
-        False, "--json", help="Output raw JSON instead of formatted text."
+        False,
+        "--json",
+        help="Print one JSON value instead of text: the command's data, or "
+        '{"result": "<text>"} where it only has text. An error is {"error": "<text>"}.',
     ),
     use_best_match: bool = typer.Option(
         False,
@@ -859,9 +866,9 @@ def cmd_stock_edit_entry(
         None, "--open/--no-open", help="--open marks the entry as opened, --no-open as unopened."
     ),
 ) -> None:
-    """Correct one stock entry: amount, best-before date, price, purchase date, location
+    """Correct one stock entry: amount, dates, price, location or opened state.
 
-    or opened state. This rewrites stock history.
+    This rewrites stock history.
 
     Only the fields given change. Find entry IDs with stock_entries. To remove stock use
     stock_consume; to reverse a booking use stock_undo. In the MCP server the edit is
@@ -887,7 +894,7 @@ def cmd_stock_undo(
     whole_transaction: bool = typer.Option(
         False,
         "--whole-transaction",
-        help="Also undo the other bookings of the same transaction.",
+        help="Also undo the other bookings of the same transaction (default false).",
     ),
 ) -> None:
     """Reverse a stock booking, e.g. an add or consume made by mistake.
@@ -1108,10 +1115,10 @@ def cmd_stock_search(
     product name. For a direct barcode lookup with stock details, use stock_barcode
     instead.
 
-    Product names are in English; household-language terms (e.g. Danish "hakket") live
-    in userfields such as ai_notes and the store link. With --include-userfields it
-    matches the query against those too (case-insensitive, URL-encoded text such as
-    %C3%B8 is decoded); matching products say which userfield matched.
+    With --include-userfields it also finds products by what is written in their userfields,
+    such as a note, the name in another language or a link to a store. Upper and lower case
+    count as the same there, and URL-encoded text, as in a link, is decoded. Products found
+    that way say which userfield matched.
     """
     if _output_json:
 
@@ -1243,7 +1250,7 @@ def cmd_shopping_list_add(
 ) -> None:
     """Add a product, or a free-text note-only line, to the shopping list.
 
-    For things that have no Grocy product (e.g. "Spinat 300 g (Tue)") leave out
+    For things that have no Grocy product (e.g. "Spinach 300 g (Tue)") leave out
     PRODUCT and give only --note. The reply contains the new item ID. With
     --skip-if-present nothing is added when the product (or an identical note) is
     already on the list, and the reply says which item matched.
@@ -1836,7 +1843,7 @@ def cmd_product_list(
             "--field",
             "-f",
             help=(
-                "Key to keep, repeatable, e.g. --field id --field userfields.bilkatogo_ids. All "
+                "Key to keep, repeatable, e.g. --field id --field userfields.shop_ids. All "
                 "keys are returned when none is given."
             ),
         ),
@@ -1847,7 +1854,7 @@ def cmd_product_list(
             "--userfield-set",
             help=(
                 "Userfield that must not be empty, repeatable: --userfield-set "
-                "bilkatogo_ids returns only products that have that value."
+                "shop_ids returns only products that have that value."
             ),
         ),
     ] = None,
@@ -1857,7 +1864,7 @@ def cmd_product_list(
             "--userfield-match",
             help=(
                 "NAME=VALUE, repeatable: VALUE must equal one of the comma-separated tokens of the"
-                " userfield (whitespace trimmed, case-insensitive). bilkatogo_ids=19753 finds the "
+                " userfield (whitespace trimmed, case-insensitive). shop_ids=19753 finds the "
                 'product with "19753,41377" or "19856, 19753" but not "119753".'
             ),
         ),
@@ -1868,15 +1875,15 @@ def cmd_product_list(
             "--userfield-contains",
             help=(
                 "NAME=TEXT, repeatable: case-insensitive substring match (URL-encoded values are "
-                "decoded), e.g. ai_notes=hakket."
+                "decoded), e.g. notes=smoked."
             ),
         ),
     ] = None,
 ) -> None:
     """List products with all their fields and userfields, filtered by userfield if asked.
 
-    Each product has a 'userfields' object (e.g. ai_notes, bilkatogo_ids, high_churn,
-    mealieId). Read-only.
+    Each product has a 'userfields' object with the values of the userfields defined in
+    Grocy; shop_ids and notes in the examples stand for any of them. Read-only.
     """
     match = _name_values(userfields_match, "--userfield-match")
     contains = _name_values(userfields_contains, "--userfield-contains")
@@ -1950,7 +1957,7 @@ def cmd_product_details(
 
 @product_app.command("create")
 def cmd_product_create(
-    name: str = typer.Argument(..., help='Product name (generic-first, e.g. "Milk, whole").'),
+    name: str = typer.Argument(..., help='Product name (e.g. "Milk, whole").'),
     stock_unit: str = typer.Option(
         ...,
         "--stock-unit",
@@ -1972,8 +1979,8 @@ def cmd_product_create(
         None,
         "--userfields",
         help=(
-            'Optional {userfield: value}, e.g. {"bilkatogo_ids": "19753", "ai_notes": "...", '
-            '"high_churn": 1}. A null value means "not known" and is skipped.'
+            'Optional {userfield: value}, e.g. {"shop_ids": "19753", "notes": "...", '
+            '"organic": 1}. A null value means "not known" and is skipped.'
         ),
     ),
     force: bool = typer.Option(
@@ -2093,10 +2100,10 @@ def cmd_product_merge(
 ) -> None:
     """Merge a duplicate product into another and delete the duplicate. This cannot be undone.
 
-    Before using it, ask the user which product to keep and show the output of merge-preview.
-    Grocy moves the stock, stock journal, barcodes, unit conversions, recipes, meal plan entries
-    and shopping list entries of PRODUCT_TO_REMOVE to PRODUCT_TO_KEEP and deletes
-    PRODUCT_TO_REMOVE with its settings and userfields; PRODUCT_TO_KEEP keeps its own.
+    Before using it, ask the user which product to keep and show the reply of
+    product_merge_preview. Grocy moves the stock, stock journal, barcodes, unit conversions,
+    recipes, meal plan entries and shopping list entries of PRODUCT_TO_REMOVE to PRODUCT_TO_KEEP
+    and deletes PRODUCT_TO_REMOVE with its settings and userfields; PRODUCT_TO_KEEP keeps its own.
 
     What Grocy would get wrong is refused before anything is changed, with what to change first:
     products with different stock units, unit conversions of PRODUCT_TO_REMOVE that could change
@@ -3121,32 +3128,25 @@ def cmd_file_download(
 
     The tool returns the content base64-encoded; the command writes it to a file.
     """
-    try:
 
-        async def _inner():
-            async with _client() as client:
-                return await file_download_data(
-                    client, group, file_name, force_picture, best_fit_width, best_fit_height
-                )
-
-        data = _run(_inner())
-        if output:
-            _write_downloaded_file(output, data["content_base64"])
-        if _output_json:
-            typer.echo(json.dumps(data))
-        elif output:
-            typer.echo(f"Downloaded file '{file_name}' from group '{group}' to {output}.")
-        else:
-            typer.echo(
-                f"Downloaded file '{file_name}' from group '{group}' "
-                f"({data.get('content_type') or 'application/octet-stream'})."
+    async def _inner():
+        async with _client() as client:
+            return await file_download_data(
+                client, group, file_name, force_picture, best_fit_width, best_fit_height
             )
-    except GrocyError as e:
-        if _output_json:
-            typer.echo(json.dumps({"error": str(e)}))
-        else:
-            typer.echo(f"Error: {e}", err=True)
-        raise typer.Exit(1)
+
+    data = _run_or_exit(_inner())
+    if output:
+        _write_downloaded_file(output, data["content_base64"])
+    if _output_json:
+        typer.echo(json.dumps(data))
+    elif output:
+        typer.echo(f"Downloaded file '{file_name}' from group '{group}' to {output}.")
+    else:
+        typer.echo(
+            f"Downloaded file '{file_name}' from group '{group}' "
+            f"({data.get('content_type') or 'application/octet-stream'})."
+        )
 
 
 @file_app.command("upload")
@@ -3443,11 +3443,14 @@ def cmd_entity_list(
     order: str | None = typer.Option(
         None,
         "--order",
-        help="Field to sort by, field or field:desc, e.g. row_created_timestamp:desc.",
+        help='Optional field to sort by, field or field:desc, e.g. "row_created_timestamp:desc".',
     ),
-    limit: int | None = typer.Option(None, "--limit", min=1, help="Most objects to list."),
+    limit: int | None = typer.Option(None, "--limit", min=1, help="Optional most objects to list."),
     offset: int | None = typer.Option(
-        None, "--offset", min=0, help="Number of objects to skip first, e.g. for the next page."
+        None,
+        "--offset",
+        min=0,
+        help="Optional number of objects to skip first, e.g. for the next page.",
     ),
 ) -> None:
     """List the objects of a Grocy entity type, all or those that meet conditions.
@@ -3461,10 +3464,10 @@ def cmd_entity_list(
     name, or the whole record where it has no name; entity_details shows one record in
     full.
 
-    A condition is field<op>value: = equal, != not equal, < > <= >= compare, ~ contains
-    (ignoring the case of A to Z), !~ does not contain, § matches a regular expression;
-    field=null finds the records where the field has no value. !=, !~, <, >, <= and >=
-    never match a field without a value (null); ask for field=null separately. Grocy
+    A condition is field<op>value: = equal, != not equal, <, >, <=, >= compare, ~
+    contains (ignoring the case of A to Z), !~ does not contain, § matches a regular
+    expression; field=null finds the records where the field has no value. !=, !~, <, >, <=
+    and >= never match a field without a value (null); ask for field=null separately. Grocy
     compares the value as text where a view computes the field, such as the amount of
     stock_current_locations, so amount>1 finds nothing there.
     """
@@ -3607,7 +3610,7 @@ def cmd_entity_set_userfields(
     data: str = typer.Argument(
         ...,
         help=(
-            'JSON object of userfield name -> value. Example: \'{"ai_notes": "Prefer paprika '
+            'JSON object of userfield name -> value. Example: \'{"notes": "Prefer paprika '
             "flavour\"}'."
         ),
     ),
@@ -3635,7 +3638,13 @@ def cmd_entity_set_userfields(
 def cmd_workflow_match_products_preview(
     items: str = typer.Argument(
         ...,
-        help="JSON array of normalized input items.",
+        help=(
+            "JSON array of items, each with label (what the item is called) and optionally "
+            "quantity (default 1), unit_text, barcode and note. An item with any other field is "
+            "refused. "
+            'Example: \'[{"label": "whole milk", "quantity": 2, "unit_text": "cartons", '
+            '"barcode": "5000112637922"}]\'.'
+        ),
     ),
 ) -> None:
     """Preview product matches for normalized external items.
@@ -3670,7 +3679,13 @@ def cmd_workflow_match_products_preview(
 def cmd_workflow_stock_intake_preview(
     items: str = typer.Argument(
         ...,
-        help="JSON array of normalized input items.",
+        help=(
+            "JSON array of items, each with label (what the item is called) and optionally "
+            "quantity (default 1), unit_text, barcode and note. An item with any other field is "
+            "refused. "
+            'Example: \'[{"label": "whole milk", "quantity": 2, "unit_text": "cartons", '
+            '"barcode": "5000112637922"}]\'.'
+        ),
     ),
 ) -> None:
     """Preview Grocy stock additions for normalized external items.
@@ -3851,14 +3866,7 @@ def cmd_workflow_meal_plan_shopping_preview(
     list_id: int = typer.Option(
         1,
         "--list-id",
-        help=(
-            "Shopping list the actions write to (default 1). Returns: `actions` (add a line, or "
-            "raise an open line), `products` with each product's needed, in_stock, held_back, "
-            "available, on_lists and to_buy amounts in its stock unit, `not_counted` with the "
-            "ingredients of each recipe that have no amount, as it has no base or desired "
-            "servings above 0 or a nested one no base servings above 0, and `warnings`, such as "
-            "meals planned at 1 serving."
-        ),
+        help="Shopping list the actions write to (default 1).",
     ),
 ) -> None:
     """Preview what the planned meals need beyond stock and the shopping lists; writes nothing.
@@ -3873,6 +3881,12 @@ def cmd_workflow_meal_plan_shopping_preview(
     stock, the parent's on what is left. A recipe's "do not check against the shopping list"
     setting does not apply. Show the actions to the user, then pass the confirmed ones to
     workflow_meal_plan_shopping_apply.
+
+    Returns actions (add a line, or raise an open line), products with each product's
+    needed, in_stock, held_back, available, on_lists and to_buy amounts in its stock
+    unit, not_counted with the ingredients of each recipe that have no amount, as it has
+    no base or desired servings above 0 or a nested one no base servings above 0, and
+    warnings, such as meals planned at 1 serving.
     """
 
     async def _preview():
