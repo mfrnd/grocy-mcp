@@ -359,6 +359,15 @@ class GrocyClient:
         resp = await self._request("POST", f"/stock/products/{product_id}/copy")
         return self._json(resp)["created_object_id"]
 
+    async def merge_products(self, keep_id: int, remove_id: int) -> None:
+        """Move the records of `remove_id` to `keep_id` and delete it, in one transaction.
+
+        Grocy works out the product's prices again after each booking it moves, so many bookings
+        take it long: about 8 seconds for 1000.
+        """
+        path = f"/stock/products/{keep_id}/merge/{remove_id}"
+        await self._request("POST", path, timeout=httpx.Timeout(10.0, read=300.0))
+
     async def update_userfields(self, entity: str, obj_id: int, data: dict) -> None:
         await self._request(
             "PUT", f"/userfields/{_path_name(entity, 'entity')}/{obj_id}", json=data

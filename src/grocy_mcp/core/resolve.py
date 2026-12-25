@@ -173,8 +173,12 @@ async def resolve_entity(
     entity: str,
     name_or_id: str,
     name_field: str = "name",
+    exact_only: bool = False,
 ) -> int:
-    """The ID of the item with this exact name or numeric ID, or a refusal with candidates."""
+    """The ID of the item with this exact name or numeric ID, or a refusal with candidates.
+
+    With `exact_only`, `--best-match` does not apply.
+    """
     query = name_or_id.strip()
     if is_numeric_id(query):
         return int(query)
@@ -197,7 +201,7 @@ async def resolve_entity(
     if not candidates:
         raise GrocyResolveError(f"No {singular} is named '{query}', and no name is like it.")
 
-    on_pick = _on_pick.get()
+    on_pick = None if exact_only else _on_pick.get()
     if on_pick is not None:
         key = name_key(query)
         plausible = [c for c in candidates if _plausible(c, key)]
@@ -220,8 +224,8 @@ async def resolve_entity(
     )
 
 
-async def resolve_product(client: GrocyClient, name_or_id: str) -> int:
-    return await resolve_entity(client, "products", name_or_id)
+async def resolve_product(client: GrocyClient, name_or_id: str, exact_only: bool = False) -> int:
+    return await resolve_entity(client, "products", name_or_id, exact_only=exact_only)
 
 
 async def resolve_recipe(client: GrocyClient, name_or_id: str) -> int:

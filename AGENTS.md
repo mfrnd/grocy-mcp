@@ -98,9 +98,10 @@ name resolves, compared after Unicode NFC, case folding and collapsing spaces. A
 raises `GrocyResolveError` with the closest candidates, ranked as `discover_candidates` ranks
 them (exact, prefix, word start, substring, close spelling); no tool acts on a guess. The
 CLI's `--best-match` takes the one candidate that holds the name as whole words or is the name
-with a typo, and says so on stderr. An MCP parameter or workflow field that takes a name or ID
-is typed `NameOrId` (`core/utils.py`), so an ID sent as a JSON number counts as its digits. Areas
-Grocy covers that have no first-class tools are reached through the generic entity tools.
+with a typo, and says so on stderr; a product merge, which cannot be undone, ignores it. An MCP
+parameter or workflow field that takes a name or ID is typed `NameOrId` (`core/utils.py`), so an ID
+sent as a JSON number counts as its digits. Areas Grocy covers that have no first-class tools are
+reached through the generic entity tools.
 
 **Config resolution order** (highest priority first):
 1. CLI arguments / function parameters

@@ -103,6 +103,17 @@ entity does not have or one named after a word of SQL, such as `group`.
 The lookup needs a plugin set as `STOCK_BARCODE_LOOKUP_PLUGIN` in Grocy's `config.php`, and a key
 whose user may edit master data.
 
+### "These two products are the same"
+
+1. Ask the user which product to keep; printed Grocycode labels of the other one and of its stock
+   entries stop working
+2. `product_merge_preview("Flour", "Flour 500g")` — what a merge would move to "Flour", and which
+   settings and userfields of "Flour 500g" it would delete; nothing is changed
+3. When it is refused, show the user what it asks to change first, such as the stock unit or the
+   unit conversions of the duplicate, make the change and ask for the preview again
+4. Show the preview to the user and ask whether to merge
+5. `product_merge("Flour", "Flour 500g")` — merge the second into the first; this cannot be undone
+
 Flows that start from a receipt or a photo are in [Workflows](./workflows.md).
 
 ## Times and time zones
@@ -194,6 +205,9 @@ grocy --best-match stock consume tomatos 2
 # Using "Tomatoes" (40) for "tomatos".
 ```
 
+A merge cannot be undone, so `product merge` and `product merge-preview` take exact names or IDs
+only, also with `--best-match`.
+
 ```bash
 # Stock and shopping
 grocy stock overview
@@ -215,6 +229,8 @@ grocy shopping-list add "Oat Milk" --amount 2 --list-id 2 --note "for breakfast"
 grocy product details "Milk, whole"
 grocy product create "Milk, whole" --stock-unit Pack --location Fridge --min-stock-amount 2
 grocy product copy "Milk, whole" --name "Oat milk"
+grocy product merge-preview "Milk, whole" "Whole milk 1L"
+grocy product merge "Milk, whole" "Whole milk 1L"
 grocy product barcode-lookup 5000112637922
 grocy product list --userfield-set shop_ids --field userfields.shop_ids
 
