@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+from collections import defaultdict
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
 
@@ -1292,23 +1293,66 @@ def _adds_stock(booking: dict) -> bool:
     return kind in ("purchase", "inventory-correction") and amount > 0
 
 
-async def _after_undo(client: GrocyClient, undone: list[dict]) -> list[str]:
+# The bookings whose undo puts stock back at a location, or opened stock back as unopened
+_PLACED = ("transfer_from", "transfer_to", "product-opened")
+
+
+def _place(entry: dict) -> tuple[int, bool]:
+    """The location ID of this `stock` row, and whether it is opened."""
+    return entry["location_id"], is_truthy_value(entry.get("open"))
+
+
+def _by_place(entries: list[dict]) -> defaultdict[tuple[int, bool], float]:
+    """The amount in these `stock` rows by location ID and whether it is opened."""
+    amounts: defaultdict[tuple[int, bool], float] = defaultdict(float)
+    for entry in entries:
+        amounts[_place(entry)] += float(entry["amount"])
+    return amounts
+
+
+def _should_be(before: list[dict], undone: list[dict]) -> defaultdict[tuple[int, bool], float]:
+    """What the stock rows `before` hold, by place, once these bookings of theirs are undone."""
+    amounts = _by_place(before)
+    taken: dict[bool, float] = {}  # by the undo of the last row, by opened state
+    for row in sorted(undone, key=lambda row: row["id"], reverse=True):
+        location, left = row["location_id"], float(row["amount"])
+        if row["transaction_type"] == "transfer_from":  # comes right after its transfer_to
+            for opened, amount in taken.items():
+                amounts[location, opened] += amount
+            continue
+        # Since the booking a part can be consumed, and what was moved can be opened. Grocy also
+        # leaves an opened date on what it put back unopened.
+        opening = row["transaction_type"] == "product-opened"
+        was_opened = bool(row.get("opened_date"))
+        for opened in (True,) if opening else (was_opened, not was_opened):
+            taken[opened] = min(left, max(amounts[location, opened], 0.0))
+            amounts[location, opened] -= taken[opened]
+            left -= taken[opened]
+        if opening:
+            amounts[location, False] += taken[True]
+    return amounts
+
+
+async def _after_undo(client: GrocyClient, undone: list[dict], before: list[dict]) -> list[str]:
     """What the undo of these `stock_log` rows did not bring back as it was.
 
     Grocy undoes the transfer of a whole stock entry by making a new one, without the location,
     which its database then puts at the product's default location, and without the opened state.
+    It looks for the entry to change by its `stock_id`, which parts of one entry share, so it can
+    also take an opened part for an unopened one. So the entries are compared with what the
+    bookings make of `before`, the `stock` rows of the products before the undo.
+
     To be called under the locks of the products. The undo is done by then, so a read that fails
     is no error.
     """
     try:
-        if len(undone) == 1 and undone[0].get("transaction_type") == "transfer_to":
-            # Grocy undid the booking of the source together with it
+        if len(undone) == 1 and undone[0].get("transaction_type") in _PLACED[:2]:
+            # Grocy undid the other booking of the transfer together with it
             pair = f"correlation_id={undone[0].get('correlation_id')}"
             undone = await client.get_objects("stock_log", pair)
-            undone = [row for row in undone if is_truthy_value(row.get("undone"))]
         groups: dict[str, list[dict]] = {}
-        for row in sorted(undone, key=lambda row: row["id"]):
-            if row.get("transaction_type") in ("transfer_from", "product-opened"):
+        for row in undone:
+            if row.get("transaction_type") in _PLACED:
                 groups.setdefault(row["stock_id"], []).append(row)
         if not groups:
             return []
@@ -1325,42 +1369,42 @@ async def _after_undo(client: GrocyClient, undone: list[dict]) -> list[str]:
             )
         ]
 
-    def place(row: dict) -> str:
-        return f"'{names.get(row['location_id'], '?')}' (ID {row['location_id']})"
+    def stock_at(amount: float, place: tuple[int, bool]) -> str:
+        location, opened = place
+        return (
+            f"{format_amount(amount)} {'opened' if opened else 'unopened'} at "
+            f"'{names.get(location, '?')}' (ID {location})"
+        )
 
     notes = []
     for stock_id, bookings in groups.items():
         now = [entry for entry in entries if entry["stock_id"] == stock_id]
-        here = {(entry["location_id"], is_truthy_value(entry.get("open"))) for entry in now}
-        negative = any(float(entry["amount"]) < -_AMOUNT_EPSILON for entry in now)
-        moved = [row for row in bookings if row["transaction_type"] == "transfer_from"]
-        # With its opening undone as well, an entry is rightly unopened
-        opened = [r["id"] for r in moved if r.get("opened_date") and len(moved) == len(bookings)]
-        if moved:
-            wrong = negative or any(
-                (row["location_id"], row["id"] in opened) not in here for row in moved
-            )
-        else:  # Grocy looks for the opened entry by its amount, which can miss it
-            wrong = any((row["location_id"], True) in here for row in bookings)
+        should_be = _should_be([row for row in before if row["stock_id"] == stock_id], bookings)
+        actual = _by_place(now)
+        wrong = any(
+            abs(should_be[place] - actual[place]) > _AMOUNT_EPSILON
+            for place in {*should_be, *actual}
+        )
         if not wrong:
             continue
-        before = [
-            f"booking {row['id']} {'took' if row in moved else 'opened'} "
-            f"{format_amount(abs(float(row['amount'])))}{' opened' if row['id'] in opened else ''} "
-            f"{'from' if row in moved else 'at'} {place(row)}"
-            for row in bookings
-        ]
-        after = [
-            f"stock entry {entry['id']} with {format_amount(float(entry['amount']))} "
-            f"{'opened' if is_truthy_value(entry.get('open')) else 'unopened'} at {place(entry)}"
-            for entry in now
-        ]
-        note = (
-            f"Grocy did not bring all back as it was: {', '.join(before)}. Now there is "
-            f"{', '.join(after) or 'nothing left of it'}. stock_edit_entry sets the location and "
-            "the opened state of an entry."
+        there_is = (
+            ", ".join(
+                f"stock entry {entry['id']} with " + stock_at(float(entry["amount"]), _place(entry))
+                for entry in now
+            )
+            or "nothing left of it"
         )
-        if negative:
+        wanted = ", ".join(
+            stock_at(amount, place)
+            for place, amount in should_be.items()
+            if abs(amount) > _AMOUNT_EPSILON
+        )
+        note = (
+            "Grocy did not bring all back as it was. By the bookings undone there should be "
+            f"{wanted or 'nothing'}, but there is {there_is}. stock_edit_entry sets the amount, "
+            "location and opened state of an entry."
+        )
+        if any(float(entry["amount"]) < -_AMOUNT_EPSILON for entry in now):
             note += (
                 " An amount is negative usually because stock was taken or opened there since the "
                 "transfer; the total of the product is right."
@@ -1398,11 +1442,17 @@ async def _undo_transaction(client: GrocyClient, booking: dict) -> str:
                 f"Nothing was undone: all bookings of the transaction of booking {booking_id} "
                 "are undone already."
             )
+        stock: list[dict] = []
+        for product_id in {
+            row["product_id"]
+            for row in todo
+            if _adds_stock(row) or row.get("transaction_type") in _PLACED
+        }:
+            stock += await client.get_objects("stock", f"product_id={product_id}")
         in_entry: dict[str, float] = {}
-        for product_id in {row["product_id"] for row in todo if _adds_stock(row)}:
-            for entry in await client.get_objects("stock", f"product_id={product_id}"):
-                left = in_entry.get(entry["stock_id"], 0)
-                in_entry[entry["stock_id"]] = left + float(entry.get("amount") or 0)
+        for entry in stock:
+            left = in_entry.get(entry["stock_id"], 0)
+            in_entry[entry["stock_id"]] = left + float(entry.get("amount") or 0)
         failure: GrocyValidationError | GrocyServerError | None = None
         undone = todo
         try:
@@ -1419,7 +1469,7 @@ async def _undo_transaction(client: GrocyClient, booking: dict) -> str:
                 ) from error
             done = {row["id"] for row in now if is_truthy_value(row.get("undone"))}
             undone = [row for row in todo if row["id"] in done]
-        left_wrong = await _after_undo(client, undone)
+        left_wrong = await _after_undo(client, undone, stock)
 
     def line(row: dict) -> str:
         name = names.get(row["product_id"]) or f"Product {row['product_id']}"
@@ -1499,17 +1549,20 @@ async def stock_undo(client: GrocyClient, booking_id: int, whole_transaction: bo
     amount = float(booking.get("amount") or 0)
     adds = _adds_stock(booking)
     removed = amount
+    before: list[dict] = []
     async with _product_lock(booking["product_id"]):
         if adds:
             entries = await client.get_objects("stock", f"stock_id={booking['stock_id']}")
             removed = sum(float(entry.get("amount") or 0) for entry in entries)
+        elif booking.get("transaction_type") in _PLACED:
+            before = await client.get_objects("stock", f"product_id={booking['product_id']}")
         try:
             await client.undo_booking(booking_id)
         except GrocyValidationError as e:
             raise GrocyValidationError(
                 f"Could not undo booking {booking_id}: it may already be undone ({e})."
             ) from e
-        left_wrong = await _after_undo(client, [booking])
+        left_wrong = await _after_undo(client, [booking], before)
     text = f"Undid booking {booking_id}."
     if abs(removed - amount) > _AMOUNT_EPSILON:
         text += (

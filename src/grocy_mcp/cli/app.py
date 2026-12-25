@@ -902,11 +902,12 @@ def cmd_stock_undo(
     consumed or split off by opening. The reply says so when the amount removed is not the
     booking's.
 
-    Undoing the transfer of a whole stock entry, also one that an opening made, brings it back
-    at the product's default location instead of where it was, and an opened one as unopened.
-    The reply then says what was taken from where and lists the entries as they are now, to be
-    corrected with stock_edit_entry. It does so too when an entry is left with a negative
-    amount, as stock was consumed since, or still opened after the undo of its opening.
+    Undoing the transfer of a whole stock entry, also one that an opening made, brings it back at
+    the product's default location instead of where it was, and an opened one as unopened. When an
+    entry is in several parts, or some of it was consumed or opened since, the undo of a transfer
+    or an opening can also change the wrong part, leave it opened or leave a negative amount. The
+    reply then says what there should be where and lists the entries as they are now, to be
+    corrected with stock_edit_entry.
 
     With --whole-transaction, every booking of the same transaction that is not undone yet
     is undone. One consume, transfer or opening can touch several stock entries, and a
