@@ -656,25 +656,22 @@ def create_mcp_server(
     @tool(READ_ONLY)
     async def stock_levels_tool(
         product_group: NameOrId | None = None,
-        high_churn: bool | None = None,
         location: NameOrId | None = None,
     ) -> list[dict]:
         """List all active products with their stock amount, including products at 0 stock.
 
         Unlike stock_overview, products that are out of stock are included with
         amount 0. Each row has product_id, name, amount (own stock), amount_aggregated
-        (own stock plus child products, for parent products), stock_unit, default_location,
-        product_group_id and high_churn.
+        (own stock plus child products, for parent products), stock_unit, default_location
+        and product_group_id.
 
         Args:
             product_group: Optional product group name or numeric ID to filter on.
-            high_churn: Optional: true keeps only products whose high_churn userfield is set,
-                        false only those where it is not.
             location: Optional location name or ID; keeps only products with stock there and
                       adds amount_in_location (their stock at that location).
         """
         async with _get_client() as client:
-            return await stock_levels_data(client, product_group, high_churn, location)
+            return await stock_levels_data(client, product_group, location)
 
     @tool(READ_ONLY)
     async def stock_by_location_tool(

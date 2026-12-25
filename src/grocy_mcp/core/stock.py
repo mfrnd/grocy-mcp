@@ -961,7 +961,6 @@ async def stock_open(client: GrocyClient, product: str, amount: float = 1.0) -> 
 async def stock_levels_data(
     client: GrocyClient,
     product_group: str | None = None,
-    high_churn: bool | None = None,
     location: str | None = None,
 ) -> list[dict]:
     """Return every active product with its stock amount, including products at 0 stock.
@@ -972,7 +971,6 @@ async def stock_levels_data(
     Args:
         client: Grocy client.
         product_group: Product group name or numeric ID to filter on.
-        high_churn: When set, keep only products whose ``high_churn`` userfield matches.
         location: Location name or ID; keeps only products with stock there and adds
             ``amount_in_location``.
     """
@@ -1011,9 +1009,6 @@ async def stock_levels_data(
             continue
         if in_location is not None and product["id"] not in in_location:
             continue
-        churn = is_truthy_value((product.get("userfields") or {}).get("high_churn"))
-        if high_churn is not None and churn != high_churn:
-            continue
         row = {
             "product_id": product["id"],
             "name": product.get("name"),
@@ -1022,7 +1017,6 @@ async def stock_levels_data(
             "stock_unit": units.get(product.get("qu_id_stock")),
             "default_location": locations.get(product.get("location_id")),
             "product_group_id": product.get("product_group_id"),
-            "high_churn": churn,
         }
         if in_location is not None:
             row["amount_in_location"] = tidy_amount(in_location[product["id"]])

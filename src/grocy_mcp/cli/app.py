@@ -675,14 +675,6 @@ def cmd_stock_levels(
     product_group: str | None = typer.Option(
         None, "--product-group", help="Optional product group name or numeric ID to filter on."
     ),
-    high_churn: bool | None = typer.Option(
-        None,
-        "--high-churn/--no-high-churn",
-        help=(
-            "--high-churn keeps only products whose high_churn userfield is set, --no-high-churn "
-            "only those where it is not."
-        ),
-    ),
     location: str | None = typer.Option(
         None,
         "--location",
@@ -696,13 +688,13 @@ def cmd_stock_levels(
 
     Unlike stock_overview, products that are out of stock are included with
     amount 0. Each row has product_id, name, amount (own stock), amount_aggregated
-    (own stock plus child products, for parent products), stock_unit, default_location,
-    product_group_id and high_churn.
+    (own stock plus child products, for parent products), stock_unit, default_location
+    and product_group_id.
     """
 
     async def _rows() -> list[dict]:
         async with _client() as client:
-            return await stock_levels_data(client, product_group, high_churn, location)
+            return await stock_levels_data(client, product_group, location)
 
     if _output_json:
         _exec_json(_rows())
