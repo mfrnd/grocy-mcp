@@ -20,7 +20,6 @@ def _env_flag(name: str, default: bool) -> bool:
 class TestbedConfig:
     root_dir: Path
     testbed_dir: Path
-    fixtures_dir: Path
     prompts_dir: Path
     scenarios_dir: Path
     seed_dir: Path
@@ -43,16 +42,16 @@ class TestbedConfig:
     @classmethod
     def from_env(cls) -> TestbedConfig:
         runtime_dir = TESTBED_DIR / "runtime"
+        port = os.environ.get("TESTBED_PORT") or "9283"  # as in compose.yaml
         return cls(
             root_dir=ROOT_DIR,
             testbed_dir=TESTBED_DIR,
-            fixtures_dir=TESTBED_DIR / "fixtures",
             prompts_dir=TESTBED_DIR / "prompts",
             scenarios_dir=TESTBED_DIR / "scenarios",
             seed_dir=TESTBED_DIR / "seed",
             runtime_dir=runtime_dir,
             reports_dir=runtime_dir / "reports",
-            grocy_base_url=os.environ.get("TESTBED_GROCY_BASE_URL", "http://127.0.0.1:9283"),
+            grocy_base_url=os.environ.get("TESTBED_GROCY_BASE_URL", f"http://127.0.0.1:{port}"),
             grocy_api_key=os.environ.get("TESTBED_GROCY_API_KEY", "testbed-demo-key"),
             grocy_image=os.environ.get("TESTBED_GROCY_IMAGE") or None,
             cli_bin=os.environ.get("TESTBED_GROCY_CLI", "grocy"),

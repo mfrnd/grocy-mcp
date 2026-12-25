@@ -76,7 +76,6 @@ from grocy_mcp.core.meal_plan import (
     meal_plan_remove,
     meal_plan_summary,
     meal_plan_summary_data,
-    workflow_meal_plan_shopping_apply_data,
     workflow_meal_plan_shopping_preview_data,
     workflow_meal_plan_shopping_preview_text,
 )
@@ -133,6 +132,7 @@ from grocy_mcp.core.shopping import (
     shopping_list_update,
     shopping_list_view,
 )
+from grocy_mcp.core.shopping_needs import workflow_meal_plan_shopping_apply_data
 from grocy_mcp.core.stock import (
     stock_add,
     stock_barcode,
@@ -303,12 +303,28 @@ def _description_length(value: str | None) -> DescriptionLength | None:
     )
 
 
-def _parse_json(value: str, label: str) -> dict | list:
+def _parse_json(value: str, label: str) -> object:
     """Parse a JSON string with a clear error on failure."""
     try:
         return json.loads(value)
     except json.JSONDecodeError as e:
         _fail(f"invalid JSON for {label}: {e}", exit_code=2)
+
+
+def _json_object(value: str, label: str) -> dict:
+    """The JSON object an argument holds; anything else ends the command, as in the MCP tools."""
+    parsed = _parse_json(value, label)
+    if not isinstance(parsed, dict):
+        _fail(f"{label} must be a JSON object", exit_code=2)
+    return parsed
+
+
+def _json_array(value: str, label: str) -> list[dict]:
+    """The JSON array of objects an argument holds, like `_json_object`."""
+    parsed = _parse_json(value, label)
+    if not isinstance(parsed, list) or not all(isinstance(item, dict) for item in parsed):
+        _fail(f"{label} must be a JSON array of objects", exit_code=2)
+    return parsed
 
 
 def _read_file_base64(path: str) -> str:
@@ -333,8 +349,7 @@ async def _recipe_details_json(client: GrocyClient, recipe: str) -> dict:
     """Return recipe details plus ingredient positions for JSON output."""
     recipe_id = await resolve_recipe(client, recipe)
     recipe_data = await client.get_recipe(recipe_id)
-    positions = await client.get_objects("recipes_pos")
-    recipe_data["ingredients"] = [p for p in positions if p.get("recipe_id") == recipe_id]
+    recipe_data["ingredients"] = await client.get_objects("recipes_pos", f"recipe_id={recipe_id}")
     return recipe_data
 
 
@@ -1272,7 +1287,7 @@ def cmd_shopping_list_update(
 
     Use shopping_list_view first to find the item_id.
     """
-    parsed = _parse_json(data, "data")
+    parsed = _json_object(data, "data")
 
     async def _inner():
         async with _client() as client:
@@ -1626,7 +1641,7 @@ def cmd_recipe_create(
     ] = "markdown",
 ) -> None:
     """Create a new recipe in Grocy."""
-    parsed = _parse_json(ingredients, "--ingredients")
+    parsed = _json_array(ingredients, "--ingredients")
 
     async def _inner():
         async with _client() as client:
@@ -1670,7 +1685,7 @@ def cmd_recipe_create_by_name(
     name or ID instead of only their ID. When one is not found, no recipe is created and the
     error lists the closest names.
     """
-    parsed = _parse_json(ingredients, "--ingredients")
+    parsed = _json_array(ingredients, "--ingredients")
 
     async def _inner():
         async with _client() as client:
@@ -1988,9 +2003,7 @@ def cmd_product_create(
     if any are found nothing is created and the candidates are returned: use one of
     them, or set --force.
     """
-    parsed = _parse_json(userfields, "--userfields") if userfields is not None else None
-    if parsed is not None and not isinstance(parsed, dict):
-        raise typer.BadParameter("a JSON object expected", param_hint="'--userfields'")
+    parsed = _json_object(userfields, "--userfields") if userfields is not None else None
 
     async def _inner() -> dict:
         async with _client() as client:
@@ -2667,7 +2680,7 @@ def cmd_catalog_create(
     ),
 ) -> None:
     """Create a record in a catalog entity, e.g. a product group or a unit."""
-    parsed = _parse_json(data, "data")
+    parsed = _json_object(data, "data")
 
     async def _inner():
         async with _client() as client:
@@ -2691,7 +2704,7 @@ def cmd_catalog_update(
     ),
 ) -> None:
     """Update a record in a catalog entity; only the fields given change."""
-    parsed = _parse_json(data, "data")
+    parsed = _json_object(data, "data")
 
     async def _inner():
         async with _client() as client:
@@ -3530,11 +3543,11 @@ def cmd_entity_create(
     Prefer the create command of the entity's own group where there is one, such as
     recipe_create or chore_create.
     """
-    parsed = _parse_json(data, "data")
+    parsed = _json_object(data, "data")
 
     async def _inner():
         async with _client() as client:
-            return await entity_create(client, entity, parsed or None)
+            return await entity_create(client, entity, parsed)
 
     _exec(_inner())
 
@@ -3563,7 +3576,7 @@ def cmd_entity_update(
     such as 'stock' (listed by entity_list) cannot be updated; use the stock_* tools for
     stock. A 'userfields' key is rejected: use entity_set_userfields for userfields.
     """
-    parsed = _parse_json(data, "data")
+    parsed = _json_object(data, "data")
 
     async def _inner():
         async with _client() as client:
@@ -3614,7 +3627,7 @@ def cmd_entity_set_userfields(
     Userfield names are passed without any 'userfield_' prefix. Only the userfields
     given in DATA change.
     """
-    parsed = _parse_json(data, "data")
+    parsed = _json_object(data, "data")
 
     async def _inner():
         async with _client() as client:
@@ -3650,7 +3663,7 @@ def cmd_workflow_match_products_preview(
     `ambiguous`, with the products as candidates to confirm with the user, also
     when there is only one.
     """
-    parsed_items = _parse_json(items, "items")
+    parsed_items = _json_array(items, "items")
     if _output_json:
 
         async def _inner():
@@ -3685,7 +3698,7 @@ def cmd_workflow_stock_intake_preview(
     This uses the same matching contract as workflow_match_products_preview,
     but is named for the common "I bought these groceries" workflow.
     """
-    parsed_items = _parse_json(items, "items")
+    parsed_items = _json_array(items, "items")
     if _output_json:
 
         async def _inner():
@@ -3721,7 +3734,7 @@ def cmd_workflow_stock_intake_apply(
     already added, which must not be sent again, and the items not attempted (positions
     counted from 0).
     """
-    parsed_items = _parse_json(items, "items")
+    parsed_items = _json_array(items, "items")
     if _output_json:
 
         async def _inner():
@@ -3763,7 +3776,7 @@ def cmd_workflow_stock_apply(
     true/false and a message or error, and applied_count/failed_count say exactly what
     was applied.
     """
-    parsed_actions = _parse_json(actions, "actions")
+    parsed_actions = _json_array(actions, "actions")
     if _output_json:
 
         async def _inner():
@@ -3795,7 +3808,7 @@ def cmd_workflow_shopping_reconcile_preview(
     Given confirmed Grocy product IDs for what was purchased, it proposes explicit
     shopping-item actions without applying them.
     """
-    parsed_items = _parse_json(items, "items")
+    parsed_items = _json_array(items, "items")
     if _output_json:
 
         async def _inner():
@@ -3828,7 +3841,7 @@ def cmd_workflow_shopping_reconcile_apply(
     actions already applied, which must not be sent again, and the actions not attempted
     (positions counted from 0).
     """
-    parsed_actions = _parse_json(actions, "actions")
+    parsed_actions = _json_array(actions, "actions")
     if _output_json:
 
         async def _inner():
@@ -3915,7 +3928,7 @@ def cmd_workflow_meal_plan_shopping_apply(
     already applied, which must not be sent again, and the actions not attempted
     (positions counted from 0).
     """
-    parsed_actions = _parse_json(actions, "actions")
+    parsed_actions = _json_array(actions, "actions")
 
     async def _apply():
         async with _client() as client:

@@ -85,12 +85,6 @@ async def test_entity_delete(mock_client):
     assert result
 
 
-async def test_entity_create_with_no_data_sends_an_empty_object(mock_client):
-    result = await entity_create(mock_client, "products")
-    mock_client.create_object.assert_called_once_with("products", {})
-    assert "42" in result
-
-
 async def test_entity_set_userfields(mock_client):
     result = await entity_set_userfields(
         mock_client, "products", 87, {"ai_notes": "Prefer paprika"}

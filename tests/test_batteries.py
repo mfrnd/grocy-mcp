@@ -59,25 +59,23 @@ async def test_a_battery_never_charged_is_not_called_unscheduled():
     assert "next_estimated_charge_time: unknown" in await battery_details(client, "1")
 
 
-async def test_battery_history_data_filters_and_sorts():
+async def test_battery_history_data_is_of_this_battery_and_newest_first():
     client = AsyncMock()
-    client.get_objects.side_effect = [
-        [{"id": 1, "name": "Remote battery"}],
-        [
-            {"id": 3, "battery_id": 1, "tracked_time": "2026-04-02 10:00:00"},
-            {"id": 2, "battery_id": 1, "tracked_time": "2026-04-01 10:00:00"},
-            {"id": 9, "battery_id": 2, "tracked_time": "2026-04-03 10:00:00"},
-        ],
+    client.get_named_objects.return_value = [{"id": 1, "name": "Remote battery"}]
+    client.get_objects.return_value = [
+        {"id": 2, "battery_id": 1, "tracked_time": "2026-04-01 10:00:00"},
+        {"id": 3, "battery_id": 1, "tracked_time": "2026-04-02 10:00:00"},
     ]
 
     result = await battery_history_data(client, "Remote battery")
 
     assert [cycle["id"] for cycle in result] == [3, 2]
+    client.get_objects.assert_awaited_once_with("battery_charge_cycles", "battery_id=1")
 
 
 async def test_battery_charge_sends_the_time_in_grocys_form():
     client = AsyncMock()
-    client.get_objects.return_value = [{"id": 1, "name": "Remote"}]
+    client.get_named_objects.return_value = [{"id": 1, "name": "Remote"}]
     client.get_time_zone.return_value = ZoneInfo("Europe/Berlin")
 
     await battery_charge(client, "Remote", "2026-12-20T17:00:00Z")

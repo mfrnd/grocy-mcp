@@ -1,5 +1,6 @@
 """Tests for GrocyClient."""
 
+import contextlib
 import json
 import ssl
 from datetime import UTC, datetime
@@ -12,12 +13,14 @@ from grocy_mcp.client import GrocyClient, parse_grocy_version
 from grocy_mcp.core.batteries import battery_update
 from grocy_mcp.core.equipment import equipment_update
 from grocy_mcp.core.recipes import recipe_update
-from grocy_mcp.core.reference_data import catalog_update
+from grocy_mcp.core.reference_data import catalog_create, catalog_update
+from grocy_mcp.core.resolve import resolve_product, resolve_recipe
 from grocy_mcp.core.shopping import shopping_list_update
-from grocy_mcp.core.system import entity_update
+from grocy_mcp.core.system import entity_create, entity_update
 from grocy_mcp.exceptions import (
     GrocyAuthError,
     GrocyNotFoundError,
+    GrocyResolveError,
     GrocyServerError,
     GrocyValidationError,
     GrocyVersionError,
@@ -31,7 +34,7 @@ async def client(base_url, api_key, mock_api):
 
 
 @pytest.mark.parametrize(
-    "update",
+    "write",
     [
         lambda c: battery_update(c, "1"),
         lambda c: equipment_update(c, "1"),
@@ -39,17 +42,19 @@ async def client(base_url, api_key, mock_api):
         lambda c: catalog_update(c, "product_groups", 1, {}),
         lambda c: entity_update(c, "chores", 1, {}),
         lambda c: shopping_list_update(c, 1, {}),
+        lambda c: catalog_create(c, "product_groups", {}),
+        lambda c: entity_create(c, "locations", {}),
     ],
 )
-async def test_an_update_without_a_field_is_refused_before_any_request(client, mock_api, update):
+async def test_a_write_without_a_field_is_refused_before_any_request(client, mock_api, write):
     with pytest.raises(GrocyValidationError, match="at least one field"):
-        await update(client)
+        await write(client)
     assert not mock_api.calls
 
 
 async def test_create_object(client, mock_api):
     mock_api.post("/objects/products").mock(
-        return_value=httpx.Response(200, json={"created_object_id": 5})
+        return_value=httpx.Response(200, json={"created_object_id": "5"})  # as Grocy sends it
     )
     result = await client.create_object("products", {"name": "Bread"})
     assert result == 5
@@ -95,8 +100,8 @@ async def test_validation_error(client, mock_api):
     mock_api.post("/objects/products").mock(
         return_value=httpx.Response(400, json={"error_message": "bad"})
     )
-    with pytest.raises(GrocyValidationError):
-        await client.create_object("products", {})
+    with pytest.raises(GrocyValidationError, match="bad"):
+        await client.create_object("products", {"name": "Milk"})
 
 
 async def test_not_found_error(client, mock_api):
@@ -253,7 +258,7 @@ async def test_non_transient_error_no_retry(client, mock_api):
     route = mock_api.post("/objects/products")
     route.mock(return_value=httpx.Response(400, json={"error": "bad"}))
     with pytest.raises(GrocyValidationError):
-        await client.create_object("products", {})
+        await client.create_object("products", {"name": "Milk"})
     assert route.call_count == 1  # no retry
 
 
@@ -311,6 +316,51 @@ async def test_recipes_leave_out_the_meal_plan_ones(client, mock_api):
         )
     )
     assert [r["id"] for r in await client.get_recipes()] == [1]
+    assert await resolve_recipe(client, "Pancakes") == 1
+    with pytest.raises(GrocyResolveError):
+        await resolve_recipe(client, "shadow")
+
+
+async def test_names_are_looked_up_in_a_table_read_once(client, mock_api):
+    products = mock_api.get("/objects/products").respond(
+        json=[{"id": 1, "name": "Milk"}, {"id": 2, "name": "Eggs"}]
+    )
+
+    assert await resolve_product(client, "Milk") == 1
+    assert await resolve_product(client, "Eggs") == 2
+    with pytest.raises(GrocyResolveError):
+        await resolve_product(client, "Flour")
+    assert products.call_count == 1
+
+
+@pytest.mark.parametrize("status", [200, 500])  # a write that failed may have been saved
+@pytest.mark.parametrize(
+    ("resolve", "entity", "write"),
+    [
+        (resolve_product, "products", lambda c: c.create_object("products", {"name": "New"})),
+        (resolve_product, "products", lambda c: c.update_object("products", 1, {"name": "New"})),
+        (resolve_product, "products", lambda c: c.delete_object("products", 1)),
+        (resolve_product, "products", lambda c: c.copy_product(1)),
+        (resolve_product, "products", lambda c: c.merge_products(2, 1)),
+        (resolve_recipe, "recipes", lambda c: c.copy_recipe(1)),
+    ],
+)
+async def test_a_name_is_looked_up_anew_after_a_write(
+    client, mock_api, resolve, entity, write, status
+):
+    table = mock_api.get(f"/objects/{entity}").respond(json=[{"id": 1, "name": "Old"}])
+    mock_api.route(method__in=["POST", "PUT", "DELETE"]).respond(
+        status, json={"created_object_id": "3"}
+    )
+    assert await resolve(client, "Old") == 1
+
+    with contextlib.suppress(GrocyServerError):
+        await write(client)
+    table.respond(json=[{"id": 3, "name": "New"}])
+
+    assert await resolve(client, "New") == 3
+    with pytest.raises(GrocyResolveError):
+        await resolve(client, "Old")
 
 
 async def test_clients_share_one_tls_context(base_url, api_key, monkeypatch):
@@ -360,7 +410,7 @@ async def test_add_shopping_list_item_without_product_sends_no_product_id(client
     route = mock_api.post("/objects/shopping_list").mock(
         return_value=httpx.Response(200, json={"created_object_id": "9"})
     )
-    assert await client.add_shopping_list_item(None, 1, 1, "Spinat") == "9"
+    assert await client.add_shopping_list_item(None, 1, 1, "Spinat") == 9
     assert json.loads(route.calls.last.request.content) == {
         "amount": 1,
         "shopping_list_id": 1,
@@ -538,8 +588,6 @@ async def test_a_saved_write_is_no_failure_when_only_the_automatic_shopping_list
     mock_api.get("/objects/products").respond(400)
     with pytest.raises(GrocyValidationError, match="The product was created"):
         await client.create_object("products", {"name": "Milk"})
-    with pytest.raises(GrocyValidationError, match="Shopping list does not exist"):
-        await client.create_object("products", {})  # Grocy creates nothing from no fields
 
 
 async def test_a_missing_shopping_list_stays_an_error_where_the_request_names_it(client, mock_api):
@@ -694,3 +742,14 @@ async def test_a_barcode_with_url_characters_is_looked_up_whole(base_url, api_ke
     async with GrocyClient(base_url, api_key) as client:
         await client.get_stock_by_barcode("a?b#c%")
     assert get.called
+
+
+async def test_a_list_and_a_chores_log_are_filtered_by_grocy(client, mock_api):
+    items = mock_api.get("/objects/shopping_list").respond(json=[])
+    executions = mock_api.get("/objects/chores_log").respond(json=[])
+
+    await client.get_shopping_list(2)
+    await client.get_chore_executions(3)
+
+    assert items.calls.last.request.url.params.get_list("query[]") == ["shopping_list_id=2"]
+    assert executions.calls.last.request.url.params.get_list("query[]") == ["chore_id=3"]

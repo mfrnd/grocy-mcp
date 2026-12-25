@@ -60,20 +60,6 @@ READ_ONLY_ENTITIES = {
     "permission_hierarchy",
 }
 
-NON_DELETABLE_ENTITIES = {
-    "stock_log",
-    "stock",
-    "stock_current_locations",
-    "chores_log",
-    "products_last_purchased",
-    "products_average_price",
-    "quantity_unit_conversions_resolved",
-    "recipes_pos_resolved",
-    "battery_charge_cycles",
-    "product_barcodes_view",
-    "permission_hierarchy",
-}
-
 
 @dataclass(frozen=True)
 class EntitySpec:
@@ -279,7 +265,8 @@ def _row_matches(item: dict[str, Any], query: str) -> bool:
     return False
 
 
-def _format_details(item: dict[str, Any]) -> str:
+def format_details(item: dict[str, Any]) -> str:
+    """The set fields of a record, one per line, its ID, name and description first."""
     ordered_fields = ["id", "name", "description"]
     seen = set(ordered_fields)
     lines: list[str] = []
@@ -335,7 +322,7 @@ async def catalog_details_data(client: GrocyClient, entity: str, obj_id: int) ->
 async def catalog_details(client: GrocyClient, entity: str, obj_id: int) -> str:
     spec = _require_catalog_entity(entity)
     item = await client.get_object(entity, obj_id)
-    return f"{spec.singular.title()} details:\n{_format_details(item)}"
+    return f"{spec.singular.title()} details:\n{format_details(item)}"
 
 
 async def catalog_create(client: GrocyClient, entity: str, data: dict) -> str:
@@ -424,7 +411,7 @@ async def discover_describe_data(client: GrocyClient, entity: str) -> dict:
         "description": spec.description if spec else "Generic Grocy entity.",
         "supports_create": entity not in READ_ONLY_ENTITIES,
         "supports_update": entity not in READ_ONLY_ENTITIES,
-        "supports_delete": entity not in NON_DELETABLE_ENTITIES,
+        "supports_delete": entity not in READ_ONLY_ENTITIES,
         "sample_fields": sample_fields,
         "preferred_name_fields": list(spec.name_fields) if spec else ["name"],
     }

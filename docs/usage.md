@@ -205,7 +205,8 @@ grocy entity ...
 - `{"result": "<text>"}` for a command that only has text, such as `stock add`, `stock info` or
   `recipe consume-preview`, with the text it prints without `--json`
 - `{"error": "<text>"}` for an error, with exit code 1, or 2 when an argument that should be JSON is
-  not. A wrong option or a missing argument is still reported as text on stderr, with exit code 2.
+  not, or is not the object or the array of objects that belongs there. A wrong option or a missing
+  argument is still reported as text on stderr, with exit code 2.
 
 `product create` that finds similar products and creates nothing prints them as data, with
 `"created": false` and exit code 1.

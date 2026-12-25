@@ -134,6 +134,7 @@ class GrocyClient:
             timeout=httpx.Timeout(connect=10.0, read=30.0, write=30.0, pool=10.0),
             verify=_tls_context(),
         )
+        self._named: dict[str, list[dict]] = {}  # see `get_named_objects`
 
     @property
     def instance(self) -> str:
@@ -337,20 +338,36 @@ class GrocyClient:
         )
         return self._json(resp)
 
+    async def get_named_objects(self, entity: str) -> list[dict]:
+        """The records a name is looked up among; of the recipes, those a person made.
+
+        They are read once and kept until this client writes to the entity: a client lives for one
+        tool call or command, which can look up many names. What has to be as it is in Grocy at
+        this moment is read with `get_objects`.
+        """
+        if entity not in self._named:
+            self._named[entity] = await (
+                self.get_recipes() if entity == "recipes" else self.get_objects(entity)
+            )
+        return self._named[entity]
+
     async def get_object(self, entity: str, obj_id: int) -> dict:
         resp = await self._request("GET", f"/objects/{_path_name(entity, 'entity')}/{obj_id}")
         return self._json(resp)
 
     async def create_object(self, entity: str, data: dict) -> int:
+        """Create a record and return its ID; without any field Grocy would create none."""
         _path_name(entity, "entity")
+        if not data:
+            raise GrocyValidationError("Give at least one field.")
         _require_plain_values(data)
+        self._named.pop(entity, None)
         try:
             resp = await self._request("POST", f"/objects/{entity}", json=data)
         except GrocyValidationError as e:
-            if entity != "products" or not data or NO_AUTO_LIST not in str(e):
+            if entity != "products" or NO_AUTO_LIST not in str(e):
                 raise
             # Grocy's answer lacks the new ID here; product names are unique, so this is it
-            # (an empty record creates nothing, though the list step runs, and is an error)
             try:
                 newest = await self.get_objects("products", order="id:desc", limit=1)
             except GrocyError:
@@ -362,7 +379,7 @@ class GrocyClient:
                 ) from e
             _log.warning("%s", _AUTO_LIST_HINT)
             return newest[0]["id"]
-        return self._json(resp)["created_object_id"]
+        return int(self._json(resp)["created_object_id"])  # Grocy sends it as a string
 
     async def update_object(self, entity: str, obj_id: int, data: dict) -> None:
         """Change the fields in `data`; without any it is refused, as Grocy would accept it."""
@@ -370,18 +387,21 @@ class GrocyClient:
         if not data:
             raise GrocyValidationError("Give at least one field to change.")
         _require_plain_values(data)
+        self._named.pop(entity, None)
         if entity == "products":
             await self._write("PUT", f"/objects/{entity}/{obj_id}", data)
         else:
             await self._request("PUT", f"/objects/{entity}/{obj_id}", json=data)
 
     async def delete_object(self, entity: str, obj_id: int) -> None:
+        self._named.pop(entity, None)
         await self._request("DELETE", f"/objects/{_path_name(entity, 'entity')}/{obj_id}")
 
     async def copy_product(self, product_id: int) -> int:
         """Copy a product's definition (Grocy 4.7.1+); returns the new product's ID."""
+        self._named.pop("products", None)
         resp = await self._request("POST", f"/stock/products/{product_id}/copy")
-        return self._json(resp)["created_object_id"]
+        return int(self._json(resp)["created_object_id"])
 
     async def merge_products(self, keep_id: int, remove_id: int) -> None:
         """Move the records of `remove_id` to `keep_id` and delete it, in one transaction.
@@ -389,6 +409,7 @@ class GrocyClient:
         Grocy works out the product's prices again after each booking it moves, so many bookings
         take it long: about 8 seconds for 1000.
         """
+        self._named.pop("products", None)
         path = f"/stock/products/{keep_id}/merge/{remove_id}"
         await self._request("POST", path, timeout=httpx.Timeout(10.0, read=300.0))
 
@@ -502,8 +523,7 @@ class GrocyClient:
     # --- Shopping Lists ---
 
     async def get_shopping_list(self, list_id: int = 1) -> list[dict]:
-        items = await self.get_objects("shopping_list")
-        return [i for i in items if i.get("shopping_list_id") == list_id]
+        return await self.get_objects("shopping_list", f"shopping_list_id={list_id}")
 
     async def add_shopping_list_item(
         self,
@@ -557,6 +577,7 @@ class GrocyClient:
 
     async def copy_recipe(self, recipe_id: int) -> int:
         """Copy a recipe, its ingredients and nested recipes; returns the new recipe's ID."""
+        self._named.pop("recipes", None)
         resp = await self._request("POST", f"/recipes/{recipe_id}/copy")
         return int(self._json(resp)["created_object_id"])
 
@@ -574,10 +595,6 @@ class GrocyClient:
         resp = await self._request("GET", "/chores")
         return self._json(resp)
 
-    async def get_chore(self, chore_id: int) -> dict:
-        resp = await self._request("GET", f"/chores/{chore_id}")
-        return self._json(resp)
-
     async def execute_chore(
         self, chore_id: int, done_by: int | None = None, tracked_time: str | None = None
     ) -> None:
@@ -589,8 +606,7 @@ class GrocyClient:
         await self._request("POST", f"/chores/{chore_id}/execute", json=data)
 
     async def get_chore_executions(self, chore_id: int) -> list[dict]:
-        all_execs = await self.get_objects("chores_log")
-        return [e for e in all_execs if e.get("chore_id") == chore_id]
+        return await self.get_objects("chores_log", f"chore_id={chore_id}")
 
     async def undo_chore_execution(self, execution_id: int) -> None:
         await self._request("POST", f"/chores/executions/{execution_id}/undo")

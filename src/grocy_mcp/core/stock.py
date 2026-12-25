@@ -13,8 +13,6 @@ from grocy_mcp.core.locks import keyed_lock, new_registry
 from grocy_mcp.core.products import (
     ChildStock,
     child_stock,
-    is_reference_set,
-    is_truthy_value,
     other_unit_note,
     split_amounts,
     userfield_contains,
@@ -31,6 +29,8 @@ from grocy_mcp.core.utils import (
     format_amount,
     format_due_date,
     is_iso_date,
+    is_reference_set,
+    is_truthy_value,
     tidy_amount,
     zero_rows_note,
 )
@@ -137,7 +137,7 @@ _AMOUNT_EPSILON = 1e-9  # tolerance for float residue in the stock balance
 _product_locks = new_registry()
 
 
-def _product_lock(product_id: int) -> asyncio.Lock:
+def product_lock(product_id: int) -> asyncio.Lock:
     """One lock per product for every action that reads then rewrites its stock entries.
 
     Inventory, consume, transfer and entry edits all read the state and write back a result
@@ -184,7 +184,7 @@ async def add_stock_net(client: GrocyClient, product_id: int, amount: float, **o
     if not (math.isfinite(amount) and amount > 0):
         raise GrocyValidationError("amount must be a finite number greater than 0.")
     # Adding changes the stock an inventory or consume is reading, so it takes the same lock.
-    async with _product_lock(product_id):
+    async with product_lock(product_id):
         info = await client.get_stock_product(product_id)
         require_own_stock(info.get("product") or {})
         tare = tare_weight(info)
@@ -373,7 +373,6 @@ async def stock_add(
     shopping_location_id: int | None = None,
     note: str | None = None,
     shopping_location: str | None = None,
-    **kwargs,
 ) -> str:
     """Add stock for a product, optionally with price, dates, location, store and a note.
 
@@ -413,7 +412,6 @@ async def stock_add(
         "purchased_date": purchased_date,
         "shopping_location_id": shopping_location_id,
         "note": (note or "").strip() or None,
-        **kwargs,
     }
     await add_stock_net(client, product_id, amount, **options)
     suffix = f" at price {price:g}" if price is not None else ""
@@ -426,7 +424,6 @@ async def stock_consume(
     amount: float,
     from_location: str | None = None,
     spoiled: bool = False,
-    **kwargs,
 ) -> str:
     """Consume stock for a product, optionally from one location and/or as spoiled.
 
@@ -441,8 +438,8 @@ async def stock_consume(
     Grocy so, and it changes nothing for other products.
     """
     product_id = await resolve_product(client, product)
-    async with _product_lock(product_id):
-        options = {**kwargs, "exact_amount": True}
+    async with product_lock(product_id):
+        options: dict[str, object] = {"exact_amount": True}
         where = ""
         if from_location is not None:
             location_id = await resolve_location(client, from_location)
@@ -539,7 +536,7 @@ async def stock_transfer(
     location shares that ``stock_id``, Grocy would take from both, so that is refused.
     """
     product_id = await resolve_product(client, product)
-    async with _product_lock(product_id):
+    async with product_lock(product_id):
         to_location_id = await resolve_location(client, to_location)
         if entry_id is not None:
             entries = await client.get_stock_entries(product_id)
@@ -727,7 +724,7 @@ async def stock_inventory_outcome(
     }
     # Serialise the read/adjust/open sequence per product, so overlapping calls in this server
     # cannot both read the same opened count and each open the missing units.
-    async with _product_lock(product_id):
+    async with product_lock(product_id):
         done: list[str] = []  # writes that really happened, so a later failure can say so
         try:
             info = await client.get_stock_product(product_id)
@@ -895,7 +892,7 @@ async def stock_open_outcome(
     product_id = await resolve_product(client, product)
     # Opening rewrites entries, so it shares the per-product lock with consume, transfer,
     # inventory and entry edits.
-    async with _product_lock(product_id):
+    async with product_lock(product_id):
         info = await client.get_stock_product(product_id)
         name = (info.get("product") or {}).get("name", f"Product {product_id}")
         _, opened, unopened = split_amounts(info)
@@ -1208,7 +1205,7 @@ async def stock_edit_entry(
     # Hold the product lock across read, merge and write (and re-read under it): each PUT carries
     # values from its own read, so an overlapping edit or consume would otherwise be undone.
     product_id = (await client.get_stock_entry(entry_id))["product_id"]
-    async with _product_lock(product_id):
+    async with product_lock(product_id):
         current = await client.get_stock_entry(entry_id)
         changes = {
             "amount": amount,
@@ -1414,7 +1411,7 @@ async def _undo_transaction(client: GrocyClient, booking: dict) -> str:
 
     async with AsyncExitStack() as locks:
         for product_id in sorted(products):
-            await locks.enter_async_context(_product_lock(product_id))
+            await locks.enter_async_context(product_lock(product_id))
         rows = sorted(await client.get_objects(*transaction), key=lambda r: r["id"], reverse=True)
         before = [row for row in rows if is_truthy_value(row.get("undone"))]
         todo = [row for row in rows if row not in before]
@@ -1531,7 +1528,7 @@ async def stock_undo(client: GrocyClient, booking_id: int, whole_transaction: bo
     adds = _adds_stock(booking)
     removed = amount
     before: list[dict] = []
-    async with _product_lock(booking["product_id"]):
+    async with product_lock(booking["product_id"]):
         if adds:
             entries = await client.get_objects("stock", f"stock_id={booking['stock_id']}")
             removed = sum(float(entry.get("amount") or 0) for entry in entries)

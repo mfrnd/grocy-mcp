@@ -12,7 +12,7 @@ import re
 import sys
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Annotated, Any
 
 import fastmcp
 from fastmcp import FastMCP
@@ -20,6 +20,7 @@ from fastmcp.exceptions import ToolError
 from fastmcp.server.auth import AccessToken, TokenVerifier
 from fastmcp.server.dependencies import get_access_token
 from mcp.types import ToolAnnotations
+from pydantic import BeforeValidator, WithJsonSchema
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse
 
@@ -74,7 +75,6 @@ from grocy_mcp.core.meal_plan import (
     meal_plan_list,
     meal_plan_remove,
     meal_plan_summary_data,
-    workflow_meal_plan_shopping_apply_data,
     workflow_meal_plan_shopping_preview_data,
 )
 from grocy_mcp.core.product_merge import product_merge, product_merge_preview
@@ -119,6 +119,7 @@ from grocy_mcp.core.shopping import (
     shopping_list_update,
     shopping_list_view,
 )
+from grocy_mcp.core.shopping_needs import workflow_meal_plan_shopping_apply_data
 from grocy_mcp.core.stock import (
     stock_add,
     stock_barcode,
@@ -158,7 +159,7 @@ from grocy_mcp.core.workflows import (
     workflow_stock_intake_apply_data,
     workflow_stock_intake_preview_data,
 )
-from grocy_mcp.exceptions import GrocyAuthError, GrocyError, GrocyValidationError
+from grocy_mcp.exceptions import GrocyAuthError, GrocyError
 
 _log = logging.getLogger("grocy_mcp")
 
@@ -288,12 +289,25 @@ async def _get_client() -> AsyncIterator[GrocyClient]:
         yield client
 
 
-def _parse_json_arg(value: str, label: str) -> Any:
-    """Parse a JSON tool argument and raise a user-facing validation error on failure."""
+def _from_json(value: object) -> object:
+    """What a string holds as JSON; anything else, such as a real object or array, as it is."""
+    if not isinstance(value, str):
+        return value
     try:
         return json.loads(value)
     except json.JSONDecodeError as e:
-        raise GrocyValidationError(f"Invalid JSON for {label}: {e}") from e
+        raise ValueError(f"Invalid JSON: {e}") from e
+
+
+# An object and an array of objects as a tool parameter: given as such, or as a string of JSON.
+JsonObject = Annotated[
+    dict[str, Any], BeforeValidator(_from_json), WithJsonSchema({"type": ["object", "string"]})
+]
+JsonArray = Annotated[
+    list[dict[str, Any]],
+    BeforeValidator(_from_json),
+    WithJsonSchema({"type": ["array", "string"], "items": {"type": "object"}}),
+]
 
 
 _INSTRUCTIONS = """\
@@ -1010,7 +1024,7 @@ def create_mcp_server(
             return await shopping_list_add(client, product, amount, list_id, note, skip_if_present)
 
     @tool(IDEMPOTENT)
-    async def shopping_list_update_tool(item_id: int, data: str) -> str:
+    async def shopping_list_update_tool(item_id: int, data: JsonObject) -> str:
         """Update fields on an existing shopping list item.
 
         Use shopping_list_view first to find the item_id.
@@ -1019,10 +1033,10 @@ def create_mcp_server(
             item_id: The shopping list item ID (from shopping_list_view output).
             data: JSON object with fields to update. Supported fields include
                   "amount" (number), "note" (string), and "product_id" (integer).
-                  Example: '{"amount": 3, "note": "unsalted"}'.
+                  Example: {"amount": 3, "note": "unsalted"}.
         """
         async with _get_client() as client:
-            return await shopping_list_update(client, item_id, _parse_json_arg(data, "data"))
+            return await shopping_list_update(client, item_id, data)
 
     @tool(IDEMPOTENT)
     async def shopping_list_remove_tool(item_id: int) -> str:
@@ -1216,7 +1230,7 @@ def create_mcp_server(
     async def recipe_create_tool(
         name: str,
         description: str = "",
-        ingredients: str = "[]",
+        ingredients: JsonArray | None = None,
         description_format: DescriptionFormat = "markdown",
     ) -> str:
         """Create a new recipe in Grocy.
@@ -1227,21 +1241,19 @@ def create_mcp_server(
             ingredients: JSON array of ingredient objects. Each object should have
                          "product_id" (integer) and "amount" (number). Use
                          stock_search to find product IDs.
-                         Example: '[{"product_id": 1, "amount": 2}, {"product_id": 5, "amount": 0.5}]'.
+                         Example: [{"product_id": 1, "amount": 2},
+                         {"product_id": 5, "amount": 0.5}].
             description_format: How the description is given: "markdown" (the default),
                 "plain" (line breaks kept) or "html", stored as it is. Grocy keeps HTML.
         """
-        parsed_ingredients = _parse_json_arg(ingredients, "ingredients")
         async with _get_client() as client:
-            return await recipe_create(
-                client, name, description, parsed_ingredients or None, description_format
-            )
+            return await recipe_create(client, name, description, ingredients, description_format)
 
     @tool(ADDITIVE)
     async def recipe_create_by_name_tool(
         name: str,
         description: str = "",
-        ingredients: str = "[]",
+        ingredients: JsonArray | None = None,
         description_format: DescriptionFormat = "markdown",
     ) -> str:
         """Create a recipe with ingredients specified by product name instead of ID.
@@ -1255,14 +1267,14 @@ def create_mcp_server(
             description: Optional description or instructions.
             ingredients: JSON array of ingredient objects. Each should have
                          "product" (name or ID) and "amount" (number).
-                         Example: '[{"product": "Flour", "amount": 2}, {"product": "Banana", "amount": 3}]'.
+                         Example: [{"product": "Flour", "amount": 2},
+                         {"product": "Banana", "amount": 3}].
             description_format: How the description is given: "markdown" (the default),
                 "plain" (line breaks kept) or "html", stored as it is. Grocy keeps HTML.
         """
-        parsed_ingredients = _parse_json_arg(ingredients, "ingredients")
         async with _get_client() as client:
             return await recipe_create_by_name(
-                client, name, description, parsed_ingredients or None, description_format
+                client, name, description, ingredients, description_format
             )
 
     @tool(ADDITIVE)
@@ -1838,31 +1850,29 @@ def create_mcp_server(
             return await catalog_details_data(client, entity, obj_id)
 
     @tool(ADDITIVE)
-    async def catalog_create_tool(entity: str, data: str) -> str:
+    async def catalog_create_tool(entity: str, data: JsonObject) -> str:
         """Create a record in a catalog entity, e.g. a product group or a unit.
 
         Args:
             entity: Catalog entity that can be written, e.g. product_groups;
                 products_last_purchased and products_average_price are read-only.
-            data: JSON object of the new record's fields, e.g. '{"name": "Spices"}'.
+            data: JSON object of the new record's fields, e.g. {"name": "Spices"}.
         """
-        parsed_data = _parse_json_arg(data, "data")
         async with _get_client() as client:
-            return await catalog_create(client, entity, parsed_data)
+            return await catalog_create(client, entity, data)
 
     @tool(IDEMPOTENT)
-    async def catalog_update_tool(entity: str, obj_id: int, data: str) -> str:
+    async def catalog_update_tool(entity: str, obj_id: int, data: JsonObject) -> str:
         """Update a record in a catalog entity; only the fields given change.
 
         Args:
             entity: Catalog entity that can be written, e.g. product_groups;
                 products_last_purchased and products_average_price are read-only.
             obj_id: Record ID.
-            data: JSON object of the fields to change, e.g. '{"name": "Herbs"}'.
+            data: JSON object of the fields to change, e.g. {"name": "Herbs"}.
         """
-        parsed_data = _parse_json_arg(data, "data")
         async with _get_client() as client:
-            return await catalog_update(client, entity, obj_id, parsed_data)
+            return await catalog_update(client, entity, obj_id, data)
 
     # ---------------------------------------------------------------- Battery
 
@@ -2309,7 +2319,7 @@ def create_mcp_server(
             return await entity_details_data(client, entity, obj_id)
 
     @tool(ADDITIVE)
-    async def entity_create_tool(entity: str, data: str) -> str:
+    async def entity_create_tool(entity: str, data: JsonObject) -> str:
         """Create a new object of any Grocy entity type.
 
         Prefer the create command of the entity's own group where there is one, such as
@@ -2318,19 +2328,18 @@ def create_mcp_server(
         Args:
             entity: Entity type name (e.g. 'products', 'locations', 'tasks').
             data: JSON object with fields for the new entity. Required fields vary by
-                entity type. Example for products: '{"name": "Oat Milk"}'. Example for
-                locations: '{"name": "Pantry", "is_freezer": 0}'. A value is never an object or a
+                entity type. Example for products: {"name": "Oat Milk"}. Example for
+                locations: {"name": "Pantry", "is_freezer": 0}. A value is never an object or a
                 list: another record is given by its ID, as in category_id. A user ID in the fields
                 of a task or chore must be an existing user's, or null or "" for nobody;
                 `assignment_config` of chores takes several, such as "1,2". Without the permission
                 USERS_READ only the key's own ID is accepted.
         """
-        parsed_data = _parse_json_arg(data, "data")
         async with _get_client() as client:
-            return await entity_create(client, entity, parsed_data or None)
+            return await entity_create(client, entity, data)
 
     @tool(IDEMPOTENT)
-    async def entity_update_tool(entity: str, obj_id: int, data: str) -> str:
+    async def entity_update_tool(entity: str, obj_id: int, data: JsonObject) -> str:
         """Update an existing Grocy entity object by its ID.
 
         Only the fields given in `data` change; other fields are left as-is. Read-only views
@@ -2340,16 +2349,15 @@ def create_mcp_server(
         Args:
             entity: Entity type name (e.g. 'products', 'locations').
             obj_id: The object ID to update (use entity_list to find IDs).
-            data: JSON object with fields to update. Example: '{"name": "Updated Name",
-                "description": "New desc"}'. A value is never an object or a list: another record
+            data: JSON object with fields to update. Example: {"name": "Updated Name",
+                "description": "New desc"}. A value is never an object or a list: another record
                 is given by its ID, as in category_id. A user ID in the fields of a task or chore
                 must be an existing user's, or null or "" for nobody; `assignment_config` of chores
                 takes several, such as "1,2". Without the permission USERS_READ only the key's own
                 ID is accepted.
         """
-        parsed_data = _parse_json_arg(data, "data")
         async with _get_client() as client:
-            return await entity_update(client, entity, obj_id, parsed_data)
+            return await entity_update(client, entity, obj_id, data)
 
     @tool(IDEMPOTENT)
     async def entity_delete_tool(entity: str, obj_id: int) -> str:
@@ -2363,7 +2371,7 @@ def create_mcp_server(
             return await entity_delete(client, entity, obj_id)
 
     @tool(IDEMPOTENT)
-    async def entity_set_userfields_tool(entity: str, obj_id: int, data: str) -> str:
+    async def entity_set_userfields_tool(entity: str, obj_id: int, data: JsonObject) -> str:
         """Set userfield values on an existing Grocy entity object.
 
         This is for custom userfields only (the ones configured under Manage master data >
@@ -2376,21 +2384,16 @@ def create_mcp_server(
             obj_id: The object ID to update (use entity_list to find IDs). For the entity
                 users it is a user ID, as system_user_list lists them: one that no user has is
                 refused, and without the permission USERS_READ only the key's own is accepted.
-            data: JSON object of userfield name -> value. Example: '{"notes": "Prefer
-                paprika flavour"}'.
+            data: JSON object of userfield name -> value. Example: {"notes": "Prefer
+                paprika flavour"}.
         """
-        parsed_data = _parse_json_arg(data, "data")
-        if not isinstance(parsed_data, dict) or not parsed_data:
-            raise GrocyValidationError(
-                "entity_set_userfields requires a non-empty object of field values."
-            )
         async with _get_client() as client:
-            return await entity_set_userfields(client, entity, obj_id, parsed_data)
+            return await entity_set_userfields(client, entity, obj_id, data)
 
     # --------------------------------------------------------------- Workflow
 
     @tool(READ_ONLY, "stock")
-    async def workflow_match_products_preview_tool(items: str) -> list[dict]:
+    async def workflow_match_products_preview_tool(items: JsonArray) -> list[dict]:
         """Preview product matches for normalized external items.
 
         Use this when an LLM or another client has already converted a receipt,
@@ -2405,15 +2408,14 @@ def create_mcp_server(
         Args:
             items: JSON array of items, each with label (what the item is called) and
                 optionally quantity (default 1), unit_text, barcode and note. An item with any
-                other field is refused. Example: '[{"label": "whole milk", "quantity": 2,
-                "unit_text": "cartons", "barcode": "5000112637922"}]'.
+                other field is refused. Example: [{"label": "whole milk", "quantity": 2,
+                "unit_text": "cartons", "barcode": "5000112637922"}].
         """
-        parsed_items = _parse_json_arg(items, "items")
         async with _get_client() as client:
-            return await workflow_match_products_preview_data(client, parsed_items)
+            return await workflow_match_products_preview_data(client, items)
 
     @tool(READ_ONLY, "stock")
-    async def workflow_stock_intake_preview_tool(items: str) -> list[dict]:
+    async def workflow_stock_intake_preview_tool(items: JsonArray) -> list[dict]:
         """Preview Grocy stock additions for normalized external items.
 
         This uses the same matching contract as workflow_match_products_preview,
@@ -2422,15 +2424,14 @@ def create_mcp_server(
         Args:
             items: JSON array of items, each with label (what the item is called) and
                 optionally quantity (default 1), unit_text, barcode and note. An item with any
-                other field is refused. Example: '[{"label": "whole milk", "quantity": 2,
-                "unit_text": "cartons", "barcode": "5000112637922"}]'.
+                other field is refused. Example: [{"label": "whole milk", "quantity": 2,
+                "unit_text": "cartons", "barcode": "5000112637922"}].
         """
-        parsed_items = _parse_json_arg(items, "items")
         async with _get_client() as client:
-            return await workflow_stock_intake_preview_data(client, parsed_items)
+            return await workflow_stock_intake_preview_data(client, items)
 
     @tool(ADDITIVE, "stock")
-    async def workflow_stock_intake_apply_tool(items: str) -> dict:
+    async def workflow_stock_intake_apply_tool(items: JsonArray) -> dict:
         """Apply confirmed stock additions using explicit Grocy product IDs.
 
         Apply only confirmed IDs from a prior preview step. Names are not resolved. Items
@@ -2442,14 +2443,13 @@ def create_mcp_server(
             items: JSON array of confirmed apply items, each with product_id and amount,
                 and optionally price (per stock unit), best_before_date and
                 purchased_date (YYYY-MM-DD), location_id, shopping_location_id and note.
-                Example: '[{"product_id": 39, "amount": 1, "price": 15.5}]'.
+                Example: [{"product_id": 39, "amount": 1, "price": 15.5}].
         """
-        parsed_items = _parse_json_arg(items, "items")
         async with _get_client() as client:
-            return await workflow_stock_intake_apply_data(client, parsed_items)
+            return await workflow_stock_intake_apply_data(client, items)
 
     @tool(DESTRUCTIVE, "stock")
-    async def workflow_stock_apply_tool(actions: str) -> dict:
+    async def workflow_stock_apply_tool(actions: JsonArray) -> dict:
         """Apply several stock actions in one call: consume, open, inventory and transfer.
 
         Use this after the user confirms a batch (e.g. a stock check-in) instead of calling
@@ -2471,12 +2471,13 @@ def create_mcp_server(
                  "to_location": "Freezer", "from_location": "Fridge"}  (from_location optional)
                 Locations and stores are given by name or ID too. At most 100 actions.
         """
-        parsed_actions = _parse_json_arg(actions, "actions")
         async with _get_client() as client:
-            return await workflow_stock_apply_data(client, parsed_actions)
+            return await workflow_stock_apply_data(client, actions)
 
     @tool(READ_ONLY, "shopping-list")
-    async def workflow_shopping_reconcile_preview_tool(items: str, list_id: int = 1) -> list[dict]:
+    async def workflow_shopping_reconcile_preview_tool(
+        items: JsonArray, list_id: int = 1
+    ) -> list[dict]:
         """Preview shopping-list removals and amount updates after a purchase.
 
         Given confirmed Grocy product IDs for what was purchased, it proposes explicit
@@ -2486,12 +2487,11 @@ def create_mcp_server(
             items: JSON array of confirmed apply items, each with product_id and amount.
             list_id: Shopping list ID to reconcile against.
         """
-        parsed_items = _parse_json_arg(items, "items")
         async with _get_client() as client:
-            return await workflow_shopping_reconcile_preview_data(client, parsed_items, list_id)
+            return await workflow_shopping_reconcile_preview_data(client, items, list_id)
 
     @tool(IDEMPOTENT, "shopping-list")
-    async def workflow_shopping_reconcile_apply_tool(actions: str) -> dict:
+    async def workflow_shopping_reconcile_apply_tool(actions: JsonArray) -> dict:
         """Apply explicit shopping-list reconciliation actions from a preview step.
 
         Actions run in order; at the first that fails it stops, and its error names the
@@ -2502,9 +2502,8 @@ def create_mcp_server(
             actions: JSON array of action objects from the "actions" lists returned by
                 workflow_shopping_reconcile_preview. They can be passed unchanged.
         """
-        parsed_actions = _parse_json_arg(actions, "actions")
         async with _get_client() as client:
-            return await workflow_shopping_reconcile_apply_data(client, parsed_actions)
+            return await workflow_shopping_reconcile_apply_data(client, actions)
 
     @tool(READ_ONLY, "meal-plan", "shopping-list")
     async def workflow_meal_plan_shopping_preview_tool(
@@ -2542,7 +2541,7 @@ def create_mcp_server(
             )
 
     @tool(ADDITIVE, "meal-plan", "shopping-list")
-    async def workflow_meal_plan_shopping_apply_tool(actions: str) -> dict:
+    async def workflow_meal_plan_shopping_apply_tool(actions: JsonArray) -> dict:
         """Write the confirmed actions of workflow_meal_plan_shopping_preview exactly.
 
         Nothing is worked out again; actions can be left out before they are passed. An
@@ -2555,9 +2554,8 @@ def create_mcp_server(
             actions: JSON array of action objects from the preview's "actions". They can
                 be passed unchanged.
         """
-        parsed_actions = _parse_json_arg(actions, "actions")
         async with _get_client() as client:
-            return await workflow_meal_plan_shopping_apply_data(client, parsed_actions)
+            return await workflow_meal_plan_shopping_apply_data(client, actions)
 
     if toolsets is not None:
         mcp.enable(tags={"core", *toolsets}, only=True)

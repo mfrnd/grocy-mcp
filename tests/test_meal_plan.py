@@ -277,32 +277,6 @@ async def test_a_raise_covers_the_whole_shortfall_so_a_second_preview_adds_nothi
     assert (await workflow_meal_plan_shopping_preview_data(client))["actions"] == []
 
 
-@pytest.mark.parametrize(
-    ("change", "message"),
-    [
-        ({"amount": 0.5}, "new_amount must be previous_amount \\+ amount"),
-        ({"previous_amount": float("inf")}, "previous_amount must be a finite number"),
-        ({"amount": float("inf"), "new_amount": None}, "must be a finite number"),
-    ],
-)
-async def test_the_apply_refuses_a_raise_that_does_not_add_up(change, message):
-    client = fake_grocy([], [])
-    action = {
-        "action": "raise",
-        "product_id": EGGS,
-        "list_id": 1,
-        "amount": 2,
-        "shopping_item_id": 51,
-        "previous_amount": 1,
-        "new_amount": 3,
-        **change,
-    }
-
-    with pytest.raises(GrocyValidationError, match=message):
-        await workflow_meal_plan_shopping_apply_data(client, [action])
-    client.update_shopping_list_item.assert_not_called()
-
-
 def _oat_milk_under_milk(client, **fields) -> None:
     """Make Oat milk a child product of Milk in `client`'s Grocy."""
     products = client.get_objects.side_effect("products")
@@ -523,78 +497,6 @@ async def test_an_unknown_list_or_an_end_before_the_start_is_refused(kwargs, mes
 
     with pytest.raises(GrocyValidationError, match=message):
         await workflow_meal_plan_shopping_preview_data(client, **kwargs)
-
-
-async def test_the_apply_writes_the_previewed_actions_exactly():
-    shopping = [{"id": 51, "product_id": EGGS, "amount": 1, "shopping_list_id": 1}]
-    client = fake_grocy([], [], shopping=shopping)
-    actions = [
-        {
-            "action": "raise",
-            "product_id": EGGS,
-            "product_name": "Eggs",
-            "list_id": 1,
-            "amount": 2,
-            "shopping_item_id": 51,
-            "previous_amount": 1,
-            "new_amount": 3,
-        },
-        {
-            "action": "add",
-            "product_id": MILK,
-            "product_name": "Milk",
-            "list_id": 1,
-            "amount": 2,
-            "qu_id": PACK,
-        },
-    ]
-
-    result = await workflow_meal_plan_shopping_apply_data(client, actions)
-
-    assert result["applied_count"] == 2
-    client.update_shopping_list_item.assert_awaited_once_with(51, {"amount": 3})
-    client.add_shopping_list_item.assert_awaited_once_with(MILK, 2, 1, qu_id=PACK)
-    client.get_objects.assert_not_called()  # nothing is worked out again
-
-
-@pytest.mark.parametrize(
-    "line",
-    [
-        {"id": 51, "product_id": EGGS, "amount": 2, "shopping_list_id": 1},  # amount changed
-        {"id": 51, "product_id": EGGS, "amount": 1, "shopping_list_id": 1, "done": 1},  # ticked
-    ],
-)
-async def test_the_apply_refuses_a_line_that_changed_since_the_preview(line):
-    client = fake_grocy([], [], shopping=[line])
-    action = {
-        "action": "raise",
-        "product_id": EGGS,
-        "list_id": 1,
-        "amount": 2,
-        "shopping_item_id": 51,
-        "previous_amount": 1,
-        "new_amount": 3,
-    }
-
-    with pytest.raises(GrocyValidationError, match="changed since the preview"):
-        await workflow_meal_plan_shopping_apply_data(client, [action])
-    client.update_shopping_list_item.assert_not_called()
-
-
-async def test_the_apply_refuses_to_add_a_product_that_got_an_open_line():
-    shopping = [{"id": 60, "product_id": MILK, "amount": 1, "shopping_list_id": 1}]
-    client = fake_grocy([], [], shopping=shopping)
-    actions = [
-        {"action": "add", "product_id": EGGS, "list_id": 1, "amount": 1},
-        {"action": "add", "product_id": MILK, "list_id": 1, "amount": 2},
-    ]
-
-    with pytest.raises(GrocyValidationError) as error:
-        await workflow_meal_plan_shopping_apply_data(client, actions)
-
-    assert "Stopped at item 1" in str(error.value)
-    assert "Already applied, do not send again: item 0" in str(error.value)
-    client.add_shopping_list_item.assert_awaited_once_with(EGGS, 1, 1, qu_id=None)
 
 
 async def test_the_one_step_tool_writes_what_the_preview_shows():

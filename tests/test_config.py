@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
-from grocy_mcp.config import load_config, load_url
+from grocy_mcp.config import load_config, load_url, url_to_show
 from grocy_mcp.exceptions import GrocyConfigError
 
 
@@ -118,6 +118,19 @@ def test_a_url_that_cannot_work_is_refused_without_quoting_it(url):
 )
 def test_an_unusual_but_working_url_is_taken(url):
     assert load_url(f" {url}/\n") == url
+
+
+@pytest.mark.parametrize(
+    ("url", "shown"),
+    [
+        ("http://grocy:9283/sub", "http://grocy:9283/sub"),
+        ("http://user@grocy", "http://***@grocy"),
+        ("http://:pw@grocy", "http://:***@grocy"),
+        ("https://user:p%40w%3A@[::1]:9283/sub", "https://***:***@[::1]:9283/sub"),
+    ],
+)
+def test_a_url_is_shown_with_its_user_name_and_password_masked(url, shown):
+    assert url_to_show(url) == shown
 
 
 @pytest.mark.parametrize(

@@ -31,6 +31,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `userfields_match` set to `{"high_churn": "1"}` (`grocy product list --userfield-match
   high_churn=1`) it gives the products that `high_churn` kept, and inactive ones, which
   `stock_levels` leaves out
+- **A call with many names reads each of Grocy's tables once**: each name was looked up by reading
+  the whole table again. `workflow_stock_apply` with 20 consumes by name now sends Grocy 41 requests
+  instead of 60, and `recipe_create_by_name` with 10 ingredients 12 instead of 21. In a household
+  with 300 products, that is about a twentieth and a tenth of the data
+- **Fewer rows are read from Grocy**: `shopping_list_view`, `chore_undo`, `battery_history` and
+  `recipe_details` ask for the rows of their list, chore, battery or recipe, and no longer for those
+  of all of them
+- **MCP tools take a JSON object or array as it is**: `data`, `items`, `actions` and `ingredients`
+  of 15 tools, such as `entity_create`, `recipe_create` and `workflow_stock_apply`, took it only as
+  a string that holds JSON. They now take the object or array itself too, and their schemas name
+  both. A string of JSON works as before. Anything else, such as "null", is refused with the name of
+  the parameter, and nothing is done. So is an array that holds something else than objects, which
+  `workflow_stock_apply` reported per action, and `recipe_create` failed at after it had created
+  the recipe
+- **Two checkouts can run the testbed at the same time**: `TESTBED_NAME` names its Compose project
+  and container, and `TESTBED_PORT` sets its port. A run from a worktree took down the demo Grocy of
+  the main checkout. Without the two variables nothing changes
 
 ### Fixed
 
@@ -104,7 +121,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a space in its host before they connect
 - **A password in the Grocy URL no longer gets into the log**: with `http://user:password@host`,
   `grocy-mcp` logged the whole URL at every start with `--auth passthrough`, and otherwise when the
-  check of the API key failed. It now leaves out the user name and the password
+  check of the API key failed. It now shows `http://***:***@host`
 - **Tool descriptions and help texts say what applies to every Grocy**: `stock_search` said that
   product names are in English and named the userfields of one household, and so did the examples of
   `product_list`, `product_create` and `entity_set_userfields`. They now say in general words what
@@ -115,6 +132,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is refused. What `workflow_meal_plan_shopping_preview` returns is part of its description; it
   never reached an MCP client, and the command had it in the help of `--list-id`.
   `grocy stock --help` shows the whole first sentence of `edit-entry`
+- **`product_copy` gives the ID of the copy as a number**: `product_id` in its answer, and in that
+  of `grocy --json product copy`, was a string such as "21", next to a `source_id` that is a number
+- **A command refuses JSON of the wrong kind before it does anything**: `grocy recipe create` with
+  `--ingredients '["Flour"]'` created the recipe and then ended in a traceback, and so did
+  `grocy entity update` with `null`, which changed nothing. An array where an object belongs, the
+  reverse, or an array that holds something else than objects now ends every command with one line
+  and exit code 2
+- **A record without fields is refused**: `entity_create` and `catalog_create` with `{}` answered as
+  if they had created something, such as "Created locations object with ID 0.", though Grocy creates
+  nothing then
 
 ## [0.7.0] - 2026-12-25
 

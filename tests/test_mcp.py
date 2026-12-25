@@ -1,5 +1,6 @@
 """Tests for the MCP server."""
 
+import json
 import logging
 import re
 from contextlib import asynccontextmanager
@@ -113,7 +114,7 @@ async def test_only_an_unexpected_error_logs_a_traceback(monkeypatch, caplog, fa
     assert await _failing_call(caplog, "stock_overview", {}) == expected
 
 
-async def test_an_argument_refused_before_grocy_is_asked_logs_no_traceback(caplog):
+async def test_an_argument_refused_before_grocy_is_asked_logs_no_traceback(grocy, caplog):
     data = {"entity": "products", "obj_id": 87, "data": "{}"}
     reply, traceback = await _failing_call(caplog, "entity_set_userfields", data)
     assert reply.startswith("entity_set_userfields requires") and not traceback
@@ -130,23 +131,62 @@ async def test_a_key_file_that_is_gone_while_the_server_runs_is_a_refusal(
     assert reply.startswith("GROCY_API_KEY_FILE cannot be read") and not traceback
 
 
-async def test_entity_create_tool_invalid_json_returns_clear_error():
-    mcp = create_mcp_server()
-
-    with pytest.raises(Exception, match="Invalid JSON for data"):
-        await mcp.call_tool("entity_create", {"entity": "products", "data": "{bad"})
-
-
-async def test_entity_set_userfields_tool_invalid_json_returns_clear_error():
-    mcp = create_mcp_server()
-
-    with pytest.raises(Exception, match="Invalid JSON for data"):
-        await mcp.call_tool(
-            "entity_set_userfields", {"entity": "products", "obj_id": 87, "data": "{bad"}
-        )
+@pytest.fixture
+def grocy(monkeypatch, base_url, api_key, mock_api):
+    """The Grocy that the server is configured for, as `mock_api` answers for it."""
+    monkeypatch.setattr("grocy_mcp.config._load_toml", dict)
+    monkeypatch.setenv("GROCY_URL", base_url)
+    monkeypatch.setenv("GROCY_API_KEY", api_key)
+    return mock_api
 
 
-async def test_entity_set_userfields_tool_empty_object_returns_clear_error():
+@pytest.mark.parametrize("given", [{"name": "Shed"}, '{"name": "Shed"}'])
+async def test_an_object_is_taken_as_such_and_as_a_string_of_json(grocy, given):
+    created = grocy.post("/objects/locations").respond(json={"created_object_id": "5"})
+
+    await create_mcp_server().call_tool("entity_create", {"entity": "locations", "data": given})
+
+    assert json.loads(created.calls.last.request.content) == {"name": "Shed"}
+
+
+@pytest.mark.parametrize("given", [[{"product_id": 3}], '[{"product_id": 3}]'])
+async def test_an_array_is_taken_as_such_and_as_a_string_of_json(grocy, given):
+    grocy.post("/objects/recipes").respond(json={"created_object_id": 5})
+    added = grocy.post("/objects/recipes_pos").respond(json={"created_object_id": "6"})
+
+    await create_mcp_server().call_tool("recipe_create", {"name": "Soup", "ingredients": given})
+
+    assert json.loads(added.calls.last.request.content) == {"recipe_id": 5, "product_id": 3}
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "message"),
+    [
+        ("entity_create", {"entity": "tasks", "data": "{bad"}, r"data\n.*Invalid JSON"),
+        ("entity_create", {"entity": "tasks", "data": "[1]"}, r"data\n.*valid dictionary"),
+        ("entity_create", {"entity": "tasks", "data": [1]}, r"data\n.*valid dictionary"),
+        ("workflow_stock_apply", {"actions": "[bad"}, r"actions\n.*Invalid JSON"),
+        ("workflow_stock_apply", {"actions": {"action": "open"}}, r"actions\n.*valid list"),
+        ("workflow_stock_apply", {"actions": ["open"]}, r"actions\.0\n.*valid dictionary"),
+    ],
+)
+async def test_what_is_no_object_or_array_is_refused_with_the_parameters_name(
+    tool, arguments, message
+):
+    with pytest.raises(ValidationError, match=message):
+        await create_mcp_server().call_tool(tool, arguments)
+
+
+async def test_every_parameter_described_as_json_takes_it_as_such_and_as_a_string():
+    for tool in await create_mcp_server().list_tools():
+        for name, schema in tool.parameters["properties"].items():
+            described = re.match(r"JSON (object|array)", schema.get("description", ""))
+            if described:
+                kinds = [option.get("type") for option in schema.get("anyOf", [schema])]
+                assert [described[1], "string"] in kinds, (tool.name, name)
+
+
+async def test_entity_set_userfields_tool_empty_object_returns_clear_error(grocy):
     mcp = create_mcp_server()
 
     with pytest.raises(Exception, match="non-empty object"):
@@ -177,13 +217,6 @@ async def test_entity_set_userfields_tool_calls_client(monkeypatch):
 
     assert calls == [("products", 87, {"ai_notes": "Prefer paprika flavour"})]
     assert "87" in result.content[0].text
-
-
-async def test_workflow_match_products_preview_tool_invalid_json_returns_clear_error():
-    mcp = create_mcp_server()
-
-    with pytest.raises(Exception, match="Invalid JSON for items"):
-        await mcp.call_tool("workflow_match_products_preview", {"items": "{bad"})
 
 
 async def test_workflow_match_products_preview_tool_returns_structured_data(monkeypatch):
@@ -279,7 +312,7 @@ def _product_client(calls):
 
         async def create_object(self, entity, data):
             calls.append(("create", data["name"]))
-            return "77"
+            return 77
 
         async def update_userfields(self, entity, obj_id, data):
             calls.append(("userfields", obj_id, data))
@@ -370,7 +403,7 @@ async def test_recipe_details_tool_shows_the_description_last_as_markdown(monkey
     @asynccontextmanager
     async def fake_client():
         class Client:
-            async def get_objects(self, entity: str):
+            async def get_objects(self, entity: str, query: str | None = None):
                 return []
 
             async def get_recipe(self, recipe_id: int):

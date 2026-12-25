@@ -61,6 +61,18 @@ def parse_datetime(value: str | None) -> datetime | None:
     return None
 
 
+def is_truthy_value(value: Any) -> bool:
+    """Return True for checkbox-style userfield values such as 1, "1" or "true"."""
+    if isinstance(value, str):
+        return value.strip().lower() in {"1", "true", "yes"}
+    return bool(value)
+
+
+def is_reference_set(item_id: Any) -> bool:
+    """Whether a reference field of Grocy's names an item: unset is null, or 0 in old rows."""
+    return item_id not in (None, "", 0, "0")
+
+
 def is_iso_date(value: str) -> bool:
     """Return True only for strict ``YYYY-MM-DD`` dates (not compact or week-date forms)."""
     try:

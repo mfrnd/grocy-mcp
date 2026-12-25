@@ -11,7 +11,7 @@ from grocy_mcp.cli.app import app
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.product_merge import product_merge, product_merge_preview
 from grocy_mcp.core.resolve import best_match
-from grocy_mcp.core.stock import _product_lock
+from grocy_mcp.core.stock import product_lock
 from grocy_mcp.exceptions import GrocyResolveError, GrocyServerError, GrocyValidationError
 from grocy_mcp.mcp.server import create_mcp_server
 
@@ -586,7 +586,7 @@ async def test_a_merge_takes_no_best_match_for_a_product_already_merged(client, 
 @pytest.mark.parametrize("busy", [KEEP, REMOVE])
 async def test_a_merge_checks_only_when_neither_product_is_being_booked(client, mock_api, busy):
     grocy = Grocy(mock_api)
-    async with _product_lock(busy):
+    async with product_lock(busy):
         merge = asyncio.create_task(product_merge(client, "3", "12"))
         await asyncio.sleep(0.05)
         assert grocy.reads == []
@@ -601,7 +601,7 @@ async def test_a_merge_checks_only_when_neither_product_is_being_booked(client, 
 async def test_two_opposite_merges_do_not_wait_for_each_other(client, mock_api):
     grocy = Grocy(mock_api)
 
-    async with _product_lock(KEEP):  # both start while the first product is being booked
+    async with product_lock(KEEP):  # both start while the first product is being booked
         merges = asyncio.gather(
             product_merge(client, "3", "12"),
             product_merge(client, "12", "3"),

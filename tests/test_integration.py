@@ -58,6 +58,11 @@ async def _by_name(grocy: GrocyClient, entity: str) -> dict[str, dict]:
     return {row["name"]: row for row in await grocy.get_objects(entity)}
 
 
+async def _chore(grocy: GrocyClient, chore_id: int) -> dict:
+    """What Grocy says of when a chore was done and is due."""
+    return next(row for row in await grocy.get_chores() if row["chore_id"] == chore_id)
+
+
 async def _entries(grocy: GrocyClient, product: str) -> list[dict]:
     """The stock entries of a product, the oldest first."""
     product_id = (await _by_name(grocy, "products"))[product]["id"]
@@ -403,16 +408,16 @@ async def test_chore_undo_takes_back_the_execution_but_not_the_product_consumed(
     eggs = (await _by_name(grocy, "products"))["Eggs"]["id"]
     consumes = {"consume_product_on_execution": 1, "product_id": eggs, "product_amount": 2}
     await grocy.update_object("chores", chore["id"], consumes)
-    due = (await grocy.get_chore(chore["id"]))["next_estimated_execution_time"]
+    due = (await _chore(grocy, chore["id"]))["next_estimated_execution_time"]
     now = await grocy.get_local_time()
     done = (now - timedelta(days=1)).replace(microsecond=0)
 
     await chores.chore_execute(grocy, chore["name"], tracked_time=done.isoformat())
-    state = await grocy.get_chore(chore["id"])
-    assert state["last_tracked"] == done.strftime("%Y-%m-%d %H:%M:%S")
+    state = await _chore(grocy, chore["id"])
+    assert state["last_tracked_time"] == done.strftime("%Y-%m-%d %H:%M:%S")
     assert await _held(grocy, "Eggs") == {("Fridge", "unopened"): 4}
 
     await chores.chore_undo(grocy, chore["name"])
-    state = await grocy.get_chore(chore["id"])
-    assert (state["last_tracked"], state["next_estimated_execution_time"]) == (None, due)
+    state = await _chore(grocy, chore["id"])
+    assert (state["last_tracked_time"], state["next_estimated_execution_time"]) == (None, due)
     assert await _held(grocy, "Eggs") == {("Fridge", "unopened"): 4}

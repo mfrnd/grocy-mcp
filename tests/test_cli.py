@@ -150,10 +150,7 @@ def test_recipe_details_json_output():
             mock_client = MagicMock()
             mock_client.get_recipe = AsyncMock(return_value={"id": 5, "name": "Pancakes"})
             mock_client.get_objects = AsyncMock(
-                return_value=[
-                    {"id": 1, "recipe_id": 5, "product_id": 2, "amount": 3},
-                    {"id": 2, "recipe_id": 9, "product_id": 4, "amount": 1},
-                ]
+                return_value=[{"id": 1, "recipe_id": 5, "product_id": 2, "amount": 3}]
             )
             mock_client_factory.return_value.__aenter__.return_value = mock_client
             result = runner.invoke(app, ["--json", "recipe", "details", "Pancakes"])
@@ -163,6 +160,7 @@ def test_recipe_details_json_output():
     data = json.loads(result.output)
     assert data["id"] == 5
     assert data["ingredients"] == [{"id": 1, "recipe_id": 5, "product_id": 2, "amount": 3}]
+    mock_client.get_objects.assert_awaited_once_with("recipes_pos", "recipe_id=5")
 
 
 def test_chore_overdue_json_output():
@@ -272,6 +270,25 @@ def test_entity_create_invalid_json():
     result = runner.invoke(app, ["entity", "create", "products", "{bad"])
     assert result.exit_code == 2
     assert "invalid JSON" in result.output
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["entity", "create", "locations", "[]"],
+        ["entity", "update", "locations", "1", "null"],
+        ["recipe", "create", "Test", "--ingredients", '["Flour"]'],
+        ["recipe", "create-by-name", "Test", "--ingredients", '{"product": "Flour"}'],
+    ],
+)
+def test_json_of_the_wrong_kind_is_refused_before_a_request(args):
+    client = MagicMock()
+    with patch("grocy_mcp.cli.app._client", client):
+        result = runner.invoke(app, args)
+
+    assert result.exit_code == 2
+    assert "must be a JSON" in result.output
+    client.assert_not_called()
 
 
 def test_recipe_create_invalid_ingredients_json():
@@ -587,7 +604,8 @@ def test_description_length_is_a_number_or_full():
 def test_best_match_takes_the_best_candidate_and_says_so_on_stderr():
     with patch("grocy_mcp.cli.app._client") as mock_client_factory:
         mock_client = MagicMock()
-        mock_client.get_objects = AsyncMock(return_value=[{"id": 40, "name": "Kitchen scale"}])
+        items = [{"id": 40, "name": "Kitchen scale"}]
+        mock_client.get_named_objects = AsyncMock(return_value=items)
         mock_client.get_object = AsyncMock(return_value={"id": 40, "name": "Kitchen scale"})
         mock_client_factory.return_value.__aenter__.return_value = mock_client
         refused = runner.invoke(app, ["equipment", "details", "scale"])
@@ -775,7 +793,7 @@ def test_product_create_refuses_userfields_that_are_not_an_object():
     )
 
     assert result.exit_code == 2
-    assert "a JSON object expected" in result.output
+    assert "must be a JSON object" in result.output
 
 
 def test_product_details_json_gives_the_data_with_grocy_html_by_default():

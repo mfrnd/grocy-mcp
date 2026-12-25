@@ -15,10 +15,10 @@ from typing import Any
 
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.descriptions import description_excerpt
-from grocy_mcp.core.products import is_empty_value, is_reference_set, is_truthy_value
+from grocy_mcp.core.products import is_empty_value
 from grocy_mcp.core.resolve import resolve_product
-from grocy_mcp.core.stock import _product_lock
-from grocy_mcp.core.utils import format_amount, tidy_amount
+from grocy_mcp.core.stock import product_lock
+from grocy_mcp.core.utils import format_amount, is_reference_set, is_truthy_value, tidy_amount
 from grocy_mcp.exceptions import (
     GrocyError,
     GrocyNotFoundError,
@@ -459,7 +459,7 @@ async def product_merge(client: GrocyClient, product_to_keep: str, product_to_re
     """
     keep_id, remove_id = await _merge_ids(client, product_to_keep, product_to_remove)
     first, second = sorted((keep_id, remove_id))
-    async with _product_lock(first), _product_lock(second):
+    async with product_lock(first), product_lock(second):
         records = await _checked_records(client, keep_id, remove_id)
         kept, removed = _ref(records.kept), _ref(records.removed)
         done = f"Merged {removed} into {kept}, and deleted it."

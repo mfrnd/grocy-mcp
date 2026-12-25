@@ -78,6 +78,7 @@ def mock_client():
         {"id": 1, "name": "Pancakes", "description": "Fluffy pancakes"},
         {"id": 2, "name": "Omelette", "description": "Quick omelette"},
     ]
+    client.get_named_objects.return_value = client.get_recipes.return_value
     client.get_recipe.return_value = {"id": 1, "name": "Pancakes", "description": "Fluffy pancakes"}
     client.get_objects.return_value = []
     client.create_object.return_value = 10
@@ -499,7 +500,6 @@ async def test_recipe_details_shows_units_servings_and_positions(mock_client):
                 "qu_id": 4,
                 "only_check_single_unit_in_stock": 1,
             },
-            {"id": 9, "recipe_id": 2, "product_id": 1, "amount": 50},
         ],
         [{"id": 1, "name": "Flour", "qu_id_stock": 2}, {"id": 3, "name": "Salt", "qu_id_stock": 2}],
         [{"id": 2, "name": "g"}, {"id": 3, "name": "cup"}, {"id": 4, "name": "pinch"}],
@@ -516,6 +516,7 @@ async def test_recipe_details_shows_units_servings_and_positions(mock_client):
         "Mix.",
         "Fry.",
     ]
+    mock_client.get_objects.assert_any_await("recipes_pos", "recipe_id=1")
 
 
 async def test_recipe_create_by_name(mock_client):

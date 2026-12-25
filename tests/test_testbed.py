@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sqlite3
 import subprocess
 from contextlib import closing
@@ -15,6 +16,7 @@ import respx
 from fastmcp.client.client import CallToolResult as FastMcpCallToolResult
 
 from grocy_mcp.exceptions import GrocyAuthError
+from testbed import config as testbed_config
 from testbed.evaluators.state import assert_expected_outcome
 from testbed.loaders import load_confirmation, load_expected_outcome, load_manifest
 from testbed.models import ExpectedOutcome, MutationExpectation, ScenarioConfirmation
@@ -269,6 +271,21 @@ def test_compose_env_preserves_explicit_ids(monkeypatch):
 
     assert env["TESTBED_PUID"] == "1111"
     assert env["TESTBED_PGID"] == "2222"
+
+
+def test_the_testbed_asks_the_port_its_grocy_gets(monkeypatch):
+    monkeypatch.delenv("TESTBED_GROCY_BASE_URL", raising=False)
+    monkeypatch.delenv("TESTBED_PORT", raising=False)
+    published = re.search(
+        r"\$\{TESTBED_PORT:-(\d+)\}:80", (TESTBED_DIR / "compose.yaml").read_text("utf-8")
+    )
+    assert published
+    assert (
+        testbed_config.TestbedConfig.from_env().grocy_base_url == f"http://127.0.0.1:{published[1]}"
+    )
+
+    monkeypatch.setenv("TESTBED_PORT", "9284")
+    assert testbed_config.TestbedConfig.from_env().grocy_base_url == "http://127.0.0.1:9284"
 
 
 def test_flatten_shopping_actions_strips_preview_only_fields():

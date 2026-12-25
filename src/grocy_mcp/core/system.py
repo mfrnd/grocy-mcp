@@ -7,9 +7,8 @@ import unicodedata
 
 from grocy_mcp.client import GrocyClient, grocy_version_text
 from grocy_mcp.core.reference_data import (
-    NON_DELETABLE_ENTITIES,
     READ_ONLY_ENTITIES,
-    _format_details,
+    format_details,
 )
 from grocy_mcp.core.users import require_user_fields, require_users
 from grocy_mcp.core.utils import tidy_amount, zero_rows_note
@@ -69,8 +68,7 @@ _STOCK_HINT = (
 
 def _reject_read_only(entity: str, action: str) -> None:
     """Refuse writes to read-only views before sending a request Grocy would reject."""
-    blocked = READ_ONLY_ENTITIES | (NON_DELETABLE_ENTITIES if action == "delete" else set())
-    if entity in blocked:
+    if entity in READ_ONLY_ENTITIES:
         hint = f" {_STOCK_HINT}" if entity.startswith("stock") else ""
         raise GrocyValidationError(
             f"Cannot {action} '{entity}': it is a read-only view that entity_list can "
@@ -376,15 +374,15 @@ async def entity_details(client: GrocyClient, entity: str, obj_id: int) -> str:
         obj_id: The record's ID.
     """
     item = await entity_details_data(client, entity, obj_id)
-    return f"{entity} {obj_id}:\n{_format_details(item)}"
+    return f"{entity} {obj_id}:\n{format_details(item)}"
 
 
-async def entity_create(client: GrocyClient, entity: str, data: dict | None = None) -> str:
+async def entity_create(client: GrocyClient, entity: str, data: dict) -> str:
     """Create an object of any Grocy entity type from the fields given."""
     _reject_read_only(entity, "create")
     await require_user_fields(client, entity, data)
     try:
-        created_id = await client.create_object(entity, data or {})
+        created_id = await client.create_object(entity, data)
     except GrocyValidationError as e:
         raise _friendly_constraint_error(entity, "create", e) from e
     return f"Created {entity} object with ID {created_id}."

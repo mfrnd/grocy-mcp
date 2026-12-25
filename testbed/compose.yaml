@@ -1,12 +1,15 @@
+# TESTBED_NAME and TESTBED_PORT keep the testbeds of two checkouts apart (see README.md).
+name: "${TESTBED_NAME:-testbed}"
+
 services:
   grocy:
     # From ghcr.io directly, where LinuxServer publishes it: lscr.io is only a redirect service in
     # front of it, one more hop that timed out at the full hour. Pinned by digest, so every run
     # starts the same image; Dependabot proposes new ones (see dependabot.yml).
     image: ghcr.io/linuxserver/grocy:4.7.1@sha256:93975fb6e86b4580ed0306160e604ef32e05779ad4462175bbc28d6da88bef81
-    container_name: grocy-mcp-testbed
+    container_name: "${TESTBED_NAME:-grocy-mcp-testbed}"
     ports:
-      - "9283:80"
+      - "${TESTBED_PORT:-9283}:80"
     environment:
       PUID: "${TESTBED_PUID:-1000}"
       PGID: "${TESTBED_PGID:-1000}"
