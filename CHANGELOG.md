@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-26
+
+Five breaking changes, the first three under Changed and the others under Fixed:
+
+- A label that is only a part of a product's name is `ambiguous` in the workflow previews that match
+  products, and no longer `matched`.
+- `grocy --json` prints JSON for every command. One that has only text prints it as
+  `{"result": "<text>"}`.
+- `stock_levels` no longer knows `high_churn`; `product_list` filters by any userfield.
+- Units, locations and product groups are looked up like other names: a name that fits several is
+  refused, digits are an ID, and the ID of a product group that does not exist is an error.
+- An update without a field to change is an error, no longer answered as if it had succeeded.
+
 ### Changed
 
 - The documented way to run the tests, `uv run --locked pytest -n 8`, runs them in eight processes,
