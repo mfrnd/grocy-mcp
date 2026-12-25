@@ -82,6 +82,23 @@ def parse_grocy_version(text: str) -> tuple[int, ...] | None:
     return parts + (0,) * (3 - len(parts))
 
 
+_PATH_NAME = re.compile(r"[A-Za-z0-9_-]+")
+
+
+def _path_name(name: str, kind: str) -> str:
+    """`name`, for a part of a request's path that a caller gives as text.
+
+    The path is not escaped: "tasks?x=1", "%74asks" and "../objects/tasks" reach another
+    endpoint than the name says, and pass the checks made for that name. Grocy's entities,
+    userentities and file groups are named with these characters only.
+    """
+    if not _PATH_NAME.fullmatch(name):
+        raise GrocyValidationError(
+            f"{name!r} is not a valid {kind} name: only ASCII letters, digits, _ and - are taken."
+        )
+    return name
+
+
 class GrocyClient:
     """Thin async wrapper around the Grocy REST API."""
 
@@ -296,14 +313,17 @@ class GrocyClient:
             params.append(("limit", limit))
         if offset is not None:
             params.append(("offset", offset))
-        resp = await self._request("GET", f"/objects/{entity}", params=params or None)
+        resp = await self._request(
+            "GET", f"/objects/{_path_name(entity, 'entity')}", params=params or None
+        )
         return self._json(resp)
 
     async def get_object(self, entity: str, obj_id: int) -> dict:
-        resp = await self._request("GET", f"/objects/{entity}/{obj_id}")
+        resp = await self._request("GET", f"/objects/{_path_name(entity, 'entity')}/{obj_id}")
         return self._json(resp)
 
     async def create_object(self, entity: str, data: dict) -> int:
+        _path_name(entity, "entity")
         try:
             resp = await self._request("POST", f"/objects/{entity}", json=data)
         except GrocyValidationError as e:
@@ -325,13 +345,14 @@ class GrocyClient:
         return self._json(resp)["created_object_id"]
 
     async def update_object(self, entity: str, obj_id: int, data: dict) -> None:
+        _path_name(entity, "entity")
         if entity == "products":
             await self._write("PUT", f"/objects/{entity}/{obj_id}", data)
         else:
             await self._request("PUT", f"/objects/{entity}/{obj_id}", json=data)
 
     async def delete_object(self, entity: str, obj_id: int) -> None:
-        await self._request("DELETE", f"/objects/{entity}/{obj_id}")
+        await self._request("DELETE", f"/objects/{_path_name(entity, 'entity')}/{obj_id}")
 
     async def copy_product(self, product_id: int) -> int:
         """Copy a product's definition (Grocy 4.7.1+); returns the new product's ID."""
@@ -339,7 +360,9 @@ class GrocyClient:
         return self._json(resp)["created_object_id"]
 
     async def update_userfields(self, entity: str, obj_id: int, data: dict) -> None:
-        await self._request("PUT", f"/userfields/{entity}/{obj_id}", json=data)
+        await self._request(
+            "PUT", f"/userfields/{_path_name(entity, 'entity')}/{obj_id}", json=data
+        )
 
     # --- Stock ---
 
@@ -420,7 +443,11 @@ class GrocyClient:
         return self._json(resp)
 
     async def get_stock_by_barcode(self, barcode: str) -> dict:
-        resp = await self._request("GET", f"/stock/products/by-barcode/{barcode}")
+        # a slash cannot be looked up: Grocy takes it for a part of the path, also as %2F
+        if "/" in barcode or barcode in ("", ".", ".."):
+            raise GrocyValidationError(f"Grocy cannot look up the barcode {barcode!r}.")
+        path = f"/stock/products/by-barcode/{quote(barcode, safe='')}"
+        resp = await self._request("GET", path)
         return self._json(resp)
 
     async def get_external_barcode_lookup(self, barcode: str) -> dict | None:
@@ -606,19 +633,23 @@ class GrocyClient:
         if best_fit_height is not None:
             params["best_fit_height"] = best_fit_height
 
-        resp = await self._request("GET", f"/files/{group}/{file_name_b64}", params=params or None)
+        resp = await self._request(
+            "GET",
+            f"/files/{_path_name(group, 'file group')}/{file_name_b64}",
+            params=params or None,
+        )
         return resp.content, resp.headers.get("Content-Type")
 
     async def upload_file(self, group: str, file_name_b64: str, content: bytes) -> None:
         await self._request(
             "PUT",
-            f"/files/{group}/{file_name_b64}",
+            f"/files/{_path_name(group, 'file group')}/{file_name_b64}",
             content=content,
             headers={"Content-Type": "application/octet-stream"},
         )
 
     async def delete_file(self, group: str, file_name_b64: str) -> None:
-        await self._request("DELETE", f"/files/{group}/{file_name_b64}")
+        await self._request("DELETE", f"/files/{_path_name(group, 'file group')}/{file_name_b64}")
 
     # --- Print ---
 

@@ -6,10 +6,21 @@ import base64
 
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.resolve import resolve_battery, resolve_chore, resolve_product, resolve_recipe
+from grocy_mcp.exceptions import GrocyValidationError
 
 
 def _encode_file_name(file_name: str) -> str:
-    return base64.b64encode(file_name.encode("utf-8")).decode("ascii")
+    """The file name as Grocy takes it in a path: in base64, whose "/" it takes for a separator.
+
+    Grocy 4.7.1 answers such a request with success and does nothing. An escaped slash does not
+    help. In a name of ASCII characters, only "?" can lead to one.
+    """
+    encoded = base64.b64encode(file_name.encode("utf-8")).decode("ascii")
+    if not encoded or "/" in encoded:
+        raise GrocyValidationError(
+            f"Grocy cannot take the file name {file_name!r}. One of ASCII letters and digits works."
+        )
+    return encoded
 
 
 async def file_download_data(

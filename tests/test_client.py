@@ -606,3 +606,42 @@ async def test_time_zone_is_grocys_own(client, mock_api, zone, expected):
     )
     noon_utc = datetime(2026, 7, 1, 12, tzinfo=UTC)
     assert str(noon_utc.astimezone(await client.get_time_zone())) == expected
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda c: c.get_objects("%74asks"),
+        lambda c: c.get_object("tasks?x=1", 1),
+        lambda c: c.create_object("../objects/tasks", {}),
+        lambda c: c.update_object("tasks/3?x=", 1, {}),
+        lambda c: c.delete_object("x/../tasks", 1),
+        lambda c: c.update_userfields("tasks#x", 1, {}),
+        lambda c: c.download_file("../objects/tasks/3?x=", "eA=="),
+        lambda c: c.upload_file("..", "eA==", b""),
+        lambda c: c.delete_file("../objects/tasks/3?x=", "eA=="),
+        lambda c: c.get_stock_by_barcode("../../../system/info"),
+        lambda c: c.get_stock_by_barcode(".."),
+    ],
+)
+async def test_text_that_would_change_the_path_sends_nothing(base_url, api_key, mock_api, call):
+    # no route exists, so a request fails the test
+    async with GrocyClient(base_url, api_key) as client:
+        with pytest.raises(GrocyValidationError):
+            await call(client)
+
+
+async def test_a_userentitys_userfields_are_still_set(base_url, api_key, mock_api):
+    put = mock_api.put("/userfields/userentity-my_list2/1").mock(return_value=httpx.Response(204))
+    async with GrocyClient(base_url, api_key) as client:
+        await client.update_userfields("userentity-my_list2", 1, {"a": "b"})
+    assert put.called
+
+
+async def test_a_barcode_with_url_characters_is_looked_up_whole(base_url, api_key, mock_api):
+    get = mock_api.get(url__regex=r"/stock/products/by-barcode/a%3Fb%23c%25$").mock(
+        return_value=httpx.Response(200, json={})
+    )
+    async with GrocyClient(base_url, api_key) as client:
+        await client.get_stock_by_barcode("a?b#c%")
+    assert get.called

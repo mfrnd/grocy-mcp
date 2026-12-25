@@ -43,6 +43,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   some in stock, or whose shortfall the rounding hides, as covered when no list held it, and as
   covered in a recipe set not to check against the shopping list. `recipe_fulfillment` (and `grocy
   recipe fulfillment`) passed this on; now a list has to hold the ingredient
+- **A name in a request can no longer reach another endpoint**: an entity, file group or barcode
+  given as text went into the address as it was, so that "tasks?x=1" or "../objects/tasks" passed
+  the checks for another name, `entity_update` on "tasks/3?x=" changed task 3, and `file_delete`
+  with such a group could delete any object. An entity or file group (also of the commands) now
+  takes only ASCII letters, digits, "_" and "-", which refuses a userentity that was given another
+  character through the API. A barcode with "?", "#" or "%" is now looked up whole by
+  `stock_barcode` (Grocy 4.4.1 still decodes a "%" followed by two hex digits), and one with "/",
+  which Grocy cannot look up, is refused. So is a file name whose base64 form has a "/", as some
+  with a letter outside ASCII do: Grocy 4.7.1 answered as if the file had been stored or deleted
 
 ## [0.6.0] - 2026-12-23
 
