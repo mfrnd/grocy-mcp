@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.utils import format_amount, tidy_amount
-from grocy_mcp.core.workflows import _parse_model_list, _stopped_at
+from grocy_mcp.core.workflows import parse_model_list, stopped_at
 from grocy_mcp.exceptions import GrocyError, GrocyValidationError
 from grocy_mcp.workflow_models import MealPlanShoppingAction
 
@@ -459,7 +459,7 @@ async def workflow_meal_plan_shopping_apply_data(
     the line changed while the amounts were being written, names what was already added, and
     ends with `rerun`.
     """
-    parsed = _parse_model_list(actions, MealPlanShoppingAction, "actions")
+    parsed = parse_model_list(actions, MealPlanShoppingAction, "actions")
     applied: list[str] = []
     changed = "while the amounts were being written" if rerun else "since the preview"
     # a one-step command's advice is added once, after what it already added
@@ -505,7 +505,7 @@ async def workflow_meal_plan_shopping_apply_data(
                 )
         except GrocyError as error:
             if rerun is None:
-                raise _stopped_at(error, index, described, applied, len(parsed)) from error
+                raise stopped_at(error, index, described, applied, len(parsed)) from error
             raise _one_step_stopped(error, described, applied, rerun) from error
         applied.append(f"item {index} ({described})" if rerun is None else described)
     return {

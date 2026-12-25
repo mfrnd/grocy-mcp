@@ -16,7 +16,13 @@ from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.descriptions import DescriptionFormat, description_from_grocy, with_description
 from grocy_mcp.core.locks import keyed_lock, new_registry
 from grocy_mcp.core.resolve import name_key, resolve_item, resolve_product
-from grocy_mcp.core.utils import format_amount, format_due_date, tidy_amount
+from grocy_mcp.core.utils import (
+    format_amount,
+    format_due_date,
+    is_reference_set,
+    is_truthy_value,
+    tidy_amount,
+)
 from grocy_mcp.exceptions import GrocyError, GrocyServerError, GrocyValidationError
 
 _USERFIELDS_PREFIX = "userfields."
@@ -27,13 +33,6 @@ _create_locks = new_registry()
 def is_empty_value(value: Any) -> bool:
     """Return True for values Grocy treats as an unset userfield."""
     return value is None or (isinstance(value, str) and not value.strip())
-
-
-def is_truthy_value(value: Any) -> bool:
-    """Return True for checkbox-style userfield values such as 1, "1" or "true"."""
-    if isinstance(value, str):
-        return value.strip().lower() in {"1", "true", "yes"}
-    return bool(value)
 
 
 def userfield_tokens(value: Any) -> list[str]:
@@ -379,11 +378,6 @@ async def product_copy_data(client: GrocyClient, product: str, name: str | None 
         "name": saved,
         "not_copied": "stock, barcodes and userfields",
     }
-
-
-def is_reference_set(item_id: Any) -> bool:
-    """Whether a reference field of Grocy's names an item: unset is null, or 0 in old rows."""
-    return item_id not in (None, "", 0, "0")
 
 
 def other_unit_note(unit: str) -> str:

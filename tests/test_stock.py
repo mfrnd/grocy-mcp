@@ -1296,7 +1296,7 @@ class _FakeTransactionClient:
         return next(dict(row) for row in self.rows if row["id"] == obj_id)
 
     async def get_objects(self, entity, query=None):
-        from grocy_mcp.core.stock import _product_lock
+        from grocy_mcp.core.stock import product_lock
 
         await asyncio.sleep(0)
         self.reads.append(entity)
@@ -1306,7 +1306,7 @@ class _FakeTransactionClient:
             names = {2: "Fridge", 4: "Freezer", 5: "Cellar", 6: "Garage"}
             return [{"id": key, "name": name} for key, name in names.items()]
         if entity == "stock":
-            assert _product_lock(int(query.removeprefix("product_id="))).locked()
+            assert product_lock(int(query.removeprefix("product_id="))).locked()
             if any(row["undone"] for row in self.rows):
                 if self.unreadable_after:
                     raise GrocyServerError("Connection failed")
@@ -1628,12 +1628,12 @@ async def test_undo_of_a_booking_without_a_transaction_does_not_reach_others_wit
 
 
 async def test_undos_of_two_transactions_of_the_same_products_do_not_block_each_other():
-    from grocy_mcp.core.stock import _product_lock, stock_undo
+    from grocy_mcp.core.stock import product_lock, stock_undo
 
     other = [{**row, "id": row["id"] + 10, "transaction_id": "6b2f"} for row in _RECIPE]
     client = _FakeTransactionClient(*_RECIPE, *reversed(other))  # the products in another order
     # both start while another tool holds one product: each could then take one lock of the two
-    async with _product_lock(1):
+    async with product_lock(1):
         calls = asyncio.gather(
             *(stock_undo(client, booking, whole_transaction=True) for booking in (20, 30))
         )
@@ -2198,7 +2198,7 @@ def test_the_add_lock_is_what_keeps_the_report_intact():
         with (
             patch("grocy_mcp.core.stock.resolve_product", return_value=1),
             patch("grocy_mcp.core.stock.resolve_location", return_value=2),
-            patch.object(stock_module, "_product_lock", lambda pid: no_lock()),
+            patch.object(stock_module, "product_lock", lambda pid: no_lock()),
         ):
             result, _ = await asyncio.gather(
                 stock_inventory(grocy, "Beef", 3.0),
@@ -2220,7 +2220,7 @@ async def test_intake_apply_adds_under_the_product_lock():
             return _info(0, 0)
 
         async def add_stock(self, product_id, amount, **kwargs):
-            events.append(("add", stock_module._product_lock(product_id).locked()))
+            events.append(("add", stock_module.product_lock(product_id).locked()))
 
     await workflow_stock_intake_apply_data(Client(), [{"product_id": 7, "amount": 1}])
     assert events == [("add", True)]  # the lock was held while the add ran

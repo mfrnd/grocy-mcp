@@ -265,7 +265,8 @@ def _row_matches(item: dict[str, Any], query: str) -> bool:
     return False
 
 
-def _format_details(item: dict[str, Any]) -> str:
+def format_details(item: dict[str, Any]) -> str:
+    """The set fields of a record, one per line, its ID, name and description first."""
     ordered_fields = ["id", "name", "description"]
     seen = set(ordered_fields)
     lines: list[str] = []
@@ -321,7 +322,7 @@ async def catalog_details_data(client: GrocyClient, entity: str, obj_id: int) ->
 async def catalog_details(client: GrocyClient, entity: str, obj_id: int) -> str:
     spec = _require_catalog_entity(entity)
     item = await client.get_object(entity, obj_id)
-    return f"{spec.singular.title()} details:\n{_format_details(item)}"
+    return f"{spec.singular.title()} details:\n{format_details(item)}"
 
 
 async def catalog_create(client: GrocyClient, entity: str, data: dict) -> str:

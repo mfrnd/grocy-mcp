@@ -16,7 +16,6 @@ from grocy_mcp.core.descriptions import (
     with_description,
 )
 from grocy_mcp.core.locks import keyed_lock, new_registry
-from grocy_mcp.core.products import is_truthy_value
 from grocy_mcp.core.resolve import resolve_product, resolve_recipe
 from grocy_mcp.core.shopping_needs import (
     NO_SERVINGS,
@@ -34,6 +33,7 @@ from grocy_mcp.core.stock import require_own_stock
 from grocy_mcp.core.utils import (
     format_amount,
     id_as_text,
+    is_truthy_value,
     newest_id,
     tidy_amount,
 )

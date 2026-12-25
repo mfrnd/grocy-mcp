@@ -8,7 +8,7 @@ import unicodedata
 from grocy_mcp.client import GrocyClient, grocy_version_text
 from grocy_mcp.core.reference_data import (
     READ_ONLY_ENTITIES,
-    _format_details,
+    format_details,
 )
 from grocy_mcp.core.users import require_user_fields, require_users
 from grocy_mcp.core.utils import tidy_amount, zero_rows_note
@@ -374,7 +374,7 @@ async def entity_details(client: GrocyClient, entity: str, obj_id: int) -> str:
         obj_id: The record's ID.
     """
     item = await entity_details_data(client, entity, obj_id)
-    return f"{entity} {obj_id}:\n{_format_details(item)}"
+    return f"{entity} {obj_id}:\n{format_details(item)}"
 
 
 async def entity_create(client: GrocyClient, entity: str, data: dict | None = None) -> str:

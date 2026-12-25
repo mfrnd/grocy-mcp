@@ -13,7 +13,7 @@ from grocy_mcp.core.descriptions import (
     list_lines,
     with_description,
 )
-from grocy_mcp.core.reference_data import _format_details
+from grocy_mcp.core.reference_data import format_details
 from grocy_mcp.core.resolve import resolve_entity
 
 
@@ -63,7 +63,7 @@ async def equipment_details(
     description = description_from_grocy(item.get("description"), description_format)
     lines = [
         f"Equipment details for '{item.get('name', equipment)}':",
-        _format_details({**item, "description": description.replace("\n", "\n    ")}),
+        format_details({**item, "description": description.replace("\n", "\n    ")}),
     ]
     return "\n".join(lines)
 

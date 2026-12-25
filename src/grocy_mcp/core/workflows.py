@@ -34,7 +34,7 @@ def _validation_message(label: str, error: ValidationError) -> str:
     return f"Invalid {label}: {joined}"
 
 
-def _parse_model_list[T: BaseModel](
+def parse_model_list[T: BaseModel](
     items: list[dict] | object, model_cls: type[T], label: str
 ) -> list[T]:
     """Validate a JSON array payload into a list of typed models."""
@@ -50,7 +50,7 @@ def _parse_model_list[T: BaseModel](
     return parsed
 
 
-def _stopped_at(
+def stopped_at(
     error: GrocyError, index: int, failed: str, applied: list[str], total: int
 ) -> GrocyError:
     """The error of a batch that stopped at item `index`, saying what was already applied.
@@ -118,7 +118,7 @@ async def workflow_match_products_preview_data(
     As everywhere, only an exact name (or barcode) matches; products whose name holds the label
     are candidates, also when there is only one.
     """
-    parsed_items = _parse_model_list(items, WorkflowNormalizedInputItem, "items")
+    parsed_items = parse_model_list(items, WorkflowNormalizedInputItem, "items")
     products, barcode_map, normalized_name_map = await _product_catalog(client)
 
     preview_items: list[dict] = []
@@ -226,7 +226,7 @@ async def workflow_stock_intake_apply_data(client: GrocyClient, items: list[dict
     """Apply confirmed stock additions using explicit product IDs."""
     from grocy_mcp.core.stock import add_stock_net, check_booking_ids
 
-    parsed_items = _parse_model_list(items, WorkflowApplyItem, "items")
+    parsed_items = parse_model_list(items, WorkflowApplyItem, "items")
 
     # Check every location and store once, before anything is written
     for location_id in sorted({i.location_id for i in parsed_items if i.location_id is not None}):
@@ -253,7 +253,7 @@ async def workflow_stock_intake_apply_data(client: GrocyClient, items: list[dict
             # net amount, under the same per-product lock as inventory and consume
             await add_stock_net(client, item.product_id, item.amount, **options)
         except GrocyError as error:
-            raise _stopped_at(error, index, described, applied, len(parsed_items)) from error
+            raise stopped_at(error, index, described, applied, len(parsed_items)) from error
         applied.append(f"item {index} ({described})")
 
     return {
@@ -280,7 +280,7 @@ async def workflow_shopping_reconcile_preview_data(
     client: GrocyClient, items: list[dict] | object, list_id: int = 1
 ) -> list[dict]:
     """Preview shopping-list removals and amount adjustments after a purchase."""
-    parsed_items = _parse_model_list(items, WorkflowApplyItem, "items")
+    parsed_items = parse_model_list(items, WorkflowApplyItem, "items")
     shopping_items = await client.get_shopping_list(list_id)
 
     state_by_product: dict[int, list[dict]] = defaultdict(list)
@@ -387,7 +387,7 @@ async def workflow_shopping_reconcile_apply_data(
     client: GrocyClient, actions: list[dict] | object
 ) -> dict:
     """Apply explicit shopping-list reconciliation actions."""
-    parsed_actions = _parse_model_list(actions, WorkflowShoppingReconcileApplyAction, "actions")
+    parsed_actions = parse_model_list(actions, WorkflowShoppingReconcileApplyAction, "actions")
 
     applied: list[str] = []
     for index, action in enumerate(parsed_actions):
@@ -404,7 +404,7 @@ async def workflow_shopping_reconcile_apply_data(
                     action.shopping_item_id, {"amount": new_amount}
                 )
         except GrocyError as error:
-            raise _stopped_at(error, index, described, applied, len(parsed_actions)) from error
+            raise stopped_at(error, index, described, applied, len(parsed_actions)) from error
         applied.append(f"item {index} ({described})")
 
     return {
