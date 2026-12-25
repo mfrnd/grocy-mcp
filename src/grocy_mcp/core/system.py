@@ -1,4 +1,4 @@
-"""Core system information and generic entity management for Grocy."""
+"""Core system information, the users and generic entity management for Grocy."""
 
 from __future__ import annotations
 
@@ -12,7 +12,12 @@ from grocy_mcp.core.reference_data import (
     _format_details,
 )
 from grocy_mcp.core.utils import tidy_amount, zero_rows_note
-from grocy_mcp.exceptions import GrocyNotFoundError, GrocyServerError, GrocyValidationError
+from grocy_mcp.exceptions import (
+    GrocyAuthError,
+    GrocyNotFoundError,
+    GrocyServerError,
+    GrocyValidationError,
+)
 
 _NOT_NULL = re.compile(r"NOT NULL constraint failed: (\w+)\.(\w+)")
 _UNIQUE = re.compile(r"UNIQUE constraint failed: ((?:\w+\.\w+(?:, )?)+)")
@@ -120,6 +125,41 @@ async def system_info(client: GrocyClient) -> str:
         f"  Time zone: {now.get('timezone', 'unknown')}\n"
         f"  Local time: {now.get('time_local', 'unknown')}"
     )
+
+
+async def system_user_list_data(client: GrocyClient) -> list[dict]:
+    """The ID, username and display name of each Grocy user, and nothing else of them.
+
+    Raises:
+        GrocyAuthError: The API key's user lacks the permission USERS_READ.
+    """
+    try:
+        users = await client.get_users()
+    except GrocyAuthError as e:
+        if "USERS_READ" not in str(e):
+            raise
+        # Grocy's answer carries a PHP stack trace, which says nothing more
+        raise GrocyAuthError(
+            "Grocy denied this request to the key's user (403): listing the users needs the "
+            "permission USERS_READ. chore_execute without done_by records the key's user.",
+            403,
+        ) from e
+    return [
+        {field: user.get(field) for field in ("id", "username", "display_name")} for user in users
+    ]
+
+
+async def system_user_list(client: GrocyClient) -> str:
+    """List Grocy's users, a line each with the ID, the display name and the username.
+
+    Raises:
+        GrocyAuthError: The API key's user lacks the permission USERS_READ.
+    """
+    users = await system_user_list_data(client)
+    lines = [f"Users ({len(users)}):"]
+    for user in users:
+        lines.append(f"  [{user['id']}] {user['display_name']} (username: {user['username']})")
+    return "\n".join(lines)
 
 
 def _value_char_ok(char: str) -> bool:

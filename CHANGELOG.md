@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The list of Grocy's users**: `system_user_list` (and `grocy system user-list`) gives the ID,
+  display name and username of each user, and nothing else Grocy holds on them, so that
+  `chore_execute` can be told who did a chore and `task_create` whom to assign a task to. It is
+  offered with every `--toolsets`. The API key's user needs the permission `USERS_READ`
+
 ## [0.6.0] - 2026-12-23
 
 One breaking change: `recipe_create_by_name` ends in an error, and its command in exit code 1, when

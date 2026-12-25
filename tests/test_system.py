@@ -16,8 +16,14 @@ from grocy_mcp.core.system import (
     entity_set_userfields,
     entity_update,
     system_info,
+    system_user_list_data,
 )
-from grocy_mcp.exceptions import GrocyNotFoundError, GrocyServerError, GrocyValidationError
+from grocy_mcp.exceptions import (
+    GrocyAuthError,
+    GrocyNotFoundError,
+    GrocyServerError,
+    GrocyValidationError,
+)
 
 
 @pytest.fixture
@@ -394,3 +400,49 @@ async def test_entity_details_points_to_a_query_only_for_a_view(
     with pytest.raises(GrocyNotFoundError) as raised:
         await entity_details_data(grocy, entity, 1)
     assert ("with a query" in str(raised.value)) is points_to_a_query
+
+
+# ------------------------------------------------------------------ Users
+
+
+async def test_user_list_keeps_nothing_private_of_a_user(grocy, mock_api):
+    mock_api.get("/users").respond(
+        200,
+        json=[
+            {
+                "id": 2,
+                "username": "nora",
+                "first_name": "Nora",
+                "last_name": "Perm",
+                "display_name": "Nora Perm",
+                "picture_file_name": "nora.png",
+                "row_created_timestamp": "2026-12-25 13:03:51",
+            }
+        ],
+    )
+
+    users = await system_user_list_data(grocy)
+
+    assert users == [{"id": 2, "username": "nora", "display_name": "Nora Perm"}]
+
+
+@pytest.mark.parametrize(
+    ("answer", "said", "unsaid"),
+    [
+        # Grocy's own refusal: the permission is named, the stack trace dropped
+        (
+            {"error_message": "Permission missing: USERS_READ", "error_details": "#0 User.php"},
+            "needs the permission USERS_READ",
+            "User.php",
+        ),
+        # another 403, such as a proxy's, is not blamed on the permission
+        ({"error_message": "Blocked by proxy"}, "Blocked by proxy", "USERS_READ"),
+    ],
+)
+async def test_user_list_names_the_missing_permission(grocy, mock_api, answer, said, unsaid):
+    mock_api.get("/users").respond(403, json=answer)
+
+    with pytest.raises(GrocyAuthError) as raised:
+        await system_user_list_data(grocy)
+
+    assert said in str(raised.value) and unsaid not in str(raised.value)

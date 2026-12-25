@@ -1005,3 +1005,21 @@ def test_entity_list_and_details_json_filter_and_return_the_records(base_url, ap
     assert json.loads(details.output) == {"id": 7, "product_id": 5, "amount": 2}
     assert refused.exit_code != 0
     assert "field<op>value" in refused.output
+
+
+def test_system_user_list_shows_only_the_id_and_the_names():
+    user = {"id": 2, "username": "nora", "display_name": "Nora Perm", "last_name": "Perm"}
+    with patch("grocy_mcp.cli.app._client") as mock_client_factory:
+        mock_client = AsyncMock()
+        mock_client.get_users = AsyncMock(return_value=[user])
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock(return_value=False)
+        mock_client_factory.return_value = mock_client
+
+        as_json = runner.invoke(app, ["--json", "system", "user-list"])
+        as_text = runner.invoke(app, ["system", "user-list"])
+
+    assert json.loads(as_json.output) == [
+        {"id": 2, "username": "nora", "display_name": "Nora Perm"}
+    ]
+    assert "[2] Nora Perm (username: nora)" in as_text.output
