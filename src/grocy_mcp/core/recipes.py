@@ -205,8 +205,56 @@ def _on_shopping_list(recipe: dict, positions: list[dict]) -> bool:
     )
 
 
-async def recipe_fulfillment(client: GrocyClient, recipe: str) -> str:
-    """Check if a recipe can be fulfilled with current stock."""
+async def _fulfillment_of_all(client: GrocyClient) -> str:
+    """All recipes, those that can be made first, then the others, fewest missing first.
+
+    Reads the ingredients of all recipes at once rather than `/recipes/fulfillment`, which Grocy
+    derives from the same rows: only the rows tell a real shortfall from float noise, so the list
+    says of each recipe what `recipe_fulfillment` says of it alone.
+    """
+    recipes = await client.get_recipes()
+    if not recipes:
+        return "No recipes found."
+    rows: dict[int, list[dict]] = {}
+    # No condition on need_fulfilled: on this computed column, Grocy finds nothing for `=0`
+    for row in await client.get_objects("recipes_pos_resolved", "recipe_type=normal"):
+        rows.setdefault(row["recipe_id"], []).append(row)
+
+    ready: list[str] = []
+    short: list[tuple[int, str]] = []
+    for recipe in recipes:
+        label = f"  [{recipe['id']}] {recipe.get('name', '?')}"
+        positions = rows.get(recipe["id"], [])
+        if missing := len(_shortfalls(positions)):
+            covered = _on_shopping_list(recipe, positions)
+            note = ", covered by the shopping list" if covered else ""
+            short.append((missing, f"{label} — {missing} product(s) missing{note}"))
+        else:
+            ready.append(label if positions else f"{label} — no ingredients to check")
+
+    lines = ["Can be made:", *(ready or ["  none"])]
+    if short:
+        lines.append("Cannot be made:")
+        lines.extend(line for _, line in sorted(short, key=lambda item: item[0]))
+    return "\n".join(lines)
+
+
+async def recipe_fulfillment_data(client: GrocyClient, recipe: str | None = None) -> dict | list:
+    """Grocy's fulfillment record of a recipe, or those of all recipes with each `name` added."""
+    if recipe is not None:
+        return await client.get_recipe_fulfillment(await resolve_recipe(client, recipe))
+    names = {r["id"]: r.get("name") for r in await client.get_recipes()}
+    return [
+        {**record, "name": names[record["recipe_id"]]}
+        for record in await client.get_recipes_fulfillment()
+        if record["recipe_id"] in names
+    ]
+
+
+async def recipe_fulfillment(client: GrocyClient, recipe: str | None = None) -> str:
+    """Check if a recipe can be fulfilled with current stock, or list which recipes can be."""
+    if recipe is None:
+        return await _fulfillment_of_all(client)
     recipe_id = await resolve_recipe(client, recipe)
     record = await client.get_recipe(recipe_id)
     name = record.get("name", f"Recipe {recipe_id}")

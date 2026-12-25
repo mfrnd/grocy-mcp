@@ -101,6 +101,7 @@ from grocy_mcp.core.recipes import (
     recipe_create_by_name,
     recipe_details,
     recipe_fulfillment,
+    recipe_fulfillment_data,
     recipe_list,
     recipe_list_data,
     recipe_remove_ingredient,
@@ -1454,21 +1455,35 @@ def cmd_recipe_details(
 
 @recipe_app.command("fulfillment")
 def cmd_recipe_fulfillment(
-    recipe: str = typer.Argument(
-        ..., help=('Recipe name (e.g. "Spaghetti Bolognese") or numeric recipe ID.')
+    recipe: str | None = typer.Argument(
+        None,
+        help=(
+            'Recipe name (e.g. "Spaghetti Bolognese") or numeric recipe ID; leave out for all'
+            " recipes."
+        ),
     ),
 ) -> None:
-    """Check whether a recipe can be made with current stock.
+    """Check whether a recipe can be made with current stock, or list which recipes can.
 
     Reports whether all ingredients are available; if not, lists each missing
     product with its shortfall and says whether the shopping list covers it.
+    Without RECIPE, lists all recipes with their ID: those that can be made, then
+    the others with how many products are missing, fewest first, and whether the
+    shopping list covers them.
+
+    Each recipe, and each ingredient in it, is checked on its own against the whole
+    stock and shopping list, for the servings set in the recipe (desired_servings).
+    An ingredient set in Grocy not to be checked for stock counts as available.
+
+    With --json, prints Grocy's own records instead, in Grocy's order. Grocy compares
+    exactly there, so a rounding residue can count as short, and it rounds for the
+    shopping list, so an ingredient can count as covered when it is on no list.
     """
     if _output_json:
 
         async def _inner_json():
             async with _client() as client:
-                recipe_id = await resolve_recipe(client, recipe)
-                return await client.get_recipe_fulfillment(recipe_id)
+                return await recipe_fulfillment_data(client, recipe)
 
         _exec_json(_inner_json())
         return

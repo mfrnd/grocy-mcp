@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.recipes import (
     recipe_add_ingredient,
     recipe_add_to_shopping_list,
@@ -15,6 +16,7 @@ from grocy_mcp.core.recipes import (
     recipe_create_by_name,
     recipe_details,
     recipe_fulfillment,
+    recipe_fulfillment_data,
     recipe_list,
     recipe_remove_ingredient,
     recipe_update,
@@ -380,6 +382,68 @@ async def test_recipe_fulfillment_says_listed_only_when_a_list_holds_the_ingredi
         result = await recipe_fulfillment(mock_client, "Pancakes")
     assert "Salt (not in stock)" in result
     assert ("already on the shopping list" in result) is covered
+
+
+async def test_recipe_fulfillment_without_a_recipe_agrees_with_each_recipe_alone(
+    base_url, api_key, mock_api
+):
+    """The rows are shaped as Grocy sends them: a real shortfall, float noise, no ingredients."""
+    names = {1: "Stew", 2: "Toast", 3: "Tea", 4: "Water", 5: "Soup", 6: "Broth"}
+    recipes = [{"id": i, "name": name, "type": "normal"} for i, name in names.items()]
+    recipes.append({"id": -8, "name": "2026-12-25", "type": "mealplan-day"})
+    covered = {"need_fulfilled_with_shopping_list": 1}
+    listed = {**covered, "amount_on_shopping_list": 2}
+    rows = [
+        _position("Beef", 2, 0, recipe_id=1),
+        _position("Leek", 2, 0, recipe_id=1, **listed),
+        _position("Bread", 0.1 * 3, 0.3, recipe_id=2, **covered),
+        _position("Leaves", 1, 4, recipe_id=3, **covered),
+        _position("Leek", 2, 0, recipe_id=5, **listed),
+        _position("Salt", 1, 0, recipe_id=6, only_check_single_unit_in_stock=1, **covered),
+        _position("Beef", 2, 0, recipe_id=-8, recipe_type="mealplan-day"),
+    ]
+    assert rows[2]["need_fulfilled"] == 0
+    records = []
+    for recipe in recipes:
+        own = [r for r in rows if r["recipe_id"] == recipe["id"]]
+        records.append(
+            {
+                "recipe_id": recipe["id"],
+                "need_fulfilled": int(all(r["need_fulfilled"] for r in own)),
+                "need_fulfilled_with_shopping_list": int(
+                    all(r.get("need_fulfilled_with_shopping_list") for r in own)
+                ),
+            }
+        )
+        if recipe["id"] < 0:
+            continue
+        mock_api.get(f"/objects/recipes/{recipe['id']}").respond(json=recipe)
+        mock_api.get(f"/recipes/{recipe['id']}/fulfillment").respond(json=records[-1])
+    mock_api.get("/objects/recipes").respond(json=recipes)
+    mock_api.get("/objects/recipes_pos").respond(json=[])
+    mock_api.get("/objects/recipes_pos_resolved").respond(json=rows)
+    mock_api.get("/recipes/fulfillment").respond(json=records)
+
+    async with GrocyClient(base_url, api_key) as client:
+        everything = await recipe_fulfillment(client)
+        alone = {i: await recipe_fulfillment(client, str(i)) for i in names}
+        data = await recipe_fulfillment_data(client)
+
+    assert everything.splitlines() == [
+        "Can be made:",
+        "  [2] Toast",
+        "  [3] Tea",
+        "  [4] Water — no ingredients to check",
+        "Cannot be made:",
+        "  [5] Soup — 1 product(s) missing, covered by the shopping list",
+        "  [6] Broth — 1 product(s) missing",
+        "  [1] Stew — 2 product(s) missing",
+    ]
+    assert [i for i, text in alone.items() if "can be fulfilled" in text] == [2, 3, 4]
+    assert "2 product(s) missing" in alone[1] and "shopping list" not in alone[1]
+    assert "1 product(s) missing" in alone[5] and "shopping list" in alone[5]
+    assert "1 product(s) missing" in alone[6] and "shopping list" not in alone[6]
+    assert [(r["recipe_id"], r["name"]) for r in data] == list(names.items())
 
 
 async def test_recipe_list_shows_a_short_plain_description(mock_client):

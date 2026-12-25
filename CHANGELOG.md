@@ -27,6 +27,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   leaves out, is set on the copy. Userfields, meal plan entries and the desired servings are not
   copied, and both recipes name one picture file. When a copy fails part way, the error says
   what to check before copying again
+- **`recipe_fulfillment` without a recipe says what can be cooked**: it lists all recipes with their
+  ID, those that can be made from stock first, then the others with how many products are missing
+  and whether the shopping list covers them, in one call instead of one per recipe. It reaches the
+  same verdict as the call for a single recipe, and leaves out the hidden recipes Grocy keeps for
+  the meal plan. A recipe without ingredients is marked, as there is nothing to check. `grocy recipe
+  fulfillment` does the same; with `--json` it gives Grocy's own records with the names added, whose
+  exact comparison can call a recipe short over a rounding residue. The idea comes from James
+  Polley's fork
 
 ### Fixed
 
