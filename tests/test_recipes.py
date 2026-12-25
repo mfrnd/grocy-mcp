@@ -52,6 +52,7 @@ RESOLVED = [
         "need_fulfilled": 0,
         "only_check_single_unit_in_stock": 0,
         "amount_on_shopping_list": 2,
+        "need_fulfilled_with_shopping_list": 1,
     },
     {
         "recipe_id": 1,
@@ -63,6 +64,7 @@ RESOLVED = [
         "need_fulfilled": 0,
         "only_check_single_unit_in_stock": 1,
         "amount_on_shopping_list": 1,
+        "need_fulfilled_with_shopping_list": 1,
     },
 ]
 
@@ -359,6 +361,25 @@ async def test_recipe_fulfillment_cannot_fulfill(mock_client):
         "  Salt (not in stock)",
         "Everything missing is already on the shopping list.",
     ]
+
+
+@pytest.mark.parametrize(
+    ("on_list", "not_check_shoppinglist", "covered"),
+    [(1, 0, True), ("1", "0", True), (0, 0, False), ("0", "0", False), (1, 1, False)],
+)
+async def test_recipe_fulfillment_says_listed_only_when_a_list_holds_the_ingredient(
+    mock_client, on_list, not_check_shoppinglist, covered
+):
+    """Grocy calls an ingredient that only needs some in stock covered in each of these cases."""
+    salt = _position("Salt", 1, 0, only_check_single_unit_in_stock=1)
+    salt |= {"amount_on_shopping_list": on_list, "need_fulfilled_with_shopping_list": 1}
+    _rows(mock_client, [salt])
+    mock_client.get_recipe.return_value |= {"not_check_shoppinglist": not_check_shoppinglist}
+    mock_client.get_recipe_fulfillment.return_value |= {"need_fulfilled": 0}
+    with patch("grocy_mcp.core.recipes.resolve_recipe", return_value=1):
+        result = await recipe_fulfillment(mock_client, "Pancakes")
+    assert "Salt (not in stock)" in result
+    assert ("already on the shopping list" in result) is covered
 
 
 async def test_recipe_list_shows_a_short_plain_description(mock_client):

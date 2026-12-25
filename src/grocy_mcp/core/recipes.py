@@ -189,23 +189,41 @@ def _shortfalls(positions: list[dict]) -> list[str]:
     return short
 
 
+def _on_shopping_list(recipe: dict, positions: list[dict]) -> bool:
+    """Whether the shopping lists cover each ingredient the recipe is short of.
+
+    Grocy rounds to two decimals for its verdict, so it also counts an ingredient that only needs
+    some in stock, or whose shortfall the rounding hides, as covered when no list holds it. A recipe
+    set not to check against the shopping list is never covered; as in Grocy, the setting of a
+    nested recipe does not count. Each ingredient is checked on its own, as Grocy does it.
+    """
+    return not int(recipe.get("not_check_shoppinglist") or 0) and all(
+        int(position.get("need_fulfilled_with_shopping_list") or 0)
+        and (tidy_amount(position.get("amount_on_shopping_list")) or 0) > 0
+        for position in positions
+        if _shortfalls([position])
+    )
+
+
 async def recipe_fulfillment(client: GrocyClient, recipe: str) -> str:
     """Check if a recipe can be fulfilled with current stock."""
     recipe_id = await resolve_recipe(client, recipe)
-    name = (await client.get_recipe(recipe_id)).get("name", f"Recipe {recipe_id}")
+    record = await client.get_recipe(recipe_id)
+    name = record.get("name", f"Recipe {recipe_id}")
     fulfillment = await client.get_recipe_fulfillment(recipe_id)
 
     # `need_fulfilled` means "the need is fulfilled": 1 when everything is in stock
     if int(fulfillment.get("need_fulfilled") or 0):
         return f"Recipe '{name}' can be fulfilled: everything is in stock."
 
-    missing = _shortfalls(await _resolved_positions(client, recipe_id))
+    positions = await _resolved_positions(client, recipe_id)
+    missing = _shortfalls(positions)
     if not missing:
         # Grocy compares exactly: a shortfall that rounds to nothing is float noise
         return f"Recipe '{name}' can be fulfilled: everything is in stock."
     lines = [f"Recipe '{name}' cannot be fulfilled: {len(missing)} product(s) missing."]
     lines.extend(f"  {item}" for item in missing)
-    if int(fulfillment.get("need_fulfilled_with_shopping_list") or 0):
+    if _on_shopping_list(record, positions):
         lines.append("Everything missing is already on the shopping list.")
     return "\n".join(lines)
 

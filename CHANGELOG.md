@@ -28,6 +28,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   copied, and both recipes name one picture file. When a copy fails part way, the error says
   what to check before copying again
 
+### Fixed
+
+- **`recipe_fulfillment` says that everything missing is on the shopping list only when it is**:
+  Grocy rounds to two decimals for that verdict, so it also counted an ingredient that only needs
+  some in stock, or whose shortfall the rounding hides, as covered when no list held it, and as
+  covered in a recipe set not to check against the shopping list. `recipe_fulfillment` (and `grocy
+  recipe fulfillment`) passed this on; now a list has to hold the ingredient
+
 ## [0.6.0] - 2026-12-23
 
 One breaking change: `recipe_create_by_name` ends in an error, and its command in exit code 1, when
