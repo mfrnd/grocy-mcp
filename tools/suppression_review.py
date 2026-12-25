@@ -14,7 +14,7 @@ analysis, with the files CodeQL wrote:
   taken from.
 - **One comment on the pull request lists what it suppresses**, with the severity of each, beside
   how many findings the code suppresses for each rule, and it is rewritten on every push rather
-  than repeated.
+  than repeated. A pull request with nothing to report gets none.
 - **It warns about what does not add up**: a suppression under which CodeQL found nothing of its
   rule, and a finding CodeQL suppressed that no comment read here accounts for, which would be a
   spelling CodeQL learned after this was written. A warning goes on the line when the pull request
@@ -39,7 +39,8 @@ somebody answered in, or resolved, is kept, as what a person wrote or decided, a
 lists every one with what became of it.
 
 **It fails only when it cannot warn**: a token that may not write to the pull request, which is
-what a pull request from a fork is given, or GitHub refusing a comment for good. A finding nothing
+what a pull request from a fork is given, or GitHub refusing a comment for good. With nothing to
+report it writes nothing, so a pull request from a fork then passes. A finding nothing
 suppresses is the verdict's to fail on.
 
 **A push's threads go out as one review, built up while it is pending.** GitHub refuses a review
@@ -178,6 +179,10 @@ class Review:
     unaccounted: list[code_scanning.Finding] = field(default_factory=list)
     totals: Counter[str] = field(default_factory=Counter)
     findings: list[code_scanning.Finding] = field(default_factory=list)
+
+    def reports(self) -> bool:
+        """Whether there is anything to tell the pull request, beside how much is suppressed."""
+        return bool(self.added or self.removed or self.stale or self.unaccounted)
 
 
 def placed(
@@ -885,13 +890,15 @@ def post(
     commit: str,
     placed_notes: list[Note],
     text: str | Callable[[Posted], str],
+    reports: bool = True,
 ) -> int:
     """Put the notes on the pull request, those not already there, and the summary in its comment.
 
     Each note goes on its lines where GitHub takes a thread there, else on its whole file, which
     GitHub took where it took no line, else nowhere and into the summary, which `text` writes from
     what became of them when it is not written already. A thread of the review's own whose note it
-    makes no more is deleted, unless somebody answered in it or resolved it. Answers how many
+    makes no more is deleted, unless somebody answered in it or resolved it. When the review
+    `reports` nothing, the summary only brings a comment already there up to date. Answers how many
     threads it opened.
     """
     every = github.review_comments(number)
@@ -900,7 +907,12 @@ def post(
     turn = _Turns()
     _post_reviews(github, number, commit, _not_posted(comments, placed_notes), posted, turn)
     _delete_gone(github, number, every, posted, turn)
-    _write_summary(github, number, text if isinstance(text, str) else text(posted))
+    _write_summary(
+        github,
+        number,
+        text if isinstance(text, str) else text(posted),
+        reports or bool(posted.gone),
+    )
     return posted.lines + len(posted.files)
 
 
@@ -1195,7 +1207,7 @@ def _not_pending(github: Repository, number: int, review: int) -> bool:
     return all(left != review for left, _ in github.pending_reviews(number))
 
 
-def _write_summary(github: Repository, number: int, text: str) -> None:
+def _write_summary(github: Repository, number: int, text: str, reports: bool) -> None:
     # Looked for again on every try, since a 5xx may have written it.
     for setbacks in range(len(RETRY_WAITS) + 1):
         existing = next(
@@ -1206,6 +1218,8 @@ def _write_summary(github: Repository, number: int, text: str) -> None:
             ),
             None,
         )
+        if existing is None and not reports:
+            return
         try:
             github.write_comment(number, existing, text)
             return
@@ -1562,7 +1576,14 @@ def main(argv: list[str] | None = None) -> int:
         )
         for line in warnings(review):
             print(line)
-        count = post(github, arguments.pull_request, arguments.commit, placed_notes, compose)
+        count = post(
+            github,
+            arguments.pull_request,
+            arguments.commit,
+            placed_notes,
+            compose,
+            review.reports(),
+        )
     except Refused as refusal:
         print(
             f"::error::the review could not be written to the pull request "
@@ -1571,10 +1592,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
     _report(written[-1])
-    print(
-        f"  {count} new thread(s), {len(deleted)} whose suppression is gone deleted, "
-        "the summary comment written."
-    )
+    print(f"  {count} new thread(s), {len(deleted)} whose suppression is gone deleted.")
     return 0
 
 

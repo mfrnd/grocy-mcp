@@ -373,6 +373,70 @@ def test_the_summary_is_written_over_the_one_comment_it_keeps() -> None:
     assert github.written == [(5, 7, "now")]
 
 
+def _main_on_a_pull_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, github: FakeGitHub, found: str = "py/a"
+) -> int:
+    # The head's one suppression is as it was at the base, and only another line changed.
+    _pull(tmp_path / "r", {"A.py": SUPPRESSED}, {"A.py": SUPPRESSED.replace("z = 0", "z = 1")})
+    analyzed = _analysis(tmp_path / "analyzed", (found, 4, True))
+    monkeypatch.setattr(review, "GitHub", lambda repository, token: github)
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
+    return review.main(
+        ["--analyzed", str(analyzed), "--root", str(tmp_path / "r"), "--repository", "o/r"]
+        + ["--pull-request", "5", "--commit", "HEAD"]
+    )
+
+
+def test_with_nothing_to_report_nothing_is_written_so_a_fork_s_pull_request_passes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class ReadOnly(FakeGitHub):
+        def write_comment(self, number: int, existing: int | None, body: str) -> None:
+            raise review.Refused(403, "Resource not accessible by integration", "R1")
+
+    github = ReadOnly(files=[{"filename": "A.py", "status": "modified"}])
+    assert _main_on_a_pull_request(tmp_path, monkeypatch, github) == 0
+    assert "**Suppressed in total: 1**" in (tmp_path / "summary.md").read_text(encoding="utf-8")
+
+
+def test_with_nothing_left_to_report_the_comment_of_an_earlier_push_is_brought_up_to_date(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    github = FakeGitHub(
+        summary=f"earlier\n{review.SUMMARY}", files=[{"filename": "A.py", "status": "modified"}]
+    )
+    assert _main_on_a_pull_request(tmp_path, monkeypatch, github) == 0
+    [(_, existing, text)] = github.written
+    assert existing == 7
+    assert "**Newly suppressed in this pull request: 0**" in text
+
+
+def test_what_is_amiss_on_lines_the_pull_request_leaves_alone_is_still_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # CodeQL found something of another rule, so the suppression there suppresses nothing. It takes
+    # no thread, being on no line of the diff's own, and the comment is where it is told.
+    github = FakeGitHub(files=[{"filename": "A.py", "status": "modified", "patch": "@@ -9 +9 @@"}])
+    assert _main_on_a_pull_request(tmp_path, monkeypatch, github, found="py/other") == 0
+    assert github.reviews == []
+    [(_, existing, text)] = github.written
+    assert existing is None
+    assert "**Suppressions that suppress nothing: 1**" in text
+
+
+def test_a_thread_whose_suppression_is_gone_is_told_with_nothing_else_to_report() -> None:
+    github = FakeGitHub(resolved={1})
+    github.reviewed = [{"id": 1, "body": "n\n\n<!-- code-scanning: k -->"}]
+    assert review.post(github, 5, "abc", [], "now", reports=False) == 0
+    assert github.written == [(5, None, "now")]
+
+
+@pytest.mark.parametrize("amiss", ["added", "removed", "unaccounted"])
+def test_every_kind_of_finding_is_something_to_report(amiss: str) -> None:
+    assert not review.Review().reports()
+    assert review.Review(**{amiss: [object()]}).reports()  # type: ignore[arg-type]
+
+
 class _Api(BaseHTTPRequestHandler):
     calls: ClassVar[list[tuple[str, str, Any, str]]] = []
 
