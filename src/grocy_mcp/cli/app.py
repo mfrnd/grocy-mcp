@@ -894,7 +894,7 @@ def cmd_stock_undo(
     whole_transaction: bool = typer.Option(
         False,
         "--whole-transaction",
-        help="Also undo the other bookings of the same transaction.",
+        help="Also undo the other bookings of the same transaction (default false).",
     ),
 ) -> None:
     """Reverse a stock booking, e.g. an add or consume made by mistake.
@@ -2100,10 +2100,10 @@ def cmd_product_merge(
 ) -> None:
     """Merge a duplicate product into another and delete the duplicate. This cannot be undone.
 
-    Before using it, ask the user which product to keep and show the output of merge-preview.
-    Grocy moves the stock, stock journal, barcodes, unit conversions, recipes, meal plan entries
-    and shopping list entries of PRODUCT_TO_REMOVE to PRODUCT_TO_KEEP and deletes
-    PRODUCT_TO_REMOVE with its settings and userfields; PRODUCT_TO_KEEP keeps its own.
+    Before using it, ask the user which product to keep and show the reply of
+    product_merge_preview. Grocy moves the stock, stock journal, barcodes, unit conversions,
+    recipes, meal plan entries and shopping list entries of PRODUCT_TO_REMOVE to PRODUCT_TO_KEEP
+    and deletes PRODUCT_TO_REMOVE with its settings and userfields; PRODUCT_TO_KEEP keeps its own.
 
     What Grocy would get wrong is refused before anything is changed, with what to change first:
     products with different stock units, unit conversions of PRODUCT_TO_REMOVE that could change
@@ -3443,11 +3443,14 @@ def cmd_entity_list(
     order: str | None = typer.Option(
         None,
         "--order",
-        help="Field to sort by, field or field:desc, e.g. row_created_timestamp:desc.",
+        help='Optional field to sort by, field or field:desc, e.g. "row_created_timestamp:desc".',
     ),
-    limit: int | None = typer.Option(None, "--limit", min=1, help="Most objects to list."),
+    limit: int | None = typer.Option(None, "--limit", min=1, help="Optional most objects to list."),
     offset: int | None = typer.Option(
-        None, "--offset", min=0, help="Number of objects to skip first, e.g. for the next page."
+        None,
+        "--offset",
+        min=0,
+        help="Optional number of objects to skip first, e.g. for the next page.",
     ),
 ) -> None:
     """List the objects of a Grocy entity type, all or those that meet conditions.
@@ -3461,10 +3464,10 @@ def cmd_entity_list(
     name, or the whole record where it has no name; entity_details shows one record in
     full.
 
-    A condition is field<op>value: = equal, != not equal, < > <= >= compare, ~ contains
-    (ignoring the case of A to Z), !~ does not contain, § matches a regular expression;
-    field=null finds the records where the field has no value. !=, !~, <, >, <= and >=
-    never match a field without a value (null); ask for field=null separately. Grocy
+    A condition is field<op>value: = equal, != not equal, <, >, <=, >= compare, ~
+    contains (ignoring the case of A to Z), !~ does not contain, § matches a regular
+    expression; field=null finds the records where the field has no value. !=, !~, <, >, <=
+    and >= never match a field without a value (null); ask for field=null separately. Grocy
     compares the value as text where a view computes the field, such as the amount of
     stock_current_locations, so amount>1 finds nothing there.
     """

@@ -144,7 +144,8 @@ reached through the generic entity tools.
   parameter's `Args` entry, so a change to one is made to the other. A parameter named in the text
   is marked `` `from_location` `` in the tool and spelt `--from-location` (an argument `NEW_AMOUNT`)
   in the CLI. They differ only where the interfaces do: a repeatable option, an on/off pair such as
-  `--open/--no-open`, a CLI default of its own, and advice to an agent about asking the user
+  `--open/--no-open`, a CLI default of its own, and advice to an agent about asking the user;
+  `tests/test_help_texts.py` compares them and lists what may differ, with the reason
 
 ### Error Handling
 - Custom exception hierarchy rooted at `GrocyError` in `exceptions.py`
