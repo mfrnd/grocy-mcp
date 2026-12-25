@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.resolve import name_key, resolve_product
+from grocy_mcp.core.utils import format_amount
 from grocy_mcp.exceptions import GrocyValidationError
 
 
@@ -24,7 +25,7 @@ async def shopping_list_view(client: GrocyClient, list_id: int = 1) -> str:
     lines = [f"Shopping list #{list_id}:"]
     for item in items:
         product_id = item.get("product_id")
-        amount = item.get("amount", 1)
+        amount = format_amount(item.get("amount") or 0)
         note = item.get("note")
         if product_id is None:
             line = f"  [{item['id']}] {note or '(empty note)'} — {amount} (note)"
@@ -85,7 +86,7 @@ async def shopping_list_add(
         if match:
             return (
                 f"Skipped: '{product}' is already on the list "
-                f"(item ID {match['id']}, amount {match.get('amount')})."
+                f"(item ID {match['id']}, amount {format_amount(match.get('amount') or 0)})."
             )
     item_id = await client.add_shopping_list_item(product_id, amount, list_id, note)
     return f"Added {amount} of '{product}' to shopping list (item ID {item_id})."

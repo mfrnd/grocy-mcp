@@ -512,6 +512,19 @@ async def test_stock_transfer_uses_explicit_from_location(mock_client):
     mock_client.transfer_stock.assert_called_once_with(1, 1.0, 2, 7)
 
 
+async def test_stock_transfer_does_not_count_a_location_with_only_float_residue(mock_client):
+    mock_client.get_stock_locations.return_value = [
+        {"location_id": 2, "location_name": "Fridge", "amount": 2.2e-16},
+        {"location_id": 4, "location_name": "Freezer", "amount": 5},
+    ]
+    with (
+        patch("grocy_mcp.core.stock.resolve_product", return_value=1),
+        patch("grocy_mcp.core.stock.resolve_location", return_value=3),
+    ):
+        await stock_transfer(mock_client, "Milk", 1.0, "Pantry")
+    mock_client.transfer_stock.assert_awaited_once_with(1, 1.0, 3, 4)
+
+
 async def test_stock_transfer_ambiguous_source_asks_for_from_location(mock_client):
     from grocy_mcp.exceptions import GrocyValidationError
 

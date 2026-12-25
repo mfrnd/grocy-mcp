@@ -41,6 +41,15 @@ async def test_shopping_list_view(mock_client):
     assert "2" in result
 
 
+async def test_shopping_list_view_hides_float_residue(mock_client):
+    mock_client.get_shopping_list.return_value = [
+        {"id": 1, "product_id": 1, "amount": 0.30000000000000004, "note": None},
+        {"id": 2, "product_id": None, "amount": 2.7755575615629e-17, "note": "fresh"},
+    ]
+    result = await shopping_list_view(mock_client)
+    assert "[1] Milk — 0.3\n  [2] fresh — 0 (note)" in result
+
+
 async def test_shopping_list_add(mock_client):
     with patch("grocy_mcp.core.shopping.resolve_product", return_value=1):
         result = await shopping_list_add(mock_client, "Milk", 2.0, list_id=3, note="organic")

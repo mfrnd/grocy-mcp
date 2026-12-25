@@ -38,6 +38,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `stock_search`, `catalog_list`, `workflow_match_products_preview`, the userfield filters of
   `product_list` or the `skip_if_present` of a note on the shopping list. All of them now compare
   text as names are compared: ignoring case, spacing and the Unicode form
+- **Rounding residue no longer counts as an amount**: with 0.1 and 0.2 of a product on the
+  shopping list and 0.3 bought, `workflow_shopping_reconcile_preview` left the second line on the
+  list with 0.00000000000000003 instead of removing it, and could call a purchase that fits the list
+  exactly `partial`. `stock_transfer` without `from_location` counted a location that holds only
+  such a residue, and asked which one to take from. `stock_barcode`, `shopping_list_view`,
+  `recipe_details` and the workflow previews printed 0.30000000000000004 for 0.3
 
 ## [0.7.0] - 2026-12-25
 

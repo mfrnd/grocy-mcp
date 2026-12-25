@@ -10,7 +10,7 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.resolve import name_key
-from grocy_mcp.core.utils import format_amount
+from grocy_mcp.core.utils import format_amount, tidy_amount
 from grocy_mcp.exceptions import GrocyError, GrocyValidationError
 from grocy_mcp.workflow_models import (
     StockAction,
@@ -183,7 +183,7 @@ async def workflow_match_products_preview(client: GrocyClient, items: list[dict]
     preview_items = await workflow_match_products_preview_data(client, items)
     lines = ["Workflow product match preview:"]
     for item in preview_items:
-        amount = item["suggested_amount"]
+        amount = format_amount(item["suggested_amount"])
         unit_suffix = f" {item['unit_text']}" if item.get("unit_text") else ""
         if item["status"] == "matched":
             lines.append(
@@ -213,7 +213,7 @@ async def workflow_stock_intake_preview(client: GrocyClient, items: list[dict] |
     preview_items = await workflow_stock_intake_preview_data(client, items)
     lines = ["Workflow stock intake preview:"]
     for item in preview_items:
-        amount = item["suggested_amount"]
+        amount = format_amount(item["suggested_amount"])
         if item["status"] == "matched":
             lines.append(
                 f"  [{item['input_index']}] {item['label']}: add {amount} to "
@@ -280,7 +280,8 @@ async def workflow_stock_intake_apply(client: GrocyClient, items: list[dict] | o
         note_suffix = f" ({item['note']})" if item.get("note") else ""
         price_suffix = f" at price {item['price']}" if "price" in item else ""
         lines.append(
-            f"  Product ID {item['product_id']}: added {item['amount']}{price_suffix}{note_suffix}"
+            f"  Product ID {item['product_id']}: added {format_amount(item['amount'])}"
+            f"{price_suffix}{note_suffix}"
         )
     return "\n".join(lines)
 
@@ -315,7 +316,10 @@ async def workflow_shopping_reconcile_preview_data(
             if previous_amount <= 0:
                 continue
 
-            if remaining_purchase >= previous_amount:
+            # Compared rounded, as 0.3 - 0.1 - 0.2 is not 0 in floats, and carried on exact, as the
+            # rounding of several steps would add up.
+            left = previous_amount - remaining_purchase
+            if not (tidied := tidy_amount(left)) or tidied < 0:
                 actions.append(
                     WorkflowShoppingReconcilePreviewAction(
                         shopping_item_id=state["shopping_item_id"],
@@ -323,19 +327,18 @@ async def workflow_shopping_reconcile_preview_data(
                         previous_amount=previous_amount,
                     )
                 )
-                remaining_purchase -= previous_amount
+                remaining_purchase = -left if tidied else 0.0
                 state["remaining_amount"] = 0
             else:
-                new_amount = previous_amount - remaining_purchase
                 actions.append(
                     WorkflowShoppingReconcilePreviewAction(
                         shopping_item_id=state["shopping_item_id"],
                         action="set_amount",
                         previous_amount=previous_amount,
-                        new_amount=new_amount,
+                        new_amount=tidied,
                     )
                 )
-                state["remaining_amount"] = new_amount
+                state["remaining_amount"] = left
                 remaining_purchase = 0
 
         status: Literal["matched", "partial", "unmatched"] = "unmatched"
@@ -351,7 +354,7 @@ async def workflow_shopping_reconcile_preview_data(
                 purchased_amount=item.amount,
                 status=status,
                 actions=actions,
-                unapplied_amount=remaining_purchase,
+                unapplied_amount=tidy_amount(remaining_purchase) or 0.0,
             ).model_dump(exclude_none=True)
         )
 
@@ -372,7 +375,9 @@ async def workflow_shopping_reconcile_preview(
             continue
 
         status_suffix = (
-            f" (unapplied amount {item['unapplied_amount']})" if item["unapplied_amount"] else ""
+            f" (unapplied amount {format_amount(item['unapplied_amount'])})"
+            if item["unapplied_amount"]
+            else ""
         )
         lines.append(
             f"  [{item['input_index']}] Product ID {item['product_id']}: {item['status']}{status_suffix}"
@@ -382,7 +387,8 @@ async def workflow_shopping_reconcile_preview(
                 lines.append(f"    - remove shopping item {action['shopping_item_id']}")
             else:
                 lines.append(
-                    f"    - set shopping item {action['shopping_item_id']} amount to {action['new_amount']}"
+                    f"    - set shopping item {action['shopping_item_id']} amount to "
+                    f"{format_amount(action['new_amount'])}"
                 )
     return "\n".join(lines)
 
@@ -428,7 +434,8 @@ async def workflow_shopping_reconcile_apply(
             lines.append(f"  Shopping item {action['shopping_item_id']}: removed")
         else:
             lines.append(
-                f"  Shopping item {action['shopping_item_id']}: amount set to {action['new_amount']}"
+                f"  Shopping item {action['shopping_item_id']}: amount set to "
+                f"{format_amount(action['new_amount'])}"
             )
     return "\n".join(lines)
 

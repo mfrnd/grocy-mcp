@@ -128,7 +128,10 @@ async def recipe_details(
             # unit only applies when the recipe just checks that some stock exists.
             own_unit = pos.get("only_check_single_unit_in_stock")
             unit = units.get(pos.get("qu_id") if own_unit else product.get("qu_id_stock"), "")
-            amount = pos.get("variable_amount") or f"{pos.get('amount', '?')} {unit}".rstrip()
+            amount = (
+                pos.get("variable_amount")
+                or f"{format_amount(pos.get('amount') or 0)} {unit}".rstrip()
+            )
             note = f" ({pos['note']})" if pos.get("note") else ""
             lines.append(f"    - {name}: {amount}{note} [position {pos.get('id', '?')}]")
     else:

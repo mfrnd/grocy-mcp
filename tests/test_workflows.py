@@ -181,6 +181,35 @@ async def test_workflow_shopping_reconcile_preview_data_partial():
     assert result[0]["unapplied_amount"] == 1
 
 
+@pytest.mark.parametrize(
+    ("listed", "bought", "actions", "statuses"),
+    [
+        ([0.1, 0.2], [0.3], ["remove", "remove"], ["matched"]),
+        ([0.3], [0.1, 0.2], ["set_amount", "remove"], ["matched", "matched"]),
+        ([0.2, 0.1], [0.3], ["remove", "remove"], ["matched"]),
+        ([1], [1 / 3] * 3, ["set_amount", "set_amount", "remove"], ["matched"] * 3),
+        ([1 / 3] * 3, [1], ["remove"] * 3, ["matched"]),
+        # a line that an earlier version set to the residue of such a sum
+        ([2.8e-17], [1], ["remove"], ["partial"]),
+    ],
+)
+async def test_workflow_shopping_reconcile_preview_leaves_no_float_residue(
+    listed, bought, actions, statuses
+):
+    client = AsyncMock()
+    client.get_shopping_list.return_value = [
+        {"id": index, "product_id": 12, "amount": amount} for index, amount in enumerate(listed)
+    ]
+
+    result = await workflow_shopping_reconcile_preview_data(
+        client, [{"product_id": 12, "amount": amount} for amount in bought]
+    )
+
+    assert [item["status"] for item in result] == statuses
+    assert [action["action"] for item in result for action in item["actions"]] == actions
+    assert sum(item["unapplied_amount"] for item in result) == (statuses == ["partial"])
+
+
 async def test_workflow_shopping_reconcile_preview_actions_pass_straight_to_apply():
     client = AsyncMock()
     client.get_shopping_list.return_value = [

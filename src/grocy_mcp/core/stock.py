@@ -591,13 +591,13 @@ async def stock_transfer(
             locations = [
                 loc
                 for loc in await client.get_stock_locations(product_id)
-                if loc.get("amount", 0) > 0
+                if (tidy_amount(loc.get("amount")) or 0) > 0
             ]
             if not locations:
                 raise GrocyValidationError(f"'{product}' has no stock to transfer.")
             if len(locations) > 1:
                 where = ", ".join(
-                    f"{loc['location_name']} ({loc['amount']:g})" for loc in locations
+                    f"{loc['location_name']} ({format_amount(loc['amount'])})" for loc in locations
                 )
                 raise GrocyValidationError(
                     f"'{product}' has stock in several locations: {where}. "
@@ -1134,7 +1134,7 @@ async def stock_barcode(client: GrocyClient, barcode: str) -> str:
     product = info.get("product") or {}
     name = product.get("name", f"Barcode {barcode}")
     if not is_truthy_value(info.get("has_childs")) or "id" not in product:
-        amount = info.get("stock_amount", 0)
+        amount = format_amount(info.get("stock_amount") or 0)
         return f"Barcode {barcode}: {name} — {amount} in stock."
     total = format_amount(split_amounts(info, with_children=True)[0])
     own = format_amount(split_amounts(info)[0])

@@ -465,7 +465,7 @@ async def shopping_actions(
         # a ticked line is bought but not yet booked into stock: it still covers the need, as
         # Grocy counts it, but is not raised, so what is added stays to be bought
         line_amount = tidy_amount(line.get("amount")) or 0.0
-        on_lists[product_id] = on_lists.get(product_id, 0.0) + line_amount
+        on_lists[product_id] = tidy_amount(on_lists.get(product_id, 0.0) + line_amount) or 0.0
         if int(line.get("done") or 0):
             ticked[product_id] = ticked.get(product_id, 0.0) + line_amount
         elif int(line.get("shopping_list_id") or 0) == list_id:
@@ -540,8 +540,8 @@ async def shopping_actions(
                     "amount": amount,
                     "shopping_item_id": int(open_line["id"]),
                     "previous_amount": previous,
-                    # not rounded: the line rises by the whole amount
-                    "new_amount": previous + amount,
+                    # not rounded to 2 decimals: the line rises by the whole amount
+                    "new_amount": tidy_amount(previous + amount),
                 }
             )
         else:
@@ -658,7 +658,7 @@ async def workflow_meal_plan_shopping_apply_data(
     # a one-step command's advice is added once, after what it already added
     again = "" if rerun else " Preview again."
     for index, action in enumerate(parsed):
-        raised = (action.previous_amount or 0.0) + action.amount
+        raised = tidy_amount((action.previous_amount or 0.0) + action.amount) or 0.0
         described = (
             f"raise shopping item {action.shopping_item_id} to {format_amount(raised)}"
             if action.action == "raise"
