@@ -232,7 +232,7 @@ grocy stock transfer Beef 1 Fridge --entry-id 24
 grocy stock levels --product-group Dairy
 grocy stock by-location --freezer-only
 grocy stock usage-stats Milk --days 30
-grocy stock search hakket --include-userfields
+grocy stock search smoked --include-userfields
 grocy stock edit-entry 24 --price 2.5 --best-before-date 2026-12-31
 grocy stock undo 512
 grocy stock undo 512 --whole-transaction
@@ -275,5 +275,5 @@ grocy --json discover candidates products milk
 grocy entity list stock_log --query product_id=12 --query 'amount>1' --order id:desc --limit 10
 grocy --json entity details product_barcodes 3
 grocy entity update locations 3 '{"description":"Top shelf"}'
-grocy entity set-userfields products 12 '{"ai_notes":"Prefer paprika"}'
+grocy entity set-userfields products 12 '{"notes":"Prefer paprika"}'
 ```

@@ -724,9 +724,9 @@ def create_mcp_server(
         location: NameOrId | None = None,
         open: bool | None = None,
     ) -> str:
-        """Correct one stock entry: amount, best-before date, price, purchase date, location
+        """Correct one stock entry: amount, dates, price, location or opened state.
 
-        or opened state. This rewrites stock history, so confirm with the user before using it.
+        This rewrites stock history, so confirm with the user before using it.
 
         Only the fields given change. Find entry IDs with stock_entries. To remove stock use
         stock_consume; to reverse a booking use stock_undo. In the MCP server the edit is
@@ -924,10 +924,10 @@ def create_mcp_server(
         product name. For a direct barcode lookup with stock details, use stock_barcode
         instead.
 
-        Product names are in English; household-language terms (e.g. Danish "hakket") live
-        in userfields such as ai_notes and the store link. With `include_userfields` it
-        matches the query against those too (case-insensitive, URL-encoded text such as
-        %C3%B8 is decoded); matching products say which userfield matched.
+        With `include_userfields` it also finds products by what is written in their userfields,
+        such as a note, the name in another language or a link to a store. Upper and lower case
+        count as the same there, and URL-encoded text, as in a link, is decoded. Products found
+        that way say which userfield matched.
 
         Args:
             query: Search string to match against product names and barcodes.
@@ -994,7 +994,7 @@ def create_mcp_server(
     ) -> str:
         """Add a product, or a free-text note-only line, to the shopping list.
 
-        For things that have no Grocy product (e.g. "Spinat 300 g (Tue)") leave out
+        For things that have no Grocy product (e.g. "Spinach 300 g (Tue)") leave out
         `product` and give only `note`. The reply contains the new item ID. With
         `skip_if_present` nothing is added when the product (or an identical note) is
         already on the list, and the reply says which item matched.
@@ -1361,20 +1361,20 @@ def create_mcp_server(
     ) -> list[dict]:
         """List products with all their fields and userfields, filtered by userfield if asked.
 
-        Each product has a 'userfields' object (e.g. ai_notes, bilkatogo_ids, high_churn,
-        mealieId). Read-only.
+        Each product has a 'userfields' object with the values of the userfields defined in
+        Grocy; shop_ids and notes in the examples stand for any of them. Read-only.
 
         Args:
             fields: Optional keys to keep, e.g. ["id", "name",
-                "userfields.bilkatogo_ids"]. All keys are returned when omitted.
+                "userfields.shop_ids"]. All keys are returned when omitted.
             userfields_set: Optional userfield names that must be non-empty, e.g.
-                ["bilkatogo_ids"] returns only products that have that value.
+                ["shop_ids"] returns only products that have that value.
             userfields_match: Optional {userfield: value}; the value must equal one of
                 the comma-separated tokens of the userfield (whitespace trimmed,
-                case-insensitive). {"bilkatogo_ids": "19753"} finds the product with
+                case-insensitive). {"shop_ids": "19753"} finds the product with
                 "19753,41377" or "19856, 19753" but not "119753".
             userfields_contains: Optional {userfield: text}; case-insensitive substring
-                match (URL-encoded values are decoded), e.g. {"ai_notes": "hakket"}.
+                match (URL-encoded values are decoded), e.g. {"notes": "smoked"}.
         """
         async with _get_client() as client:
             return await product_list_data(
@@ -1428,7 +1428,7 @@ def create_mcp_server(
         them, or set `force`.
 
         Args:
-            name: Product name (generic-first, e.g. "Milk, whole").
+            name: Product name (e.g. "Milk, whole").
             stock_unit: Quantity unit name or ID used for stock, purchase, consume and
                 price.
             location: Default location name or ID.
@@ -1436,9 +1436,9 @@ def create_mcp_server(
             default_best_before_days: Optional default best-before days (-1 = never
                 expires).
             min_stock_amount: Optional minimum stock amount.
-            userfields: Optional {userfield: value}, e.g. {"bilkatogo_ids": "19753",
-                "ai_notes": "...", "high_churn": 1}. A null value means "not known" and
-                is skipped.
+            userfields: Optional {userfield: value}, e.g. {"shop_ids": "19753",
+                "notes": "...", "organic": 1}. A null value means "not known" and is
+                skipped.
             force: Create even if a near-duplicate name exists.
         """
         async with _get_client() as client:
@@ -2379,7 +2379,7 @@ def create_mcp_server(
             obj_id: The object ID to update (use entity_list to find IDs). For the entity
                 users it is a user ID, as system_user_list lists them: one that no user has is
                 refused, and without the permission USERS_READ only the key's own is accepted.
-            data: JSON object of userfield name -> value. Example: '{"ai_notes": "Prefer
+            data: JSON object of userfield name -> value. Example: '{"notes": "Prefer
                 paprika flavour"}'.
         """
         parsed_data = _parse_json_arg(data, "data")
@@ -2406,7 +2406,10 @@ def create_mcp_server(
         when there is only one.
 
         Args:
-            items: JSON array of normalized input items.
+            items: JSON array of items, each with label (what the item is called) and
+                optionally quantity (default 1), unit_text, barcode and note. An item with any
+                other field is refused. Example: '[{"label": "whole milk", "quantity": 2,
+                "unit_text": "cartons", "barcode": "5000112637922"}]'.
         """
         parsed_items = _parse_json_arg(items, "items")
         async with _get_client() as client:
@@ -2420,7 +2423,10 @@ def create_mcp_server(
         but is named for the common \"I bought these groceries\" workflow.
 
         Args:
-            items: JSON array of normalized input items.
+            items: JSON array of items, each with label (what the item is called) and
+                optionally quantity (default 1), unit_text, barcode and note. An item with any
+                other field is refused. Example: '[{"label": "whole milk", "quantity": 2,
+                "unit_text": "cartons", "barcode": "5000112637922"}]'.
         """
         parsed_items = _parse_json_arg(items, "items")
         async with _get_client() as client:
@@ -2522,17 +2528,16 @@ def create_mcp_server(
         setting does not apply. Show the actions to the user, then pass the confirmed ones to
         workflow_meal_plan_shopping_apply.
 
+        Returns `actions` (add a line, or raise an open line), `products` with each product's
+        needed, in_stock, held_back, available, on_lists and to_buy amounts in its stock
+        unit, `not_counted` with the ingredients of each recipe that have no amount, as it has
+        no base or desired servings above 0 or a nested one no base servings above 0, and
+        `warnings`, such as meals planned at 1 serving.
+
         Args:
             start_date: First day (YYYY-MM-DD); today on the Grocy server when omitted.
             end_date: Last day (YYYY-MM-DD); the end of the plan when omitted.
             list_id: Shopping list the actions write to (default 1).
-
-        Returns:
-            `actions` (add a line, or raise an open line), `products` with each product's
-            needed, in_stock, held_back, available, on_lists and to_buy amounts in its stock
-            unit, `not_counted` with the ingredients of each recipe that have no amount, as it has
-            no base or desired servings above 0 or a nested one no base servings above 0, and
-            `warnings`, such as meals planned at 1 serving.
         """
         async with _get_client() as client:
             return await workflow_meal_plan_shopping_preview_data(
