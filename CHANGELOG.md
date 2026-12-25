@@ -121,7 +121,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a space in its host before they connect
 - **A password in the Grocy URL no longer gets into the log**: with `http://user:password@host`,
   `grocy-mcp` logged the whole URL at every start with `--auth passthrough`, and otherwise when the
-  check of the API key failed. It now leaves out the user name and the password
+  check of the API key failed. It now shows `http://***:***@host`
 - **Tool descriptions and help texts say what applies to every Grocy**: `stock_search` said that
   product names are in English and named the userfields of one household, and so did the examples of
   `product_list`, `product_create` and `entity_set_userfields`. They now say in general words what

@@ -155,12 +155,12 @@ def test_passthrough_starts_with_only_the_url(start, mock_api, monkeypatch, caps
 def test_a_password_in_the_url_is_not_shown(start, mock_api, monkeypatch, capsys, status):
     url = "http://user:pw-secret@grocy.test"
     _grocy(mock_api, user_status=status)
-    with pytest.raises(SystemExit, match="Grocy at http://grocy.test ") as stop:
+    with pytest.raises(SystemExit, match=r"Grocy at http://\*{3}:\*{3}@grocy.test ") as stop:
         start(GROCY_URL=url, GROCY_API_KEY=KEY)
     monkeypatch.setattr("sys.argv", ["grocy-mcp", "--transport", "streamable-http"])
     start(GROCY_URL=url, GROCY_MCP_AUTH="passthrough")
     logged = capsys.readouterr().err
-    assert "Grocy at http://grocy.test:" in logged
+    assert "Grocy at http://***:***@grocy.test:" in logged
     assert "pw-secret" not in str(stop.value) + logged
 
 

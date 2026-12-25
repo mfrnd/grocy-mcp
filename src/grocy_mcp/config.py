@@ -75,8 +75,10 @@ def _checked_url(value: object) -> str:
 
 
 def url_to_show(url: str) -> str:
-    """A configured URL for a log line or an error, without the user name and password in it."""
-    return str(httpx.URL(url).copy_with(userinfo=b""))
+    """A configured URL for a log line or an error: `***` for each of user name and password."""
+    parsed = httpx.URL(url)
+    masked = {part: "***" for part in ("username", "password") if getattr(parsed, part)}
+    return str(parsed.copy_with(**masked))
 
 
 def _key_from_env() -> tuple[str, str] | None:
