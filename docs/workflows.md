@@ -23,6 +23,9 @@ stack.
 
 ## JSON contracts
 
+An MCP tool takes its `items` or `actions` as a JSON array of these objects, or as a string that
+holds that array. A command takes the string.
+
 ### Normalized input item
 
 Used by the preview tools only; a preview never changes Grocy.

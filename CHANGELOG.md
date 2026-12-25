@@ -38,6 +38,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Fewer rows are read from Grocy**: `shopping_list_view`, `chore_undo`, `battery_history` and
   `recipe_details` ask for the rows of their list, chore, battery or recipe, and no longer for those
   of all of them
+- **MCP tools take a JSON object or array as it is**: `data`, `items`, `actions` and `ingredients`
+  of 15 tools, such as `entity_create`, `recipe_create` and `workflow_stock_apply`, took it only as
+  a string that holds JSON. They now take the object or array itself too, and their schemas name
+  both. A string of JSON works as before. Anything else, such as "null", is refused with the name of
+  the parameter, and nothing is done. So is an array that holds something else than objects, which
+  `workflow_stock_apply` reported per action, and `recipe_create` failed at after it had created
+  the recipe
 
 ### Fixed
 

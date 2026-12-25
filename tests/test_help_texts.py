@@ -19,6 +19,7 @@ ONE_SIDED = {
     r" \(the default\)": "the tool's own default",
     r", so confirm with the user before using it": "advice to an agent",
     r" with the user": "advice to an agent",
+    r"(?<= )'(?=[\[{])|(?<=[\]}])'": "the quotes a shell needs around JSON",
 }
 
 # Parameters whose texts differ, or that one side does not have, and why.

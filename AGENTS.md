@@ -100,8 +100,9 @@ them (exact, prefix, word start, substring, close spelling); no tool acts on a g
 CLI's `--best-match` takes the one candidate that holds the name as whole words or is the name
 with a typo, and says so on stderr; a product merge, which cannot be undone, ignores it. An MCP
 parameter or workflow field that takes a name or ID is typed `NameOrId` (`core/utils.py`), so an ID
-sent as a JSON number counts as its digits. Areas Grocy covers that have no first-class tools are
-reached through the generic entity tools.
+sent as a JSON number counts as its digits. An MCP parameter that takes a JSON object or array is
+typed `JsonObject` or `JsonArray` (`mcp/server.py`), so it is taken as such or as a string of JSON.
+Areas Grocy covers that have no first-class tools are reached through the generic entity tools.
 
 **Config resolution order** (highest priority first):
 1. CLI arguments / function parameters
@@ -144,7 +145,8 @@ reached through the generic entity tools.
   parameter's `Args` entry, so a change to one is made to the other. A parameter named in the text
   is marked `` `from_location` `` in the tool and spelt `--from-location` (an argument `NEW_AMOUNT`)
   in the CLI. They differ only where the interfaces do: a repeatable option, an on/off pair such as
-  `--open/--no-open`, a CLI default of its own, and advice to an agent about asking the user;
+  `--open/--no-open`, a CLI default of its own, the quotes a shell needs around JSON, and advice to
+  an agent about asking the user;
   `tests/test_help_texts.py` compares them and lists what may differ, with the reason
 
 ### Error Handling
