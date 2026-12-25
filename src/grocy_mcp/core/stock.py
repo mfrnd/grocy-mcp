@@ -1292,6 +1292,83 @@ def _adds_stock(booking: dict) -> bool:
     return kind in ("purchase", "inventory-correction") and amount > 0
 
 
+async def _after_undo(client: GrocyClient, undone: list[dict]) -> list[str]:
+    """What the undo of these `stock_log` rows did not bring back as it was.
+
+    Grocy undoes the transfer of a whole stock entry by making a new one, without the location,
+    which its database then puts at the product's default location, and without the opened state.
+    To be called under the locks of the products. The undo is done by then, so a read that fails
+    is no error.
+    """
+    try:
+        if len(undone) == 1 and undone[0].get("transaction_type") == "transfer_to":
+            # Grocy undid the booking of the source together with it
+            pair = f"correlation_id={undone[0].get('correlation_id')}"
+            undone = await client.get_objects("stock_log", pair)
+            undone = [row for row in undone if is_truthy_value(row.get("undone"))]
+        groups: dict[str, list[dict]] = {}
+        for row in sorted(undone, key=lambda row: row["id"]):
+            if row.get("transaction_type") in ("transfer_from", "product-opened"):
+                groups.setdefault(row["stock_id"], []).append(row)
+        if not groups:
+            return []
+        entries = []
+        for product_id in {row["product_id"] for rows in groups.values() for row in rows}:
+            entries += await client.get_objects("stock", f"product_id={product_id}")
+        names = {loc["id"]: loc["name"] for loc in await client.get_objects("locations")}
+    except GrocyError as error:
+        return [
+            (
+                f"Where the stock is now could not be checked ({error}). Grocy can bring it back "
+                "at another location or leave it opened: compare stock_entries with the location "
+                "of the booking in stock_journal."
+            )
+        ]
+
+    def place(row: dict) -> str:
+        return f"'{names.get(row['location_id'], '?')}' (ID {row['location_id']})"
+
+    notes = []
+    for stock_id, bookings in groups.items():
+        now = [entry for entry in entries if entry["stock_id"] == stock_id]
+        here = {(entry["location_id"], is_truthy_value(entry.get("open"))) for entry in now}
+        negative = any(float(entry["amount"]) < -_AMOUNT_EPSILON for entry in now)
+        moved = [row for row in bookings if row["transaction_type"] == "transfer_from"]
+        # With its opening undone as well, an entry is rightly unopened
+        opened = [r["id"] for r in moved if r.get("opened_date") and len(moved) == len(bookings)]
+        if moved:
+            wrong = negative or any(
+                (row["location_id"], row["id"] in opened) not in here for row in moved
+            )
+        else:  # Grocy looks for the opened entry by its amount, which can miss it
+            wrong = any((row["location_id"], True) in here for row in bookings)
+        if not wrong:
+            continue
+        before = [
+            f"booking {row['id']} {'took' if row in moved else 'opened'} "
+            f"{format_amount(abs(float(row['amount'])))}{' opened' if row['id'] in opened else ''} "
+            f"{'from' if row in moved else 'at'} {place(row)}"
+            for row in bookings
+        ]
+        after = [
+            f"stock entry {entry['id']} with {format_amount(float(entry['amount']))} "
+            f"{'opened' if is_truthy_value(entry.get('open')) else 'unopened'} at {place(entry)}"
+            for entry in now
+        ]
+        note = (
+            f"Grocy did not bring all back as it was: {', '.join(before)}. Now there is "
+            f"{', '.join(after) or 'nothing left of it'}. stock_edit_entry sets the location and "
+            "the opened state of an entry."
+        )
+        if negative:
+            note += (
+                " An amount is negative usually because stock was taken or opened there since the "
+                "transfer; the total of the product is right."
+            )
+        notes.append(note)
+    return notes
+
+
 async def _undo_transaction(client: GrocyClient, booking: dict) -> str:
     """Undo every booking of the transaction that `booking`, a `stock_log` row, belongs to.
 
@@ -1342,6 +1419,7 @@ async def _undo_transaction(client: GrocyClient, booking: dict) -> str:
                 ) from error
             done = {row["id"] for row in now if is_truthy_value(row.get("undone"))}
             undone = [row for row in todo if row["id"] in done]
+        left_wrong = await _after_undo(client, undone)
 
     def line(row: dict) -> str:
         name = names.get(row["product_id"]) or f"Product {row['product_id']}"
@@ -1368,6 +1446,7 @@ async def _undo_transaction(client: GrocyClient, booking: dict) -> str:
             "If the recipe produces a product, its booking stands: Grocy books that apart and "
             "cannot undo it. Take the product out with stock_consume."
         )
+    notes += left_wrong
     if failure is None:
         return "\n".join([f"Undid the transaction of booking {booking_id}:", *listed, *notes])
 
@@ -1403,7 +1482,8 @@ async def stock_undo(client: GrocyClient, booking_id: int, whole_transaction: bo
 
     Grocy adds stock alike in every detail to the entry it has, under one `stock_id`, and the undo
     of either booking deletes that whole entry, or what is left of it. The answer says so when
-    that is another amount than the booking's.
+    that is another amount than the booking's, and also when Grocy did not bring a transferred or
+    opened entry back as it was.
 
     With `whole_transaction`, every booking that Grocy made in the same transaction is undone.
     """
@@ -1429,10 +1509,11 @@ async def stock_undo(client: GrocyClient, booking_id: int, whole_transaction: bo
             raise GrocyValidationError(
                 f"Could not undo booking {booking_id}: it may already be undone ({e})."
             ) from e
+        left_wrong = await _after_undo(client, [booking])
     text = f"Undid booking {booking_id}."
     if abs(removed - amount) > _AMOUNT_EPSILON:
         text += (
             f" Grocy removed {format_amount(removed)} from stock, not the {format_amount(amount)} "
             f"of this booking: {_WHOLE_ENTRY_UNDONE}"
         )
-    return text
+    return "\n".join([text, *left_wrong])

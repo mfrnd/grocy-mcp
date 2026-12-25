@@ -79,6 +79,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `chore_execute` and `grocy chore execute` are the exception, as Grocy checks `done_by` itself, for
   every key: they now refuse 0, which Grocy recorded as the key's user, and the error for an unknown
   ID names it and `system_user_list`
+- **`stock_undo` says when Grocy did not put the stock back where it was**: the undo of a transfer
+  of a whole stock entry, also of one that opening made, brings the entry back at the product's
+  default location, and an opened one as unopened, while the reply (also of `grocy stock undo`) was
+  only that the booking is undone. It now says what was taken from where and lists the entries as
+  they are now, to be corrected with `stock_edit_entry`. It does so too when an entry is left with a
+  negative amount, as stock was consumed since, or opened although its opening is undone
 
 ## [0.6.0] - 2026-12-23
 

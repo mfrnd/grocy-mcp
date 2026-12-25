@@ -1265,27 +1265,46 @@ async def test_stock_undo_of_an_unknown_booking_is_a_clear_error(mock_client):
 class _FakeTransactionClient:
     """Bookings that Grocy undoes newest first, one by one, until one in `blocked`."""
 
-    def __init__(self, *rows, stock=(), blocked=(), error=None):
+    def __init__(self, *rows, stock=(), blocked=(), error=None, stock_unreadable=False):
         self.rows = [
             {"undone": 0, "transaction_id": "6b2e", "transaction_type": "consume", **row}
             for row in rows
         ]
         self.stock, self.blocked, self.error = list(stock), blocked, error
         self.unreadable = False
+        self.stock_unreadable = stock_unreadable
+        self.reads: list[str] = []
         self.running: set[int] = set()
 
     async def get_object(self, entity, obj_id):
         return next(dict(row) for row in self.rows if row["id"] == obj_id)
 
     async def get_objects(self, entity, query=None):
+        from grocy_mcp.core.stock import _product_lock
+
         await asyncio.sleep(0)
+        self.reads.append(entity)
         if entity == "products":
             return [{"id": 1, "name": "Flour"}, {"id": 9, "name": "Milk"}]
+        if entity == "locations":
+            names = {2: "Fridge", 4: "Freezer", 5: "Cellar", 6: "Garage"}
+            return [{"id": key, "name": name} for key, name in names.items()]
+        if entity == "stock":
+            assert _product_lock(int(query.removeprefix("product_id="))).locked()
+            if self.stock_unreadable:
+                raise GrocyServerError("Connection failed")
         if self.unreadable:
             raise GrocyServerError("Connection failed")
         field, value = query.split("=")
         rows = self.rows if entity == "stock_log" else self.stock
         return [dict(row) for row in rows if str(row[field]) == value]
+
+    async def undo_booking(self, booking_id):
+        booking = await self.get_object("stock_log", booking_id)
+        for row in self.rows:
+            pair = booking.get("correlation_id")
+            if row["id"] == booking_id or (pair and row.get("correlation_id") == pair):
+                row["undone"] = 1
 
     async def undo_transaction(self, transaction_id):
         todo = [r for r in self.rows if r["transaction_id"] == transaction_id and not r["undone"]]
@@ -1377,6 +1396,148 @@ async def test_undo_of_a_transaction_names_the_amount_removed_for_each_add():
     assert lines[1].endswith("(Grocy removed 0 from stock)")
     assert lines[2].endswith("(Grocy removed 0.75 from stock)")
     assert lines[3] == "  [30] Flour — purchase 1"
+
+
+def _transfer(first_id, amount, source, target, **fields):
+    """The two bookings of one transfer, undone together."""
+    row = {"product_id": 9, "stock_id": "x1", "correlation_id": f"c{first_id}", **fields}
+    return (
+        {**row, "id": first_id, "transaction_type": "transfer_from", "amount": -amount}
+        | {"location_id": source},
+        {**row, "id": first_id + 1, "transaction_type": "transfer_to", "amount": amount}
+        | {"location_id": target},
+    )
+
+
+def _left(entry_id, amount, location_id, **fields):
+    row = {"product_id": 9, "stock_id": "x1", "open": 0, "opened_date": None, **fields}
+    return {**row, "id": entry_id, "amount": amount, "location_id": location_id}
+
+
+_OPENING = {"product_id": 9, "stock_id": "x1", "transaction_type": "product-opened"}
+_OPENING |= {"id": 39, "amount": 2, "location_id": 4}
+
+
+# `stock` is what Grocy 4.7.1 and 4.4.1 left after each undo; 2 is the product's default location
+@pytest.mark.parametrize("whole_transaction", [False, True])
+@pytest.mark.parametrize(
+    ("rows", "stock", "said"),
+    [
+        pytest.param(
+            _transfer(40, 2, 4, 5),
+            [_left(8, 2, 2)],
+            ["took 2 from 'Freezer' (ID 4)", "entry 8 with 2 unopened at 'Fridge' (ID 2)"],
+            id="whole entry",
+        ),
+        pytest.param(
+            _transfer(40, 2, 4, 5, opened_date="2026-12-25"),
+            [_left(8, 2, 2, opened_date="2026-12-25")],
+            ["took 2 opened from 'Freezer'", "entry 8 with 2 unopened at 'Fridge'"],
+            id="whole opened entry",
+        ),
+        pytest.param(
+            _transfer(40, 2, 2, 5, opened_date="2026-12-25"),
+            [_left(8, 2, 2, opened_date="2026-12-25")],
+            ["took 2 opened from 'Fridge'", "entry 8 with 2 unopened at 'Fridge'"],
+            id="opened entry from the default location",
+        ),
+        pytest.param(
+            _transfer(40, 3, 4, 5),
+            [_left(7, -1, 5), _left(8, 3, 2)],
+            ["entry 7 with -1 unopened at 'Cellar'", "entry 8 with 3", "An amount is negative"],
+            id="consumed since",
+        ),
+        pytest.param(_transfer(40, 2, 2, 5), [_left(8, 2, 2)], [], id="from the default location"),
+        pytest.param(
+            _transfer(40, 1, 4, 2, opened_date="2026-12-25"),
+            [_left(7, 2, 4, open=1, opened_date="2026-12-25"), _left(8, 1, 5)],
+            [],
+            id="part of an entry, another part elsewhere",
+        ),
+        pytest.param(
+            [_OPENING],
+            [_left(7, 1, 4, open=1)],
+            ["booking 39 opened 2 at", "entry 7 with 1 opened at 'Freezer'"],
+            id="opening, consumed since",
+        ),
+        pytest.param(
+            [_OPENING],
+            [_left(7, 2, 4), _left(8, 1, 5, open=1)],
+            [],
+            id="opening, another part opened apart",
+        ),
+        pytest.param(
+            [_OPENING],
+            [_left(7, 2, 4, open=1), _left(8, 2, 5)],
+            ["booking 39 opened 2 at", "entry 7 with 2 opened at 'Freezer'"],
+            id="opening, undone on another part of that amount",
+        ),
+        pytest.param(
+            [_OPENING],
+            [_left(8, 1, 5, open=1)],
+            [],
+            id="opening, used up, another part opened apart",
+        ),
+        pytest.param(
+            _transfer(40, 2, 4, 5, opened_date="2026-12-25"),
+            [_left(7, 5, 4)],
+            ["took 2 opened from 'Freezer'", "entry 7 with 5 unopened at 'Freezer'"],
+            id="opened entry, back in an unopened one",
+        ),
+    ],
+)
+async def test_undo_says_what_grocy_did_not_bring_back(rows, stock, said, whole_transaction):
+    from grocy_mcp.core.stock import stock_undo
+
+    client = _FakeTransactionClient(*rows, stock=stock)
+    listed = len(rows) if whole_transaction else 0
+    for row in rows:
+        for fake in client.rows:
+            fake["undone"] = 0
+        notes = (await stock_undo(client, row["id"], whole_transaction)).splitlines()[1 + listed :]
+        assert bool(notes) == bool(said)
+        assert all(text in " ".join(notes) for text in said)
+
+
+async def test_undo_of_many_transfers_gives_one_note_per_stock_and_reads_a_product_once():
+    from grocy_mcp.core.stock import stock_undo
+
+    client = _FakeTransactionClient(
+        *_transfer(40, 1, 4, 5),
+        *_transfer(42, 2, 4, 5),
+        # an opening that moved the units: undone as well, so they are rightly unopened
+        {**_OPENING, "stock_id": "x2", "amount": 3},
+        *_transfer(44, 3, 5, 6, stock_id="x2", opened_date="2026-12-25"),
+        *_transfer(46, 4, 2, 6, stock_id="x3"),
+        stock=[
+            *(_left(9, 1, 2), _left(8, 2, 2)),
+            *(_left(10, 3, 2, stock_id="x2"), _left(11, 4, 2, stock_id="x3")),
+        ],
+    )
+    second, first = (await stock_undo(client, 40, whole_transaction=True)).splitlines()[10:]
+    assert client.reads.count("stock") == 1
+    assert "booking 40 took 1" in first and "booking 42 took 2" in first
+    assert "entry 9 " in first and "entry 8 " in first and "entry 10 " not in first
+    assert "booking 39 opened 3" in second and "booking 44 took 3 from" in second
+    assert "entry 10 " in second
+
+
+@pytest.mark.parametrize("whole_transaction", [False, True])
+async def test_undo_is_no_error_when_the_stock_cannot_be_read_after_it(whole_transaction):
+    from grocy_mcp.core.stock import stock_undo
+
+    client = _FakeTransactionClient(*_transfer(40, 2, 4, 5), stock_unreadable=True)
+    result = await stock_undo(client, 41, whole_transaction)
+    assert result.startswith("Undid ")
+    assert "could not be checked" in result and "stock_entries" in result
+
+
+async def test_undo_reads_no_stock_when_nothing_was_transferred_or_opened():
+    from grocy_mcp.core.stock import stock_undo
+
+    client = _FakeTransactionClient(*_RECIPE)
+    assert await stock_undo(client, 20) == "Undid booking 20."
+    assert "stock" not in client.reads
 
 
 async def test_undo_of_a_booking_without_a_transaction_does_not_reach_others_without_one():
