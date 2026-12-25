@@ -14,6 +14,7 @@ It covers both intended integration paths:
 - gives the demo Grocy a fixed API key, so the real `grocy` CLI and `grocy-mcp` server reach it
   directly, through Grocy's own API key check, without external secrets
 - runs fixture-driven scenarios in PR mode
+- lets the integration tests run the core functions against that Grocy
 - supports provider-backed runs, started by hand, for OpenAI, Anthropic, and OpenAI-compatible endpoints
 
 ## Quick start
@@ -30,6 +31,12 @@ Run a single scenario:
 ```bash
 uv run --locked python -m testbed.runners.run_scenario receipt-stock-basic --mode cli --source golden
 uv run --locked python -m testbed.runners.run_scenario receipt-stock-basic --mode mcp --source golden
+```
+
+Run the [integration tests](#integration-tests), once either of the first two commands has run:
+
+```bash
+uv run --locked pytest tests/test_integration.py -m live -v
 ```
 
 Run the provider-backed `nightly` suite by hand once provider credentials are configured (no workflow runs it on a schedule):
@@ -114,6 +121,19 @@ the Grocy state through `GrocyClient`, never the commands' text output.
 **Recipe URL scenarios** add confirmed items to a shopping list one at a time. Once a
 shopping-list preview/apply pair exists in the workflow tools, they move to the same contract
 style as receipt-to-stock.
+
+## Integration tests
+
+`tests/test_integration.py` calls the core functions directly, without the CLI or MCP, and checks
+what Grocy then holds. The tests are for behaviour of Grocy itself that a tool relies on or warns
+about, such as what the undo of a transfer leaves. Their marker `live` keeps them out of a normal
+`pytest` run. They share one Grocy, so they run one after another, without `-n`. The gate runs them
+after the `pr` suite, on the same Grocy.
+
+They write, so they work with the testbed's Grocy only. Each test copies the seeded database back,
+writes a random API key into that file and uses this key alone: a Grocy at
+`TESTBED_GROCY_BASE_URL` that runs on any other database refuses the key, and the test fails
+before it has changed anything.
 
 ## Notes
 

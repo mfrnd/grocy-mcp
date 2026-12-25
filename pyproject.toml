@@ -109,5 +109,7 @@ mypy_path = "tools"
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+addopts = "--strict-markers -m 'not live'"
+markers = ["live: needs the Grocy of the testbed and writes into it; run with `-m live`"]
 # The tools are scripts rather than a package, so their tests import them from where they are.
 pythonpath = ["tools"]
