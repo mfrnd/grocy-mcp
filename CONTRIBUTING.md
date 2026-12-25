@@ -18,7 +18,8 @@ lock pins, as CI runs it; another uv may rewrite the lock's format besides the c
 ## Running checks
 
 Before submitting a PR, make sure everything passes. The `gate` workflow runs these, plus the
-deterministic testbed suite and the build; every merge to `main` requires its `gate passed` check:
+deterministic testbed suite, the integration tests and the build; every merge to `main` requires its
+`gate passed` check:
 
 ```bash
 uv run --locked ruff check src tests tools testbed
@@ -68,7 +69,11 @@ call into these shared modules. For a new feature:
 - Use `pytest-asyncio` — all async tests run automatically
 - Mock HTTP calls with `respx` or `unittest.mock.AsyncMock`
 - No real Grocy instance is needed for unit tests
-- Integration tests in `test_integration.py` are opt-in (set `GROCY_URL` and `GROCY_API_KEY`)
+- The integration tests in `test_integration.py` run the core functions against the testbed's
+  Grocy and run only with `-m live`; the gate runs them on the newest and the oldest supported
+  Grocy. [testbed/README.md](./testbed/README.md#integration-tests) says how to run them. A tool
+  that relies on something Grocy does by itself gets a test there, as a mock only repeats what its
+  author believes
 
 ## Code scanning
 
@@ -143,8 +148,8 @@ Good areas for contributions:
   itself new since then updates that entry instead of adding one, and a fix of released behaviour
   goes under `Fixed`.
 - Every change reaches `main` through a pull request whose `gate passed` check is green. That check
-  runs the commands under [Running checks](#running-checks) plus the deterministic testbed suite
-  and the build.
+  runs the commands under [Running checks](#running-checks) plus the deterministic testbed suite,
+  the integration tests and the build.
 - Fill in the pull request template: what changes, why, how it was verified, where to look.
 - PRs are merged with a merge commit; rebase and squash merging are disabled. Rebase the branch
   onto `main` before it is merged (`git rebase main`, then force-push), so the history between

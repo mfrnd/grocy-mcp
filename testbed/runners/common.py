@@ -39,7 +39,6 @@ def load_scenario_bundle(
     manifest = load_manifest(manifest_path(config, scenario_id))
     manifest = manifest.model_copy(
         update={
-            "seed_profile": _resolve_path(config, manifest.seed_profile),
             "input_asset": _resolve_path(config, manifest.input_asset),
             "golden_items_path": _resolve_path(config, manifest.golden_items_path),
             "confirmation_path": _resolve_path(config, manifest.confirmation_path),

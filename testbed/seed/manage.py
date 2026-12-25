@@ -70,6 +70,7 @@ def reset_runtime_dirs(config: TestbedConfig) -> None:
         path = config.runtime_dir / child
         if path.exists():
             shutil.rmtree(path)
+    _seeded_copy_path(config).unlink(missing_ok=True)
     ensure_dir(config.runtime_dir)
 
 
@@ -331,29 +332,43 @@ def bootstrap_demo_household(config: TestbedConfig, seed_profile_path: Path) -> 
         return warnings
 
 
-def compose_restart(config: TestbedConfig) -> None:
-    """Restart the Grocy container without destroying volumes."""
-    _compose_checked(config, "restart")
-
-
-def reset_demo_data(config: TestbedConfig, seed_profile_path: Path) -> list[str]:
-    """Reset demo data by restarting the container and re-seeding.
-
-    This is a lighter alternative to ``ensure_demo_environment`` that avoids a
-    full Docker Compose down/up cycle.  It deletes the Grocy database, restarts
-    the container so Grocy re-initialises an empty schema, then re-seeds.
-    """
-    db_path = _database_path(config)
-    if db_path.exists():
-        db_path.unlink()
-    compose_restart(config)
-    wait_for_grocy(config.grocy_base_url, db_path)
-    install_api_key(db_path, config.grocy_api_key)
-    return bootstrap_demo_household(config, seed_profile_path)
-
-
 def _database_path(config: TestbedConfig) -> Path:
     return config.runtime_dir / "grocy-data" / "data" / "grocy.db"
+
+
+def _seeded_copy_path(config: TestbedConfig) -> Path:
+    return config.runtime_dir / "seeded.db"
+
+
+def _copy_database(source: Path, target: Path) -> None:
+    """Make the SQLite database `target` hold what `source` holds.
+
+    SQLite's own backup writes into the file that is there, under its locks and through its
+    journal. So the file keeps its owner, which on Linux is the user the container runs as, and
+    neither a request that is still open nor a left `-journal` or `-wal` file spoils the copy.
+    """
+    with closing(sqlite3.connect(source)) as origin, closing(sqlite3.connect(target)) as copy:
+        origin.backup(copy)
+
+
+def keep_seeded_copy(config: TestbedConfig) -> None:
+    """Keep a copy of the database of the demo Grocy, seeded just now, for `reset_demo_data`."""
+    _copy_database(_database_path(config), _seeded_copy_path(config))
+
+
+def reset_demo_data(config: TestbedConfig) -> None:
+    """Bring the demo Grocy back to the state `keep_seeded_copy` kept, API key included.
+
+    Grocy opens its database anew for every request and keeps no data outside it that a scenario
+    changes, so it needs no restart.
+    """
+    seeded = _seeded_copy_path(config)
+    if not seeded.exists():
+        raise RuntimeError(
+            f"There is no seeded database at {seeded}. "
+            "`python -m testbed.seed.reset_demo_env` starts a demo Grocy and keeps one."
+        )
+    _copy_database(seeded, _database_path(config))
 
 
 def start_demo_grocy(config: TestbedConfig) -> None:
@@ -367,6 +382,8 @@ def start_demo_grocy(config: TestbedConfig) -> None:
 
 
 def ensure_demo_environment(config: TestbedConfig, seed_profile_path: Path) -> list[str]:
-    """Perform a full Docker Compose lifecycle and seed the demo household."""
+    """Perform a full Docker Compose lifecycle, seed the demo household and keep a copy of it."""
     start_demo_grocy(config)
-    return bootstrap_demo_household(config, seed_profile_path)
+    warnings = bootstrap_demo_household(config, seed_profile_path)
+    keep_seeded_copy(config)
+    return warnings

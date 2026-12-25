@@ -14,6 +14,7 @@ It covers both intended integration paths:
 - gives the demo Grocy a fixed API key, so the real `grocy` CLI and `grocy-mcp` server reach it
   directly, through Grocy's own API key check, without external secrets
 - runs fixture-driven scenarios in PR mode
+- lets the integration tests run the core functions against that Grocy
 - supports provider-backed runs, started by hand, for OpenAI, Anthropic, and OpenAI-compatible endpoints
 
 ## Quick start
@@ -30,6 +31,12 @@ Run a single scenario:
 ```bash
 uv run --locked python -m testbed.runners.run_scenario receipt-stock-basic --mode cli --source golden
 uv run --locked python -m testbed.runners.run_scenario receipt-stock-basic --mode mcp --source golden
+```
+
+Run the [integration tests](#integration-tests), once either of the first two commands has run:
+
+```bash
+uv run --locked pytest tests/test_integration.py -m live -v
 ```
 
 Run the provider-backed `nightly` suite by hand once provider credentials are configured (no workflow runs it on a schedule):
@@ -94,14 +101,16 @@ scenarios check that handoff through the normalized workflow schema of
 **Demo household.** `compose.yaml` defines the stack and `seed/demo_profile.json` is the canonical
 household snapshot: quantity units, locations, shopping lists and shopping locations, products
 and barcodes, shopping-list entries, recipes, and a few tasks, chores, batteries, equipment items
-and meal-plan entries. A reset stops the stack, wipes `testbed/runtime/`, starts it fresh and
-seeds the household again.
+and meal-plan entries. `reset_demo_env` stops the stack, wipes the data in `testbed/runtime/`,
+starts Grocy fresh, seeds the household and keeps a copy of the database, `runtime/seeded.db`. So
+does a suite when it starts; before each further scenario it only copies that database back, which
+Grocy needs no restart for, as it opens the database anew for every request.
 
-**Scenarios.** Each manifest in `scenarios/*.json` names the seed profile, the task type
-(`receipt_stock`, `pantry_audit`, `recipe_url_shopping`, `meal_plan_shopping` or `recipe_shopping`),
-the input asset, the golden normalized items, the confirmation file, the expected outcome, and the
-modes and extraction sources it supports. Ambiguous matches never apply automatically, unmatched
-items never disappear silently, and a mutating scenario is fully explicit before its apply step.
+**Scenarios.** Each manifest in `scenarios/*.json` names the task type (`receipt_stock`,
+`pantry_audit`, `recipe_url_shopping`, `meal_plan_shopping` or `recipe_shopping`), the input asset,
+the golden normalized items, the confirmation file, the expected outcome, and the modes and
+extraction sources it supports. Ambiguous matches never apply automatically, unmatched items never
+disappear silently, and a mutating scenario is fully explicit before its apply step.
 
 **Execution.** CLI mode runs real `grocy --json ...` subprocesses. MCP mode calls the FastMCP tools
 in process, and also through a real `grocy-mcp --transport stdio` subprocess via `fastmcp.client`:
@@ -112,6 +121,19 @@ the Grocy state through `GrocyClient`, never the commands' text output.
 **Recipe URL scenarios** add confirmed items to a shopping list one at a time. Once a
 shopping-list preview/apply pair exists in the workflow tools, they move to the same contract
 style as receipt-to-stock.
+
+## Integration tests
+
+`tests/test_integration.py` calls the core functions directly, without the CLI or MCP, and checks
+what Grocy then holds. The tests are for behaviour of Grocy itself that a tool relies on or warns
+about, such as what the undo of a transfer leaves. Their marker `live` keeps them out of a normal
+`pytest` run. They share one Grocy, so they run one after another, without `-n`. The gate runs them
+after the `pr` suite, on the same Grocy.
+
+They write, so they work with the testbed's Grocy only. Each test copies the seeded database back,
+writes a random API key into that file and uses this key alone: a Grocy at
+`TESTBED_GROCY_BASE_URL` that runs on any other database refuses the key, and the test fails
+before it has changed anything.
 
 ## Notes
 

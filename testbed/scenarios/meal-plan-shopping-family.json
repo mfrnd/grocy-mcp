@@ -1,7 +1,6 @@
 {
   "id": "meal-plan-shopping-family",
   "description": "Plan a meal that needs a child product and one that needs its parent, with the child's stock enough for only one of them, preview what they need, apply it to a secondary list, and preview again to find nothing more.",
-  "seed_profile": "seed/demo_profile.json",
   "task_type": "meal_plan_shopping",
   "input_asset": "fixtures/meal-plan-shopping-family/plan.json",
   "source_metadata": {

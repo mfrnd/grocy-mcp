@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The documented way to run the tests, `uv run --locked pytest -n 8`, runs them in eight processes,
   in about a third of the time on Windows. The `dev` extra gains `pytest-xdist` and `dulwich`
+- The integration tests run against the disposable Grocy of the testbed only, and in the `gate`
+  workflow, on the newest and the oldest supported Grocy. `uv run --locked pytest
+  tests/test_integration.py -m live` runs them; `GROCY_URL` and `GROCY_API_KEY`, which can name a
+  household in use, no longer do. The testbed resets its Grocy in a moment instead of 15 seconds
 - **Breaking: a label that is only a part of a product's name no longer counts as matched**: with
   "Milk chocolate" as the only product whose name holds "milk", `workflow_match_products_preview`
   and `workflow_stock_intake_preview` gave the label "milk" the status `matched`, and an agent could

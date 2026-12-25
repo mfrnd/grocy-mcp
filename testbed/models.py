@@ -24,7 +24,6 @@ def _normalize_text(value: str) -> str:
 class ScenarioManifest(BaseModel):
     id: str
     description: str
-    seed_profile: Path
     task_type: TaskType
     input_asset: Path
     source_metadata: dict[str, Any] = Field(default_factory=dict)
@@ -81,7 +80,6 @@ class ExpectedStockItem(BaseModel):
 class ExpectedShoppingItem(BaseModel):
     product: str
     amount: float
-    note: str | None = None
 
     model_config = {"extra": "forbid"}
 

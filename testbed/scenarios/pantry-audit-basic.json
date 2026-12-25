@@ -1,7 +1,6 @@
 {
   "id": "pantry-audit-basic",
   "description": "Read-only pantry audit against a frozen pantry illustration.",
-  "seed_profile": "seed/demo_profile.json",
   "task_type": "pantry_audit",
   "input_asset": "fixtures/pantry-audit-basic/pantry.svg",
   "source_metadata": {},

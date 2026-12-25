@@ -73,11 +73,11 @@ uv run --locked grocy stock overview
 uv run --locked grocy shopping-list view
 ```
 
-CI's `gate` workflow runs these checks plus the deterministic testbed suite (which needs Docker),
-`uv build`, and a build and smoke test of the container image. After changing a dependency in
-`pyproject.toml`, run `uv run --frozen --only-group ci uv lock` in the same commit: it updates
-`uv.lock` with the uv that `uv.lock` pins, as CI runs it; another uv may rewrite the lock's format
-besides the change.
+CI's `gate` workflow runs these checks plus the deterministic testbed suite and the integration
+tests (which need Docker), `uv build`, and a build and smoke test of the container image. After
+changing a dependency in `pyproject.toml`, run `uv run --frozen --only-group ci uv lock` in the
+same commit: it updates `uv.lock` with the uv that `uv.lock` pins, as CI runs it; another uv may
+rewrite the lock's format besides the change.
 
 ## Architecture
 
@@ -159,7 +159,11 @@ reached through the generic entity tools.
 
 ### Testing
 - All I/O is async — tests use `pytest-asyncio` with `asyncio_mode = "auto"`
-- HTTP calls mocked with `respx` — no real Grocy instance needed
+- HTTP calls mocked with `respx` — no real Grocy instance needed, except for
+  `tests/test_integration.py`: it runs the core functions against the testbed's Grocy, checks the
+  state that leaves, and runs only with `-m live` (`testbed/README.md`). A tool that relies on
+  something Grocy does by itself gets a test there, as a mock only repeats what its author
+  believes
 - Fixtures in `conftest.py`: `base_url`, `api_key`, `mock_api`
 - Tests are in `tests/test_{module}.py`; a new core module gets one
 - Test behaviour, or two places an ordinary change can make disagree; no test that only repeats a
