@@ -208,13 +208,14 @@ class GrocyClient:
                 if can_retry:
                     await asyncio.sleep(_RETRY_BACKOFF)
                     continue
-                raise GrocyServerError(f"Connection failed: {e}") from e
+                raise GrocyServerError(f"Connection failed: {str(e) or type(e).__name__}") from e
             except httpx.TransportError as e:
                 if retry and can_retry:
                     await asyncio.sleep(_RETRY_BACKOFF)
                     continue
                 hint = f" {_MAYBE_APPLIED}" if acts else ""
-                raise GrocyServerError(f"Connection failed: {e or type(e).__name__}.{hint}") from e
+                reason = str(e) or type(e).__name__  # a timeout often has no text
+                raise GrocyServerError(f"Connection failed: {reason}.{hint}") from e
 
             if resp.status_code in _TRANSIENT_CODES:
                 if retry and can_retry:

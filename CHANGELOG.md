@@ -85,6 +85,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only that the booking is undone. It now says what was taken from where and lists the entries as
   they are now, to be corrected with `stock_edit_entry`. It does so too when an entry is left with a
   negative amount, as stock was consumed since, or opened although its opening is undone
+- **A failed connection to Grocy is named**: when the network gave no reason, as with most timeouts,
+  the error of every tool and command read "Connection failed: ." It now says what it was, such as
+  `ReadTimeout`
 
 ## [0.6.0] - 2026-12-23
 

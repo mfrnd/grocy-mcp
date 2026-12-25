@@ -189,6 +189,13 @@ async def test_write_is_not_resent_after_it_may_have_arrived(client, mock_api, n
     assert route.call_count == 1
 
 
+@pytest.mark.parametrize("failure", [httpx.ConnectTimeout, httpx.ReadTimeout])
+async def test_a_connection_error_without_text_is_named(client, mock_api, no_backoff, failure):
+    mock_api.get("/stock").side_effect = failure("")
+    with pytest.raises(GrocyServerError, match=f"Connection failed: {failure.__name__}"):
+        await client.get_stock()
+
+
 async def test_write_is_resent_when_the_connection_was_never_made(client, mock_api, no_backoff):
     route = mock_api.post("/stock/products/1/add")
     route.side_effect = [httpx.ConnectError("refused"), httpx.Response(200, json=[{"id": 1}])]
