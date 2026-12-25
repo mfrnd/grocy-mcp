@@ -333,8 +333,7 @@ async def _recipe_details_json(client: GrocyClient, recipe: str) -> dict:
     """Return recipe details plus ingredient positions for JSON output."""
     recipe_id = await resolve_recipe(client, recipe)
     recipe_data = await client.get_recipe(recipe_id)
-    positions = await client.get_objects("recipes_pos")
-    recipe_data["ingredients"] = [p for p in positions if p.get("recipe_id") == recipe_id]
+    recipe_data["ingredients"] = await client.get_objects("recipes_pos", f"recipe_id={recipe_id}")
     return recipe_data
 
 

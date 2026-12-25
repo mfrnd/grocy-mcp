@@ -150,10 +150,7 @@ def test_recipe_details_json_output():
             mock_client = MagicMock()
             mock_client.get_recipe = AsyncMock(return_value={"id": 5, "name": "Pancakes"})
             mock_client.get_objects = AsyncMock(
-                return_value=[
-                    {"id": 1, "recipe_id": 5, "product_id": 2, "amount": 3},
-                    {"id": 2, "recipe_id": 9, "product_id": 4, "amount": 1},
-                ]
+                return_value=[{"id": 1, "recipe_id": 5, "product_id": 2, "amount": 3}]
             )
             mock_client_factory.return_value.__aenter__.return_value = mock_client
             result = runner.invoke(app, ["--json", "recipe", "details", "Pancakes"])
@@ -163,6 +160,7 @@ def test_recipe_details_json_output():
     data = json.loads(result.output)
     assert data["id"] == 5
     assert data["ingredients"] == [{"id": 1, "recipe_id": 5, "product_id": 2, "amount": 3}]
+    mock_client.get_objects.assert_awaited_once_with("recipes_pos", "recipe_id=5")
 
 
 def test_chore_overdue_json_output():

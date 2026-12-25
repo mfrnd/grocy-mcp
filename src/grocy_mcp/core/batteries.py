@@ -160,8 +160,7 @@ async def battery_history(client: GrocyClient, battery: str) -> str:
 async def battery_history_data(client: GrocyClient, battery: str) -> list[dict]:
     """Return the charge-cycle history for a battery as structured data."""
     battery_id = await resolve_entity(client, "batteries", battery)
-    cycles = await client.get_objects("battery_charge_cycles")
-    cycles = [cycle for cycle in cycles if cycle.get("battery_id") == battery_id]
+    cycles = await client.get_objects("battery_charge_cycles", f"battery_id={battery_id}")
     cycles.sort(key=lambda cycle: cycle.get("tracked_time", ""), reverse=True)
     return cycles
 

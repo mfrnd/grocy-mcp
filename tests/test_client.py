@@ -742,3 +742,14 @@ async def test_a_barcode_with_url_characters_is_looked_up_whole(base_url, api_ke
     async with GrocyClient(base_url, api_key) as client:
         await client.get_stock_by_barcode("a?b#c%")
     assert get.called
+
+
+async def test_a_list_and_a_chores_log_are_filtered_by_grocy(client, mock_api):
+    items = mock_api.get("/objects/shopping_list").respond(json=[])
+    executions = mock_api.get("/objects/chores_log").respond(json=[])
+
+    await client.get_shopping_list(2)
+    await client.get_chore_executions(3)
+
+    assert items.calls.last.request.url.params.get_list("query[]") == ["shopping_list_id=2"]
+    assert executions.calls.last.request.url.params.get_list("query[]") == ["chore_id=3"]

@@ -521,8 +521,7 @@ class GrocyClient:
     # --- Shopping Lists ---
 
     async def get_shopping_list(self, list_id: int = 1) -> list[dict]:
-        items = await self.get_objects("shopping_list")
-        return [i for i in items if i.get("shopping_list_id") == list_id]
+        return await self.get_objects("shopping_list", f"shopping_list_id={list_id}")
 
     async def add_shopping_list_item(
         self,
@@ -605,8 +604,7 @@ class GrocyClient:
         await self._request("POST", f"/chores/{chore_id}/execute", json=data)
 
     async def get_chore_executions(self, chore_id: int) -> list[dict]:
-        all_execs = await self.get_objects("chores_log")
-        return [e for e in all_execs if e.get("chore_id") == chore_id]
+        return await self.get_objects("chores_log", f"chore_id={chore_id}")
 
     async def undo_chore_execution(self, execution_id: int) -> None:
         await self._request("POST", f"/chores/executions/{execution_id}/undo")

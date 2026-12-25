@@ -35,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the whole table again. `workflow_stock_apply` with 20 consumes by name now sends Grocy 41 requests
   instead of 60, and `recipe_create_by_name` with 10 ingredients 12 instead of 21. In a household
   with 300 products, that is about a twentieth and a tenth of the data
+- **Fewer rows are read from Grocy**: `shopping_list_view`, `chore_undo`, `battery_history` and
+  `recipe_details` ask for the rows of their list, chore, battery or recipe, and no longer for those
+  of all of them
 
 ### Fixed
 

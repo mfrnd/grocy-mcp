@@ -110,8 +110,7 @@ async def recipe_details(
     r = await client.get_recipe(recipe_id)
     description = description_from_grocy(r.get("description"), description_format)
 
-    positions = await client.get_objects("recipes_pos")
-    recipe_positions = [p for p in positions if p.get("recipe_id") == recipe_id]
+    recipe_positions = await client.get_objects("recipes_pos", f"recipe_id={recipe_id}")
     products = {p["id"]: p for p in await client.get_objects("products")}
     units = {u["id"]: u.get("name", "") for u in await client.get_objects("quantity_units")}
 

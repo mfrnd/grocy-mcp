@@ -370,7 +370,7 @@ async def test_recipe_details_tool_shows_the_description_last_as_markdown(monkey
     @asynccontextmanager
     async def fake_client():
         class Client:
-            async def get_objects(self, entity: str):
+            async def get_objects(self, entity: str, query: str | None = None):
                 return []
 
             async def get_recipe(self, recipe_id: int):
