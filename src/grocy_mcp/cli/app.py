@@ -167,7 +167,7 @@ from grocy_mcp.core.system import (
     system_user_list_data,
 )
 from grocy_mcp.core.tasks import task_complete, task_create, task_delete, task_list, task_undo
-from grocy_mcp.core.utils import format_amount, parse_datetime
+from grocy_mcp.core.utils import format_amount, format_due_date, parse_datetime
 from grocy_mcp.core.workflows import (
     workflow_match_products_preview,
     workflow_match_products_preview_data,
@@ -642,7 +642,7 @@ def cmd_stock_entries(
                 f"{format_amount(entry['amount'])} in {entry['location']}",
                 *(["opened"] if entry["opened"] else []),
                 *(
-                    [f"best before {entry['best_before_date']}"]
+                    [f"best before {format_due_date(entry['best_before_date'])}"]
                     if entry.get("best_before_date")
                     else []
                 ),

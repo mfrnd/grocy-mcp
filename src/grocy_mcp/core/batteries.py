@@ -6,7 +6,7 @@ from datetime import timedelta
 
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.resolve import resolve_entity
-from grocy_mcp.core.utils import grocy_time_input, parse_datetime
+from grocy_mcp.core.utils import format_next_time, grocy_time_input, parse_datetime
 
 
 async def battery_list(client: GrocyClient) -> str:
@@ -20,7 +20,7 @@ async def battery_list(client: GrocyClient) -> str:
         suffix = f" — used in: {entry['used_in']}" if entry.get("used_in") else ""
         lines.append(
             f"  [{entry['battery_id']}] {entry['name']} — next charge: "
-            f"{entry.get('next_estimated_charge_time', 'unknown')}{suffix}"
+            f"{format_next_time(entry.get('next_estimated_charge_time'), 'unknown')}{suffix}"
         )
     return "\n".join(lines)
 
@@ -48,6 +48,9 @@ async def battery_list_data(client: GrocyClient) -> list[dict]:
 async def battery_details(client: GrocyClient, battery: str) -> str:
     """Return detailed battery information."""
     data = await battery_details_data(client, battery)
+    data["next_estimated_charge_time"] = format_next_time(
+        data["next_estimated_charge_time"], "unknown"
+    )
     lines = [f"Battery details for '{data.get('name', battery)}':"]
     for field in (
         "id",

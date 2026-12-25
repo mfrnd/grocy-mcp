@@ -44,6 +44,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exactly `partial`. `stock_transfer` without `from_location` counted a location that holds only
   such a residue, and asked which one to take from. `stock_barcode`, `shopping_list_view`,
   `recipe_details` and the workflow previews printed 0.30000000000000004 for 0.3
+- **What is never due is no longer due in the year 2999**: Grocy gives a battery without a charge
+  interval the date 2999-12-31. `calendar_summary` with only a start date counted such batteries as
+  due in the window, and leaves them out now. `grocy battery list`, `battery details` and `calendar
+  summary` showed the date, and say "not scheduled", as `chore_list` does for a chore without a
+  schedule. A battery that was never charged has no date in Grocy, and they say "unknown" instead of
+  "None". For stock that never expires, `grocy stock entries` and the reply of `stock_edit_entry`
+  say "never", as `stock_info` does. The JSON answers keep Grocy's date
 
 ## [0.7.0] - 2026-12-25
 

@@ -7,7 +7,7 @@ from grocy_mcp.core.locks import keyed_lock, new_registry
 from grocy_mcp.core.resolve import resolve_chore
 from grocy_mcp.core.users import unknown_user_error
 from grocy_mcp.core.utils import (
-    NEVER_DATE,
+    format_next_time,
     grocy_time_input,
     is_iso_date,
     newest_id,
@@ -31,10 +31,7 @@ async def chore_list(client: GrocyClient) -> str:
 
     lines = ["Chores:"]
     for entry in chores:
-        next_exec = entry.get("next_estimated_execution_time") or ""
-        # A chore without a schedule is due on Grocy's stand-in date for "never"
-        if not next_exec or next_exec.startswith(NEVER_DATE):
-            next_exec = "not scheduled"
+        next_exec = format_next_time(entry.get("next_estimated_execution_time"))
         lines.append(f"  [{entry.get('chore_id')}] {_chore_name(entry)} — next: {next_exec}")
 
     return "\n".join(lines)

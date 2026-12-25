@@ -1252,11 +1252,13 @@ async def stock_edit_entry(
             )
         await client.update_stock_entry(entry_id, payload)
 
-    def show(value: object) -> str:
+    def show(field: str, value: object) -> str:
+        if field == "best_before_date":
+            return format_due_date(value)
         return format_amount(value) if isinstance(value, float) else str(value)
 
     diffs = [
-        f"{k} {show(current.get(k))} -> {show(v)}"
+        f"{k} {show(k, current.get(k))} -> {show(k, v)}"
         for k, v in changes.items()
         if current.get(k) != v
     ]

@@ -2,29 +2,21 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 
 from grocy_mcp.client import GrocyClient
-from grocy_mcp.core.utils import parse_datetime, require_dates
+from grocy_mcp.core.utils import format_next_time, parse_datetime, require_dates
 
 
-def _parse_date(value: str | None) -> date | None:
-    if not value:
-        return None
-    for candidate in (value[:10], value):
-        try:
-            return date.fromisoformat(candidate)
-        except ValueError:
-            continue
-    return None
-
-
-def _in_date_range(day: date | None, start_date: str | None, end_date: str | None) -> bool:
-    if day is None:
+def _in_window(value: str | None, start_date: str | None, end_date: str | None) -> bool:
+    """Whether a date or time of Grocy's is in the window; without a date, only in an open one."""
+    if not (start_date or end_date):
+        return True
+    when = parse_datetime(str(value or "")[:10])
+    if when is None:
         return False
-    if start_date and day < date.fromisoformat(start_date):
-        return False
-    return not (end_date and day > date.fromisoformat(end_date))
+    day = when.date().isoformat()
+    return (start_date or day) <= day <= (end_date or day)
 
 
 async def calendar_summary_data(
@@ -43,54 +35,19 @@ async def calendar_summary_data(
 
     recipe_map = {recipe["id"]: recipe.get("name", f"Recipe {recipe['id']}") for recipe in recipes}
 
-    filtered_tasks = []
-    for task in open_tasks:
-        due_date = _parse_date(task.get("due_date"))
-        if (start_date or end_date) and (
-            due_date is None or not _in_date_range(due_date, start_date, end_date)
-        ):
-            continue
-        filtered_tasks.append(task)
-
-    chore_rows = []
-    for row in chores:
-        next_exec = parse_datetime(row.get("next_estimated_execution_time"))
-        if (start_date or end_date) and (
-            next_exec is None or not _in_date_range(next_exec.date(), start_date, end_date)
-        ):
-            continue
-        chore_rows.append(row)
-
-    battery_rows = []
-    for row in batteries:
-        next_charge = parse_datetime(row.get("next_estimated_charge_time"))
-        if (start_date or end_date) and (
-            next_charge is None or not _in_date_range(next_charge.date(), start_date, end_date)
-        ):
-            continue
-        battery_rows.append(row)
-
-    meal_rows = []
-    for row in meal_plan_entries:
-        day = _parse_date(row.get("day"))
-        if (start_date or end_date) and (
-            day is None or not _in_date_range(day, start_date, end_date)
-        ):
-            continue
-        meal_rows.append(
-            {
-                **row,
-                "recipe_name": recipe_map.get(row.get("recipe_id")),
-            }
-        )
+    def in_window(rows: list[dict], field: str) -> list[dict]:
+        return [row for row in rows if _in_window(row.get(field), start_date, end_date)]
 
     return {
         "window": {"from": start_date, "to": end_date},
         "generated_at": now.isoformat(),
-        "tasks": filtered_tasks,
-        "chores": chore_rows,
-        "batteries": battery_rows,
-        "meal_plan": meal_rows,
+        "tasks": in_window(open_tasks, "due_date"),
+        "chores": in_window(chores, "next_estimated_execution_time"),
+        "batteries": in_window(batteries, "next_estimated_charge_time"),
+        "meal_plan": [
+            {**row, "recipe_name": recipe_map.get(row.get("recipe_id"))}
+            for row in in_window(meal_plan_entries, "day")
+        ],
     }
 
 
@@ -124,16 +81,14 @@ async def calendar_summary(
             chore_name = chore.get("chore_name") or (chore.get("chore") or {}).get("name")
             assignee = (chore.get("next_execution_assigned_user") or {}).get("display_name")
             suffix = f" — assigned to {assignee}" if assignee else ""
-            lines.append(
-                f"  [{chore.get('chore_id')}] {chore_name} — next {chore.get('next_estimated_execution_time')}{suffix}"
-            )
+            next_exec = format_next_time(chore.get("next_estimated_execution_time"))
+            lines.append(f"  [{chore.get('chore_id')}] {chore_name} — next {next_exec}{suffix}")
 
     if data["batteries"]:
         lines.append("Batteries:")
         for battery in data["batteries"][:5]:
-            lines.append(
-                f"  [{battery.get('battery_id')}] next charge {battery.get('next_estimated_charge_time')}"
-            )
+            next_charge = format_next_time(battery.get("next_estimated_charge_time"), "unknown")
+            lines.append(f"  [{battery.get('battery_id')}] next charge {next_charge}")
 
     if data["meal_plan"]:
         lines.append("Meal plan:")
