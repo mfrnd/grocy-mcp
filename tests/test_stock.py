@@ -1679,17 +1679,22 @@ async def test_stock_search_matches_userfields_when_asked(mock_client):
     assert both.count("Minced beef") == 1 and "userfield" not in both
 
 
-async def test_unknown_numeric_location_is_an_error_not_an_empty_result(mock_client):
+async def test_an_unknown_id_to_filter_on_is_an_error_not_an_empty_result(mock_client):
     from grocy_mcp.core.stock import stock_by_location_data, stock_levels_data
-    from grocy_mcp.exceptions import GrocyValidationError
+    from grocy_mcp.exceptions import GrocyResolveError
 
     client = _location_client(mock_client)
     for call in (
         lambda: stock_by_location_data(client, location="999"),
         lambda: stock_levels_data(client, location="999"),
     ):
-        with pytest.raises(GrocyValidationError, match=r"Unknown location '999'.*Fridge \(2\)"):
+        with pytest.raises(GrocyResolveError, match=r"No location has the ID 999.*Fridge \(2\)"):
             await call()
+    client.get_objects.side_effect = lambda entity: (
+        [{"id": 9, "name": "Dairy"}] if entity == "product_groups" else []
+    )
+    with pytest.raises(GrocyResolveError, match=r"No product group has the ID 99\..*Dairy \(9\)"):
+        await stock_levels_data(client, product_group="99")
 
 
 @pytest.mark.parametrize(
@@ -1788,7 +1793,7 @@ async def test_stock_consume_error_hides_noise_rows_but_lists_real_ones(mock_cli
 
 async def test_entries_and_edit_reject_unknown_numeric_locations(mock_client):
     from grocy_mcp.core.stock import stock_edit_entry, stock_entries_data
-    from grocy_mcp.exceptions import GrocyValidationError
+    from grocy_mcp.exceptions import GrocyResolveError
 
     async def get_objects(entity, query=None):
         return {"locations": [{"id": 2, "name": "Fridge"}, {"id": 4, "name": "Freezer"}]}[entity]
@@ -1797,10 +1802,10 @@ async def test_entries_and_edit_reject_unknown_numeric_locations(mock_client):
     mock_client.get_stock_entry.return_value = _entry()
     with (
         patch("grocy_mcp.core.stock.resolve_product", return_value=1),
-        pytest.raises(GrocyValidationError, match=r"Unknown location '999'.*Fridge \(2\)"),
+        pytest.raises(GrocyResolveError, match=r"No location has the ID 999.*Fridge \(2\)"),
     ):
         await stock_entries_data(mock_client, "Beef", location="999")
-    with pytest.raises(GrocyValidationError, match=r"Unknown location '999'"):
+    with pytest.raises(GrocyResolveError, match=r"No location has the ID 999"):
         await stock_edit_entry(mock_client, 24, location="999")
     mock_client.update_stock_entry.assert_not_called()
 

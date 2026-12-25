@@ -25,6 +25,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The required check `code scanning passed` no longer fails on every pull request from a fork. The
   `codeql` workflow wrote a comment about suppressions on each pull request, which it may not do on
   one from a fork. It now writes one only when there is something to report
+- **Breaking: units, locations and product groups are looked up like every other name**: with units
+  "t" and "T", `product_create` with the stock unit "T" (`grocy product create --stock-unit T`) took
+  the first of the two; now the one stored exactly as given is taken, and a name that fits several
+  otherwise is refused. A name made only of digits is read as an ID, as elsewhere. `stock_levels`
+  with the ID of a product group that does not exist answered with an empty list; it is an error
+  now, as for a location. The error for an unknown name or ID still lists the valid ones. Spacing
+  and the Unicode form of an accented letter no longer matter in these names either, and
+  `--best-match` applies to them as to other names
 
 ## [0.7.0] - 2026-12-25
 

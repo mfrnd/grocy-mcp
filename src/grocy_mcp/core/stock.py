@@ -21,6 +21,7 @@ from grocy_mcp.core.products import (
 )
 from grocy_mcp.core.resolve import (
     is_numeric_id,
+    resolve_item,
     resolve_location,
     resolve_product,
     resolve_shopping_location,
@@ -976,7 +977,7 @@ async def stock_levels_data(
     """
     in_location: dict[int, float] | None = None
     if location is not None:
-        location_id = await _existing_location_id(client, location)
+        location_id = (await resolve_item(client, "locations", location))["id"]
         in_location = {}
         for row in await client.get_objects("stock_current_locations"):
             if row.get("location_id") == location_id:
@@ -999,18 +1000,7 @@ async def stock_levels_data(
 
     group_id: int | None = None
     if product_group is not None:
-        if is_numeric_id(product_group):
-            group_id = int(product_group)
-        else:
-            groups = await client.get_objects("product_groups")
-            wanted = product_group.strip().lower()
-            matches = [g for g in groups if (g.get("name") or "").strip().lower() == wanted]
-            if not matches:
-                names = ", ".join(g.get("name", "?") for g in groups)
-                raise GrocyValidationError(
-                    f"No product group named '{product_group}'. Available: {names}"
-                )
-            group_id = matches[0]["id"]
+        group_id = (await resolve_item(client, "product_groups", product_group))["id"]
 
     result = []
     for product in products:
@@ -1039,16 +1029,6 @@ async def stock_levels_data(
     return result
 
 
-async def _existing_location_id(client: GrocyClient, location: str) -> int:
-    """Resolve a location name or ID and make sure it exists (IDs are not checked by resolve)."""
-    location_id = await resolve_location(client, location)
-    known = await client.get_objects("locations")
-    if not any(loc.get("id") == location_id for loc in known):
-        available = ", ".join(f"{loc.get('name')} ({loc.get('id')})" for loc in known) or "none"
-        raise GrocyValidationError(f"Unknown location '{location}'. Available: {available}.")
-    return location_id
-
-
 async def stock_by_location_data(
     client: GrocyClient,
     location: str | None = None,
@@ -1064,7 +1044,9 @@ async def stock_by_location_data(
         location: Location name or numeric ID; all locations when omitted.
         freezer_only: Keep only freezer locations.
     """
-    location_id = await _existing_location_id(client, location) if location is not None else None
+    location_id = None
+    if location is not None:
+        location_id = (await resolve_item(client, "locations", location))["id"]
     rows = await client.get_objects("stock_current_locations")
     products = {p["id"]: p for p in await client.get_objects("products")}
     units = {u["id"]: u.get("name") for u in await client.get_objects("quantity_units")}
@@ -1171,7 +1153,9 @@ async def stock_entries_data(
 ) -> list[dict]:
     """Return a product's individual stock entries, with the entry IDs the edit tool needs."""
     product_id = await resolve_product(client, product)
-    location_id = await _existing_location_id(client, location) if location is not None else None
+    location_id = None
+    if location is not None:
+        location_id = (await resolve_item(client, "locations", location))["id"]
     names = {loc["id"]: loc.get("name") for loc in await client.get_objects("locations")}
     result = []
     for entry in await client.get_stock_entries(product_id):
@@ -1239,7 +1223,7 @@ async def stock_edit_entry(
             "open": None if open is None else int(open),
         }
         if location is not None:
-            changes["location_id"] = await _existing_location_id(client, location)
+            changes["location_id"] = (await resolve_item(client, "locations", location))["id"]
         changes = {k: v for k, v in changes.items() if v is not None}
 
         # Grocy writes back every field it is sent and clears the ones it is not, so everything

@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from grocy_mcp.core.products import product_list_data
-from grocy_mcp.exceptions import GrocyValidationError
+from grocy_mcp.exceptions import GrocyResolveError, GrocyValidationError
 
 
 @pytest.fixture
@@ -182,22 +182,22 @@ async def test_product_create_validates_and_creates_with_all_fields(create_clien
     [
         (
             {"stock_unit": "Litre", "location": "Fridge"},
-            r"Unknown stock unit 'Litre'.*Piece \(2\), Pack \(3\)",
+            r"No quantity unit is named 'Litre'.*Piece \(2\), Pack \(3\)",
         ),
         (
             {"stock_unit": "Pack", "location": "Cellar"},
-            r"Unknown location 'Cellar'.*Fridge \(2\), Freezer \(4\)",
+            r"No location is named 'Cellar'.*Fridge \(2\), Freezer \(4\)",
         ),
         (
             {"stock_unit": "Pack", "location": "2", "product_group": "Meat"},
-            r"Unknown product group 'Meat'.*Dairy \(9\)",
+            r"No product group is named 'Meat'.*Dairy \(9\)",
         ),
     ],
 )
 async def test_product_create_unknown_references_list_valid_values(create_client, kwargs, expected):
     from grocy_mcp.core.products import product_create_data
 
-    with pytest.raises(GrocyValidationError, match=expected):
+    with pytest.raises(GrocyResolveError, match=expected):
         await product_create_data(create_client, "New thing", **kwargs)
     create_client.create_object.assert_not_called()
 
@@ -356,6 +356,23 @@ async def test_an_id_wins_over_a_name_that_looks_like_it(create_client):
         create_client, "Other", stock_unit="pack", location="freezer", force=True
     )
     assert create_client.create_object.call_args.args[1]["qu_id_stock"] == 4
+
+
+async def test_product_create_takes_the_unit_stored_as_given_of_two_that_differ_in_case():
+    from grocy_mcp.core.products import product_create_data
+
+    client = AsyncMock()
+    client.get_objects.side_effect = lambda entity: {
+        "quantity_units": [{"id": 8, "name": "t"}, {"id": 9, "name": "T"}],
+        "locations": [{"id": 2, "name": "Fridge"}],
+        "products": [],
+    }[entity]
+    client.create_object.return_value = 77
+
+    result = await product_create_data(client, "Vanilla", stock_unit="T", location="Fridge")
+
+    assert result["stock_unit"] == "T"
+    assert client.create_object.call_args.args[1]["qu_id_stock"] == 9
 
 
 def test_word_matching_is_one_to_one():

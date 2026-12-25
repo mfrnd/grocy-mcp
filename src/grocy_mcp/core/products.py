@@ -15,7 +15,7 @@ from urllib.parse import unquote_plus
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.descriptions import DescriptionFormat, description_from_grocy, with_description
 from grocy_mcp.core.locks import keyed_lock, new_registry
-from grocy_mcp.core.resolve import resolve_product
+from grocy_mcp.core.resolve import resolve_item, resolve_product
 from grocy_mcp.core.utils import format_amount, format_due_date, tidy_amount
 from grocy_mcp.exceptions import GrocyError, GrocyServerError, GrocyValidationError
 
@@ -240,23 +240,6 @@ def find_near_duplicates(name: str, products: list[dict]) -> list[dict]:
     return found
 
 
-def _resolve_known(items: list[dict], value: str | int, label: str) -> dict:
-    """Find an item by ID or exact (case-insensitive) name; the error lists the valid values.
-
-    IDs are searched first, like ``core/resolve.py``: an item that happens to be *named* "4"
-    must not shadow the item whose ID is 4 (a stock unit cannot be changed once stock exists).
-    """
-    text = str(value).strip()
-    for item in items:
-        if str(item["id"]) == text:
-            return item
-    for item in items:
-        if (item.get("name") or "").casefold() == text.casefold():
-            return item
-    valid = ", ".join(f"{i.get('name')} ({i['id']})" for i in items) or "none defined"
-    raise GrocyValidationError(f"Unknown {label} '{text}'. Valid values: {valid}.")
-
-
 async def product_create_data(
     client: GrocyClient,
     name: str,
@@ -298,13 +281,11 @@ async def product_create_data(
                     f"userfield '{field}' must be text, a boolean or a finite number."
                 )
 
-    unit = _resolve_known(await client.get_objects("quantity_units"), stock_unit, "stock unit")
-    place = _resolve_known(await client.get_objects("locations"), location, "location")
+    unit = await resolve_item(client, "quantity_units", str(stock_unit))
+    place = await resolve_item(client, "locations", str(location))
     group = None
     if product_group is not None:
-        group = _resolve_known(
-            await client.get_objects("product_groups"), product_group, "product group"
-        )
+        group = await resolve_item(client, "product_groups", str(product_group))
 
     data: dict[str, Any] = {
         "name": name,
