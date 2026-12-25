@@ -5,7 +5,8 @@ from unittest.mock import patch
 
 import pytest
 
-from grocy_mcp.config import load_config
+from grocy_mcp.config import load_config, load_url
+from grocy_mcp.exceptions import GrocyConfigError
 
 
 def test_config_from_env():
@@ -90,6 +91,52 @@ def test_a_missing_or_empty_key_file_is_refused(no_config_file, tmp_path, conten
     env = _env(GROCY_API_KEY_FILE=str(path))
     with patch.dict(os.environ, env, clear=True), pytest.raises(ValueError, match="FILE"):
         load_config()
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://a:b",
+        "http://a:b/secret-key",
+        "secret-key",
+        "localhost:9283",
+        "http://",
+        "https://:80",
+    ]
+    + ["ftp://grocy", "http://my grocy", "http://[::1"],
+)
+def test_a_url_that_cannot_work_is_refused_without_quoting_it(url):
+    with pytest.raises(GrocyConfigError, match="URL is not valid") as error:
+        load_url(url)
+    assert "secret-key" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["http://grocy_app:80", "HTTPS://Grocy.example.com/sub", "http://[::1]:9283", "http://büro/a b"]
+    + ["http://user:secret@grocy"],
+)
+def test_an_unusual_but_working_url_is_taken(url):
+    assert load_url(f" {url}/\n") == url
+
+
+@pytest.mark.parametrize(
+    ("content", "said"),
+    [
+        (b"[secret-key]\n[secret-key]\n", "is not valid TOML (at line 2"),
+        (b"[grocy]\napi_key = secret-key\n", "is not valid TOML (at line 2"),
+        (b'[grocy]\napi_key = "secret-key\xff"\n', "cannot be read: UnicodeDecodeError"),
+        (b'grocy = "secret-key"\n', "grocy must be a table"),
+    ],
+)
+def test_an_unusable_config_file_is_named_without_quoting_it(monkeypatch, tmp_path, content, said):
+    monkeypatch.setattr("grocy_mcp.config.user_config_dir", lambda name: str(tmp_path))
+    path = tmp_path / "config.toml"
+    path.write_bytes(content)
+    with pytest.raises(GrocyConfigError) as error:
+        load_config(url="http://grocy", api_key="x")
+    message = str(error.value)
+    assert str(path) in message and said in message and "secret-key" not in message
 
 
 def test_the_key_stays_out_of_the_config_repr(no_config_file):

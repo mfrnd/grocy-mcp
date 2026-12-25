@@ -17,6 +17,7 @@ from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 
 from grocy_mcp import client as client_module
+from grocy_mcp.config import _load_toml as load_toml
 from grocy_mcp.mcp import server as server_module
 
 KEY = "secret-test-key"
@@ -150,6 +151,19 @@ def test_passthrough_starts_with_only_the_url(start, mock_api, monkeypatch, caps
     assert "Pass-through to Grocy at http://grocy.test" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("status", [401, 500])
+def test_a_password_in_the_url_is_not_shown(start, mock_api, monkeypatch, capsys, status):
+    url = "http://user:pw-secret@grocy.test"
+    _grocy(mock_api, user_status=status)
+    with pytest.raises(SystemExit, match="Grocy at http://grocy.test ") as stop:
+        start(GROCY_URL=url, GROCY_API_KEY=KEY)
+    monkeypatch.setattr("sys.argv", ["grocy-mcp", "--transport", "streamable-http"])
+    start(GROCY_URL=url, GROCY_MCP_AUTH="passthrough")
+    logged = capsys.readouterr().err
+    assert "Grocy at http://grocy.test:" in logged
+    assert "pw-secret" not in str(stop.value) + logged
+
+
 @pytest.mark.parametrize(
     ("env", "toml", "named"),
     [
@@ -165,6 +179,16 @@ def test_passthrough_refuses_a_key_from_any_source(start, mock_api, monkeypatch,
         start(GROCY_MCP_AUTH="passthrough", **env)
     assert named in str(stop.value) and KEY not in str(stop.value)
     assert not mock_api.calls
+
+
+@pytest.mark.parametrize("auth", ["shared", "passthrough"])
+def test_an_unusable_config_file_exits_in_one_line(start, monkeypatch, tmp_path, auth):
+    monkeypatch.setattr("grocy_mcp.config._load_toml", load_toml)
+    monkeypatch.setattr("grocy_mcp.config.user_config_dir", lambda name: str(tmp_path))
+    (tmp_path / "config.toml").write_text("[grocy")
+    monkeypatch.setattr("sys.argv", ["grocy-mcp", "--transport", "streamable-http"])
+    with pytest.raises(SystemExit, match="^grocy-mcp: The config file .* is not valid TOML"):
+        start(GROCY_MCP_AUTH=auth)
 
 
 # --- pass-through over HTTP, in memory: FastMCP's client runs on httpx2, so respx (httpx)

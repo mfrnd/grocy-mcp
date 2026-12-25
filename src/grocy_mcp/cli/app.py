@@ -6,7 +6,7 @@ import asyncio
 import base64
 import json
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, NoReturn
 
 import typer
 
@@ -252,39 +252,31 @@ def _run(coro):
         return asyncio.run(coro)
 
 
-def _exec(coro) -> None:
-    """Run the coroutine, print the result, and catch GrocyError."""
-    try:
-        result = _run(coro)
-        typer.echo(result)
-    except GrocyError as e:
-        if _output_json:
-            typer.echo(json.dumps({"error": str(e)}))
-        else:
-            typer.echo(f"Error: {e}", err=True)
-        raise typer.Exit(1)
+def _fail(message: str, exit_code: int = 1) -> NoReturn:
+    """Print an error, on stderr or with `--json` as `{"error": ...}` on stdout, and exit."""
+    if _output_json:
+        typer.echo(json.dumps({"error": message}))
+    else:
+        typer.echo(f"Error: {message}", err=True)
+    raise typer.Exit(exit_code)
 
 
 def _run_or_exit(coro):
-    """Run the coroutine and return its result; a GrocyError is reported as `_exec` does."""
+    """Run the coroutine and return its result; a GrocyError ends the command with `_fail`."""
     try:
         return _run(coro)
     except GrocyError as e:
-        if _output_json:
-            typer.echo(json.dumps({"error": str(e)}))
-        else:
-            typer.echo(f"Error: {e}", err=True)
-        raise typer.Exit(1) from None
+        _fail(str(e))
+
+
+def _exec(coro) -> None:
+    """Run the coroutine and print the text it returns."""
+    typer.echo(_run_or_exit(coro))
 
 
 def _exec_json(coro) -> None:
     """Run the coroutine and print the result as a JSON string."""
-    try:
-        result = _run(coro)
-        typer.echo(json.dumps(result, default=str))
-    except GrocyError as e:
-        typer.echo(json.dumps({"error": str(e)}))
-        raise typer.Exit(1)
+    typer.echo(json.dumps(_run_or_exit(coro), default=str))
 
 
 def _client() -> GrocyClient:
@@ -311,18 +303,25 @@ def _parse_json(value: str, label: str) -> dict | list:
     try:
         return json.loads(value)
     except json.JSONDecodeError as e:
-        typer.echo(f"Error: invalid JSON for {label}: {e}", err=True)
-        raise typer.Exit(2) from e
+        _fail(f"invalid JSON for {label}: {e}", exit_code=2)
 
 
 def _read_file_base64(path: str) -> str:
     """Read a local file and return base64 content."""
-    return base64.b64encode(Path(path).read_bytes()).decode("ascii")
+    try:
+        content = Path(path).read_bytes()
+    except OSError as e:
+        _fail(f"Cannot read '{path}': {e.strerror or e}")
+    return base64.b64encode(content).decode("ascii")
 
 
 def _write_downloaded_file(output: str, content_base64: str) -> None:
     """Write a base64 payload to disk."""
-    Path(output).write_bytes(base64.b64decode(content_base64.encode("ascii")))
+    content = base64.b64decode(content_base64.encode("ascii"))
+    try:
+        Path(output).write_bytes(content)
+    except OSError as e:
+        _fail(f"Cannot write '{output}': {e.strerror or e}")
 
 
 async def _recipe_details_json(client: GrocyClient, recipe: str) -> dict:
@@ -3121,32 +3120,25 @@ def cmd_file_download(
 
     The tool returns the content base64-encoded; the command writes it to a file.
     """
-    try:
 
-        async def _inner():
-            async with _client() as client:
-                return await file_download_data(
-                    client, group, file_name, force_picture, best_fit_width, best_fit_height
-                )
-
-        data = _run(_inner())
-        if output:
-            _write_downloaded_file(output, data["content_base64"])
-        if _output_json:
-            typer.echo(json.dumps(data))
-        elif output:
-            typer.echo(f"Downloaded file '{file_name}' from group '{group}' to {output}.")
-        else:
-            typer.echo(
-                f"Downloaded file '{file_name}' from group '{group}' "
-                f"({data.get('content_type') or 'application/octet-stream'})."
+    async def _inner():
+        async with _client() as client:
+            return await file_download_data(
+                client, group, file_name, force_picture, best_fit_width, best_fit_height
             )
-    except GrocyError as e:
-        if _output_json:
-            typer.echo(json.dumps({"error": str(e)}))
-        else:
-            typer.echo(f"Error: {e}", err=True)
-        raise typer.Exit(1)
+
+    data = _run_or_exit(_inner())
+    if output:
+        _write_downloaded_file(output, data["content_base64"])
+    if _output_json:
+        typer.echo(json.dumps(data))
+    elif output:
+        typer.echo(f"Downloaded file '{file_name}' from group '{group}' to {output}.")
+    else:
+        typer.echo(
+            f"Downloaded file '{file_name}' from group '{group}' "
+            f"({data.get('content_type') or 'application/octet-stream'})."
+        )
 
 
 @file_app.command("upload")

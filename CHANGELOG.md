@@ -76,6 +76,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **FastMCP 4.2.9 is the oldest version allowed** (before: 3.2.0): with many older ones the server
   did not start with `--allowed-hosts`, or did not check the `Host` header as documented. The
   container image already has it
+- **`grocy` says in one line what is wrong with its configuration or a local file**: without a Grocy
+  URL or API key, with a URL or a config file that is not valid, and when `grocy file upload` could
+  not read its file or `grocy file download` not write to `--output`, it printed a Python traceback
+  of about 100 lines, also with `--json`. It now prints one `Error: ...` line, or
+  `{"error": "..."}` with `--json`, and still ends with exit code 1. An argument that should be JSON
+  and is not also follows `--json` now, with exit code 2 as before
+- **`grocy-mcp` says in one line what is wrong with the URL or the config file**: a URL such as
+  `http://host:port`, a config file that cannot be read and one in which `grocy` is not a table
+  ended its start with a traceback, and the line about a file that is not valid TOML did not name
+  the file. Both commands refuse a URL without `http://` or `https://`, without a host or with
+  a space in its host before they connect
+- **A password in the Grocy URL no longer gets into the log**: with `http://user:password@host`,
+  `grocy-mcp` logged the whole URL at every start with `--auth passthrough`, and otherwise when the
+  check of the API key failed. It now leaves out the user name and the password
 
 ## [0.7.0] - 2026-12-25
 

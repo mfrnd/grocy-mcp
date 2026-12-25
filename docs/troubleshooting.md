@@ -5,6 +5,14 @@ Set `GROCY_URL` via environment variable, config file, or `--url` flag. The URL
 should be the base URL of the Grocy instance (e.g. `https://grocy.example.com`),
 not the API endpoint.
 
+**"The Grocy URL is not valid"**
+The URL has no `http://` or `https://` before it, no host, a port that is not a number, or a space
+in its host. The message does not repeat it, since a URL can hold a password.
+
+**"The config file ... is not valid TOML", "... cannot be read" or "... grocy must be a table"**
+The message names the file and, where it can, the line. The [README](../README.md#configure)
+shows what the file holds.
+
 **"Grocy refused the API key (401)"**
 The API key is invalid or expired. Generate a new one in Grocy under
 Settings → Manage API keys. Pass it via `GROCY_API_KEY`, `GROCY_API_KEY_FILE`, config file, or

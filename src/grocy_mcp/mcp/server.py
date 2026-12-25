@@ -25,7 +25,7 @@ from starlette.responses import PlainTextResponse
 
 from grocy_mcp import __version__
 from grocy_mcp.client import GrocyClient
-from grocy_mcp.config import Config, configured_key_sources, load_config, load_url
+from grocy_mcp.config import Config, configured_key_sources, load_config, load_url, url_to_show
 from grocy_mcp.core.batteries import (
     battery_charge,
     battery_create,
@@ -204,12 +204,13 @@ def _check_key_at_start() -> None:
         _log.info("%s", asyncio.run(_check_key(config)))
     except GrocyAuthError as e:
         raise SystemExit(
-            f"grocy-mcp: Grocy at {config.url} refused the API key from {config.key_source} "
-            f"({e.status_code})."
+            f"grocy-mcp: Grocy at {url_to_show(config.url)} refused the API key from "
+            f"{config.key_source} ({e.status_code})."
         ) from None
     except GrocyError as e:
         raise SystemExit(
-            f"grocy-mcp: Checking the API key against Grocy at {config.url} failed: {_one_line(e)}"
+            f"grocy-mcp: Checking the API key against Grocy at {url_to_show(config.url)} failed: "
+            f"{_one_line(e)}"
         ) from None
 
 
@@ -253,17 +254,20 @@ def _check_passthrough_start() -> str:
     A server that forwards each caller's key must hold none of its own, or a leftover variable
     or config file would quietly serve callers with a shared key.
     """
-    sources = configured_key_sources()
-    if sources:
-        raise SystemExit(
-            "grocy-mcp: --auth passthrough holds no Grocy API key, but one is set in "
-            f"{', '.join(sources)}. Remove it; each caller sends its own key as a Bearer token."
-        )
     try:
+        sources = configured_key_sources()
+        if sources:
+            raise SystemExit(
+                "grocy-mcp: --auth passthrough holds no Grocy API key, but one is set in "
+                f"{', '.join(sources)}. Remove it; each caller sends its own key as a Bearer token."
+            )
         url = load_url()
     except ValueError as e:
         raise SystemExit(f"grocy-mcp: {e}") from None
-    _log.info("Pass-through to Grocy at %s: each caller's Bearer token is its Grocy API key", url)
+    _log.info(
+        "Pass-through to Grocy at %s: each caller's Bearer token is its Grocy API key",
+        url_to_show(url),
+    )
     return url
 
 
