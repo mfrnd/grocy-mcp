@@ -66,6 +66,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or nothing. The data of the last two has a `product_name` next to `recipe_name`
 - **`grocy calendar summary` names the batteries**, which it listed by ID only, and no longer says
   "due None" for a task without a due date
+- **A refused MCP tool call is no longer logged as a crash**: a call that a tool refuses, such as
+  one for a name that no product has, wrote a traceback of dozens of lines to the server's log. It
+  now writes one line, which names the tool, and the reply is the reason alone, without
+  "Error calling tool '...':" before it. The same goes for a configuration that breaks while the
+  server runs, such as a key file that is gone. An unexpected error, which is a bug, keeps its
+  traceback and that prefix. With `FASTMCP_MASK_ERROR_DETAILS=true` the reason of a refusal reaches
+  the client now, too
+- **FastMCP 4.2.9 is the oldest version allowed** (before: 3.2.0): with many older ones the server
+  did not start with `--allowed-hosts`, or did not check the `Host` header as documented. The
+  container image already has it
 
 ## [0.7.0] - 2026-12-25
 

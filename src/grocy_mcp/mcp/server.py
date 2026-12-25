@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import functools
 import json
 import logging
 import os
@@ -15,6 +16,7 @@ from typing import Any
 
 import fastmcp
 from fastmcp import FastMCP
+from fastmcp.exceptions import ToolError
 from fastmcp.server.auth import AccessToken, TokenVerifier
 from fastmcp.server.dependencies import get_access_token
 from mcp.types import ToolAnnotations
@@ -325,8 +327,7 @@ the users."""
 # What a tool does to Grocy, told to clients as MCP tool annotations so that they can, for
 # instance, let read-only tools run without asking. A tool talks to one Grocy and nothing else,
 # so it is not open-world, unless Grocy passes its request on to the internet.
-# The hints go by their camelCase names, which `mcp` 1.x (with FastMCP 3) also knows: there a
-# snake_case name is kept as an unknown extra field and never reaches a client.
+# The hints go by their names in the protocol, which are camelCase.
 READ_ONLY = ToolAnnotations.model_validate({"readOnlyHint": True, "openWorldHint": False})
 """Changes nothing in Grocy."""
 READ_ONLY_OPEN_WORLD = ToolAnnotations.model_validate({"readOnlyHint": True, "openWorldHint": True})
@@ -478,7 +479,20 @@ def create_mcp_server(
 
         def register(fn: Callable[..., Any]) -> Any:
             name = fn.__name__.removesuffix("_tool")
-            return mcp.tool(name=name, tags={toolset_of(name), *also_in}, annotations=effect)(fn)
+
+            @functools.wraps(fn)
+            async def refusing(*args: Any, **kwargs: Any) -> Any:
+                # An answer to the caller, not a crash: FastMCP logs one line for a ToolError
+                # and the whole traceback for any other exception.
+                try:
+                    return await fn(*args, **kwargs)
+                except GrocyError as e:
+                    raise ToolError(str(e)) from e
+
+            register_tool = mcp.tool(
+                name=name, tags={toolset_of(name), *also_in}, annotations=effect
+            )
+            return register_tool(refusing)
 
         return register
 

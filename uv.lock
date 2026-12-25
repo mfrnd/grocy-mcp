@@ -612,7 +612,7 @@ ci = [
 [package.metadata]
 requires-dist = [
     { name = "dulwich", marker = "extra == 'dev'", specifier = ">=1.2.22" },
-    { name = "fastmcp", specifier = ">=3.2.0" },
+    { name = "fastmcp", specifier = ">=4.2.9" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "markdown-it-py", specifier = ">=3.0" },
     { name = "markdownify", specifier = ">=1.2" },

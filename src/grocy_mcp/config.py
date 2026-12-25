@@ -9,6 +9,8 @@ from pathlib import Path
 
 from platformdirs import user_config_dir
 
+from grocy_mcp.exceptions import GrocyConfigError
+
 
 @dataclass(frozen=True)
 class Config:
@@ -33,7 +35,9 @@ def _key_from_env() -> tuple[str, str] | None:
     key = os.environ.get("GROCY_API_KEY")
     path = os.environ.get("GROCY_API_KEY_FILE")
     if key and path:
-        raise ValueError("Both GROCY_API_KEY and GROCY_API_KEY_FILE are set. Set only one of them.")
+        raise GrocyConfigError(
+            "Both GROCY_API_KEY and GROCY_API_KEY_FILE are set. Set only one of them."
+        )
     if key:
         return key, "GROCY_API_KEY"
     if not path:
@@ -42,13 +46,13 @@ def _key_from_env() -> tuple[str, str] | None:
         text = Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as e:
         # the error names the variable and the kind of failure, never the file's content
-        raise ValueError(
+        raise GrocyConfigError(
             f"GROCY_API_KEY_FILE cannot be read: {type(e).__name__}. It must name a file that "
             "holds only the API key."
         ) from None
     key = text.rstrip("\r\n")
     if not key.strip():
-        raise ValueError("GROCY_API_KEY_FILE names an empty file. It must hold the API key.")
+        raise GrocyConfigError("GROCY_API_KEY_FILE names an empty file. It must hold the API key.")
     return key, "GROCY_API_KEY_FILE"
 
 
@@ -56,11 +60,11 @@ def load_url(url: str | None = None) -> str:
     """The Grocy URL alone, for a server that holds no key (`--auth passthrough`).
 
     Raises:
-        ValueError: No URL is configured.
+        GrocyConfigError: No URL is configured.
     """
     resolved = url or os.environ.get("GROCY_URL") or _load_toml().get("url")
     if not resolved:
-        raise ValueError(
+        raise GrocyConfigError(
             "Grocy URL not configured. Set the GROCY_URL environment variable "
             "or add url to the config file."
         )
@@ -87,14 +91,14 @@ def load_config(
     used.
 
     Raises:
-        ValueError: The URL or the key is missing, or the key's environment variables are not
+        GrocyConfigError: The URL or the key is missing, or the key's environment variables are not
             usable. The message never contains the key.
     """
     toml = _load_toml()
 
     resolved_url = url or os.environ.get("GROCY_URL") or toml.get("url")
     if not resolved_url:
-        raise ValueError(
+        raise GrocyConfigError(
             "Grocy URL not configured. Set the GROCY_URL environment variable "
             "or add url to the config file."
         )
@@ -107,7 +111,7 @@ def load_config(
         if found is None and toml.get("api_key"):
             found = str(toml["api_key"]), "config file"
     if found is None:
-        raise ValueError(
+        raise GrocyConfigError(
             "Grocy API key not configured. Set the GROCY_API_KEY or GROCY_API_KEY_FILE "
             "environment variable, or add api_key to the config file."
         )

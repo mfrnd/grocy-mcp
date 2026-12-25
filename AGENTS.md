@@ -16,7 +16,7 @@ config folder keep the original's names.
 ## Tech Stack
 
 - **Language**: Python 3.12 to 3.15
-- **MCP Framework**: FastMCP (>=3.2.0)
+- **MCP Framework**: FastMCP (>=4.2.9)
 - **HTTP Client**: httpx (async)
 - **CLI Framework**: Typer
 - **Data Validation**: Pydantic v2
@@ -148,7 +148,9 @@ reached through the generic entity tools.
 
 ### Error Handling
 - Custom exception hierarchy rooted at `GrocyError` in `exceptions.py`
-- Subtypes: `GrocyAuthError`, `GrocyValidationError`, `GrocyNotFoundError`, `GrocyServerError`, `GrocyResolveError`, `GrocyVersionError`
+- Subtypes: `GrocyAuthError`, `GrocyValidationError`, `GrocyNotFoundError`, `GrocyServerError`, `GrocyResolveError`, `GrocyConfigError`, `GrocyVersionError`
+- `@tool` passes a `GrocyError` on as FastMCP's `ToolError` with the same text, which logs one line;
+  any other exception counts as a bug and logs its traceback, so raise a `GrocyError` to refuse
 - A tool that needs a newer Grocy than the oldest supported one (`docs/compatibility.md`) calls
   `client.require_version("X.Y.Z", "Doing this")` before that endpoint and names the minimum in
   its description ("requires Grocy X.Y.Z or newer")

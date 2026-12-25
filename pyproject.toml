@@ -28,7 +28,7 @@ classifiers = [
 ]
 dependencies = [
     "httpx>=0.28",
-    "fastmcp>=3.2.0",
+    "fastmcp>=4.2.9",
     "typer>=0.12",
     "pydantic>=2.0",
     "platformdirs>=4.0",

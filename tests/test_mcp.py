@@ -1,5 +1,6 @@
 """Tests for the MCP server."""
 
+import logging
 import re
 from contextlib import asynccontextmanager
 from importlib import metadata
@@ -9,9 +10,10 @@ import fastmcp
 import httpx
 import pytest
 from fastmcp import Client
-from fastmcp.exceptions import ValidationError
+from fastmcp.exceptions import ToolError, ValidationError
 
 from grocy_mcp.client import GrocyClient
+from grocy_mcp.exceptions import GrocyResolveError
 from grocy_mcp.mcp.server import create_mcp_server, http_guard, main, parse_allowed_hosts
 
 
@@ -72,6 +74,60 @@ def test_main_http_custom_args(monkeypatch):
         path="/private_abc",
         stateless_http=True,
     )
+
+
+async def _failing_call(caplog, tool: str, arguments: dict) -> tuple[str, bool]:
+    """The error a client gets for a call, and whether the log has a traceback for it."""
+    log = logging.getLogger("fastmcp")  # does not propagate to the root logger
+    log.addHandler(caplog.handler)
+    try:
+        with pytest.raises(ToolError) as error:
+            await create_mcp_server().call_tool(tool, arguments)
+    finally:
+        log.removeHandler(caplog.handler)
+    return str(error.value), "Traceback" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("failure", "expected"),
+    [
+        # an answer to the caller: its own words, and no crash report in the server's log
+        (
+            GrocyResolveError("No product is named 'Milch'."),
+            ("No product is named 'Milch'.", False),
+        ),
+        # a bug: the traceback is needed to find it
+        (KeyError("bug"), ("Error calling tool 'stock_overview': 'bug'", True)),
+    ],
+)
+async def test_only_an_unexpected_error_logs_a_traceback(monkeypatch, caplog, failure, expected):
+    @asynccontextmanager
+    async def fake_client():
+        yield MagicMock()
+
+    async def fail(client):
+        raise failure
+
+    monkeypatch.setattr("grocy_mcp.mcp.server._get_client", fake_client)
+    monkeypatch.setattr("grocy_mcp.mcp.server.stock_overview", fail)
+    assert await _failing_call(caplog, "stock_overview", {}) == expected
+
+
+async def test_an_argument_refused_before_grocy_is_asked_logs_no_traceback(caplog):
+    data = {"entity": "products", "obj_id": 87, "data": "{}"}
+    reply, traceback = await _failing_call(caplog, "entity_set_userfields", data)
+    assert reply.startswith("entity_set_userfields requires") and not traceback
+
+
+async def test_a_key_file_that_is_gone_while_the_server_runs_is_a_refusal(
+    monkeypatch, tmp_path, caplog
+):
+    monkeypatch.setattr("grocy_mcp.config._load_toml", dict)
+    monkeypatch.setenv("GROCY_URL", "http://grocy.test")
+    monkeypatch.delenv("GROCY_API_KEY", raising=False)
+    monkeypatch.setenv("GROCY_API_KEY_FILE", str(tmp_path / "gone.key"))
+    reply, traceback = await _failing_call(caplog, "stock_overview", {})
+    assert reply.startswith("GROCY_API_KEY_FILE cannot be read") and not traceback
 
 
 async def test_entity_create_tool_invalid_json_returns_clear_error():
