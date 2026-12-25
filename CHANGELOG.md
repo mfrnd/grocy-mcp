@@ -51,6 +51,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   schedule. A battery that was never charged has no date in Grocy, and they say "unknown" instead of
   "None". For stock that never expires, `grocy stock entries` and the reply of `stock_edit_entry`
   say "never", as `stock_info` does. The JSON answers keep Grocy's date
+- **Breaking: an update without a field to change is an error**: `battery_update`,
+  `equipment_update`, `entity_update`, `catalog_update` and `shopping_list_update` without a field
+  answered "updated". They are refused now, with a request to give one, and so is `recipe_update`,
+  which said "No fields to update." as if it had succeeded. Their commands, such as `grocy battery
+  update`, end with exit code 1 then
 
 ## [0.7.0] - 2026-12-25
 

@@ -774,10 +774,6 @@ async def recipe_update(
         data["name"] = name
     if description is not None:
         data["description"] = description_to_grocy(description, description_format)
-
-    if not data:
-        return "No fields to update."
-
     await client.update_object("recipes", recipe_id, data)
     return f"Recipe '{recipe}' updated."
 
