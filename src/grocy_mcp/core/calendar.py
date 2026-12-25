@@ -66,9 +66,8 @@ async def calendar_summary(
         for task in data["tasks"][:5]:
             assignee = (task.get("assigned_to_user") or {}).get("display_name")
             suffix = f" — assigned to {assignee}" if assignee else ""
-            lines.append(
-                f"  [{task.get('id')}] {task.get('name')} — due {task.get('due_date')}{suffix}"
-            )
+            due = f" — due {task['due_date']}" if task.get("due_date") else ""
+            lines.append(f"  [{task.get('id')}] {task.get('name')}{due}{suffix}")
 
     if data["chores"]:
         lines.append("Chores:")
@@ -82,8 +81,9 @@ async def calendar_summary(
     if data["batteries"]:
         lines.append("Batteries:")
         for battery in data["batteries"][:5]:
+            name = (battery.get("battery") or {}).get("name") or "Battery"
             next_charge = format_next_time(battery.get("next_estimated_charge_time"), "unknown")
-            lines.append(f"  [{battery.get('battery_id')}] next charge {next_charge}")
+            lines.append(f"  [{battery.get('battery_id')}] {name} — next charge {next_charge}")
 
     if data["meal_plan"]:
         lines.append("Meal plan:")
