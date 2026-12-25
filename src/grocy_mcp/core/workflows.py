@@ -9,6 +9,7 @@ from typing import Literal, cast
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from grocy_mcp.client import GrocyClient
+from grocy_mcp.core.resolve import name_key
 from grocy_mcp.core.utils import format_amount
 from grocy_mcp.exceptions import GrocyError, GrocyValidationError
 from grocy_mcp.workflow_models import (
@@ -21,11 +22,6 @@ from grocy_mcp.workflow_models import (
     WorkflowShoppingReconcilePreviewAction,
     WorkflowShoppingReconcilePreviewItem,
 )
-
-
-def _normalize_text(value: str) -> str:
-    """Normalize text for exact-match comparisons."""
-    return " ".join(value.casefold().split())
 
 
 def _validation_message(label: str, error: ValidationError) -> str:
@@ -119,7 +115,7 @@ async def _product_catalog(
 
     normalized_name_map: dict[str, list[dict]] = defaultdict(list)
     for product in products:
-        normalized_name_map[_normalize_text(product.get("name", ""))].append(product)
+        normalized_name_map[name_key(product.get("name", ""))].append(product)
 
     return products, barcode_map, normalized_name_map
 
@@ -139,9 +135,7 @@ async def workflow_match_products_preview_data(
             matched_products = _dedupe_products(barcode_map.get(item.barcode, []))
 
         if not matched_products:
-            exact_name_matches = _dedupe_products(
-                normalized_name_map.get(_normalize_text(item.label), [])
-            )
+            exact_name_matches = _dedupe_products(normalized_name_map.get(name_key(item.label), []))
             if exact_name_matches:
                 matched_products = exact_name_matches
 
@@ -149,7 +143,7 @@ async def workflow_match_products_preview_data(
             substring_matches = [
                 product
                 for product in products
-                if _normalize_text(item.label) in _normalize_text(product.get("name", ""))
+                if name_key(item.label) in name_key(product.get("name", ""))
             ]
             matched_products = _dedupe_products(substring_matches)
 

@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import unicodedata
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -139,6 +140,11 @@ async def test_stock_consume_of_a_parent_takes_no_more_than_its_own_stock(
 async def test_stock_search(mock_client):
     result = await stock_search(mock_client, "Milk")
     assert "Milk" in result
+
+
+async def test_stock_search_finds_a_name_typed_with_separate_accents(mock_client):
+    mock_client.get_objects.side_effect = [[{"id": 5, "name": "Pâté"}], []]
+    assert "[5] Pâté" in await stock_search(mock_client, unicodedata.normalize("NFD", "pâté"))
 
 
 async def test_stock_transfer(mock_client):

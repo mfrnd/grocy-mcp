@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import unicodedata
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -252,6 +253,7 @@ async def test_userfield_contains_lowercases_after_url_decoding(userfield_client
     assert userfield_contains("https://x/?query=hakket%20OKSEK%C3%98D", "HAKKET oksekØd")
     assert userfield_contains("OKSEK%c3%98d", "oksekød")
     assert not userfield_contains("https://x/?query=mælk", "oksekød")
+    assert userfield_contains("Pâté de campagne", unicodedata.normalize("NFD", "pâté"))
 
     userfield_client.get_objects.return_value = [
         {"id": 9, "name": "Beef", "userfields": {"bilkatogo": "https://x/?query=OKSEK%C3%98D"}}

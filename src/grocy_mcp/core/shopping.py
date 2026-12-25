@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from grocy_mcp.client import GrocyClient
-from grocy_mcp.core.resolve import resolve_product
+from grocy_mcp.core.resolve import name_key, resolve_product
 from grocy_mcp.exceptions import GrocyValidationError
 
 
@@ -38,10 +38,6 @@ async def shopping_list_view(client: GrocyClient, list_id: int = 1) -> str:
     return "\n".join(lines)
 
 
-def _normalize_note(note: str | None) -> str:
-    return " ".join((note or "").casefold().split())
-
-
 async def shopping_list_add(
     client: GrocyClient,
     product: str | None = None,
@@ -60,14 +56,14 @@ async def shopping_list_add(
         raise GrocyValidationError("Give a product, or a note for a note-only line.")
     if not product:
         assert note is not None  # the check above requires a note when there is no product
-        wanted = _normalize_note(note)
+        wanted = name_key(note)
         match = None
         if skip_if_present:
             match = next(
                 (
                     i
                     for i in await client.get_shopping_list(list_id)
-                    if i.get("product_id") is None and _normalize_note(i.get("note")) == wanted
+                    if i.get("product_id") is None and name_key(i.get("note") or "") == wanted
                 ),
                 None,
             )

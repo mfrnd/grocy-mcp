@@ -21,6 +21,7 @@ from grocy_mcp.core.products import (
 )
 from grocy_mcp.core.resolve import (
     is_numeric_id,
+    name_key,
     resolve_item,
     resolve_location,
     resolve_product,
@@ -1085,12 +1086,12 @@ async def stock_search_data(
     whose userfields match lists them in `matched_userfields`.
     """
     products = await client.get_objects("products")
-    query_lower = query.lower()
-    matches = [p for p in products if query_lower in p.get("name", "").lower()]
+    key = name_key(query)
+    matches = [p for p in products if key in name_key(p.get("name", ""))]
     matched_ids = {p["id"] for p in matches}  # constant-time membership, however many match
 
     barcodes = await client.get_objects("product_barcodes")
-    barcode_ids = {b["product_id"] for b in barcodes if query_lower in b.get("barcode", "").lower()}
+    barcode_ids = {b["product_id"] for b in barcodes if key in name_key(b.get("barcode", ""))}
     for p in products:
         if p["id"] in barcode_ids and p["id"] not in matched_ids:
             matches.append(p)

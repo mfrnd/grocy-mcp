@@ -33,6 +33,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now, as for a location. The error for an unknown name or ID still lists the valid ones. Spacing
   and the Unicode form of an accented letter no longer matter in these names either, and
   `--best-match` applies to them as to other names
+- **Searches find a name whatever way its accents are typed**: "Pâté" with each accent as a
+  character of its own, as text copied from a Mac can have it, was found by `stock_info` but not by
+  `stock_search`, `catalog_list`, `workflow_match_products_preview`, the userfield filters of
+  `product_list` or the `skip_if_present` of a note on the shopping list. All of them now compare
+  text as names are compared: ignoring case, spacing and the Unicode form
 
 ## [0.7.0] - 2026-12-25
 

@@ -1,5 +1,6 @@
 """Tests for workflow-oriented preview/apply helpers."""
 
+import unicodedata
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -52,6 +53,17 @@ async def test_workflow_match_products_preview_exact_name():
 
     assert result[0]["status"] == "matched"
     assert result[0]["matched_product_id"] == 1
+
+
+async def test_workflow_match_products_preview_ignores_the_unicode_form():
+    client = AsyncMock()
+    client.get_objects.side_effect = [[{"id": 5, "name": "Pâté"}], []]
+
+    result = await workflow_match_products_preview_data(
+        client, [{"label": unicodedata.normalize("NFD", "pâté")}]
+    )
+
+    assert result[0]["matched_product_id"] == 5
 
 
 async def test_workflow_match_products_preview_ambiguous_substring():
