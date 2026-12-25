@@ -13,10 +13,10 @@ from a loose name first looks it up with `discover_candidates` or `stock_search`
 
 ### "What can I cook tonight?"
 
-1. `recipe_list` — see all available recipes
-2. `recipe_fulfillment("Spaghetti Bolognese")` — check if ingredients are in stock
-3. If fulfillable: `recipe_consume("Spaghetti Bolognese")` — deduct ingredients; with an ingredient
-   short it consumes nothing and lists the shortfall, unless `allow_partial` is set
+1. `recipe_fulfillment()` — all recipes, those that can be made from stock first
+2. `recipe_fulfillment("Spaghetti Bolognese")` — for one that cannot be made, what is missing
+3. If it can be made: `recipe_consume("Spaghetti Bolognese")` — deduct ingredients; with an
+   ingredient short it consumes nothing and lists the shortfall, unless `allow_partial` is set
 4. If not: `recipe_add_to_shopping_list_preview("Spaghetti Bolognese")` — see what is missing
    beyond stock and the shopping lists, then `recipe_add_to_shopping_list("Spaghetti Bolognese",
    list_id=2)` — put it on shopping list 2

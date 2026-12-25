@@ -1104,14 +1104,22 @@ def create_mcp_server(
             return await recipe_details(client, recipe, description_format)
 
     @tool(READ_ONLY)
-    async def recipe_fulfillment_tool(recipe: NameOrId) -> str:
-        """Check whether a recipe can be made with current stock.
+    async def recipe_fulfillment_tool(recipe: NameOrId | None = None) -> str:
+        """Check whether a recipe can be made with current stock, or list which recipes can.
 
         Reports whether all ingredients are available; if not, lists each missing
         product with its shortfall and says whether the shopping list covers it.
+        Without `recipe`, lists all recipes with their ID: those that can be made, then
+        the others with how many products are missing, fewest first, and whether the
+        shopping list covers them.
+
+        Each recipe, and each ingredient in it, is checked on its own against the whole
+        stock and shopping list, for the servings set in the recipe (desired_servings).
+        An ingredient set in Grocy not to be checked for stock counts as available.
 
         Args:
-            recipe: Recipe name (e.g. "Spaghetti Bolognese") or numeric recipe ID.
+            recipe: Recipe name (e.g. "Spaghetti Bolognese") or numeric recipe ID; leave out for
+                all recipes.
         """
         async with _get_client() as client:
             return await recipe_fulfillment(client, recipe)
