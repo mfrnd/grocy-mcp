@@ -104,6 +104,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   gives the ID and name of the copy and says to rename it and not to copy again; `rename_error` is
   gone, also from the command's `--json`. When only the answer to the rename is lost, the copy is
   read again, and it is a success if it has the name
+- **An object or a list as the value of a field is refused before its record is written**: for
+  `"category": {"id": 1}`, for example, `entity_create` gave a database error although Grocy had
+  saved the task, so that a second try made a second one, and for `"category": [1]` it reported
+  success and the category was missing. This goes for `entity_create`, `entity_update`,
+  `entity_set_userfields`, which saved the userfields before such a one, `catalog_create`,
+  `catalog_update`, `shopping_list_update`, the ingredients of `recipe_create`, and their commands.
+  The error says to give the ID of another record, as in `category_id`
 
 ## [0.6.0] - 2026-12-23
 

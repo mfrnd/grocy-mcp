@@ -3521,7 +3521,8 @@ def cmd_entity_create(
         help=(
             "JSON object with fields for the new entity. Required fields vary by entity type. "
             'Example for products: \'{"name": "Oat Milk"}\'. Example for locations: \'{"name": '
-            '"Pantry", "is_freezer": 0}\'. '
+            '"Pantry", "is_freezer": 0}\'. A value is never an object or a list: another record is '
+            "given by its ID, as in category_id. "
             'A user ID in the fields of a task or chore must be an existing user\'s, or null or "" '
             'for nobody; `assignment_config` of chores takes several, such as "1,2". Without the '
             "permission USERS_READ only the key's own ID is accepted."
@@ -3552,7 +3553,8 @@ def cmd_entity_update(
         ...,
         help=(
             'JSON object with fields to update. Example: \'{"name": "Updated Name", "description": '
-            '"New desc"}\'. '
+            '"New desc"}\'. A value is never an object or a list: another record is given by its '
+            "ID, as in category_id. "
             'A user ID in the fields of a task or chore must be an existing user\'s, or null or "" '
             'for nobody; `assignment_config` of chores takes several, such as "1,2". Without the '
             "permission USERS_READ only the key's own ID is accepted."
