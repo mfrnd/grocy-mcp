@@ -134,6 +134,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `grocy stock --help` shows the whole first sentence of `edit-entry`
 - **`product_copy` gives the ID of the copy as a number**: `product_id` in its answer, and in that
   of `grocy --json product copy`, was a string such as "21", next to a `source_id` that is a number
+- **A command refuses JSON of the wrong kind before it does anything**: `grocy recipe create` with
+  `--ingredients '["Flour"]'` created the recipe and then ended in a traceback, and so did
+  `grocy entity update` with `null`, which changed nothing. An array where an object belongs, the
+  reverse, or an array that holds something else than objects now ends every command with one line
+  and exit code 2
+- **A record without fields is refused**: `entity_create` and `catalog_create` with `{}` answered as
+  if they had created something, such as "Created locations object with ID 0.", though Grocy creates
+  nothing then
 
 ## [0.7.0] - 2026-12-25
 

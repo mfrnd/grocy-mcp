@@ -356,16 +356,18 @@ class GrocyClient:
         return self._json(resp)
 
     async def create_object(self, entity: str, data: dict) -> int:
+        """Create a record and return its ID; without any field Grocy would create none."""
         _path_name(entity, "entity")
+        if not data:
+            raise GrocyValidationError("Give at least one field.")
         _require_plain_values(data)
         self._named.pop(entity, None)
         try:
             resp = await self._request("POST", f"/objects/{entity}", json=data)
         except GrocyValidationError as e:
-            if entity != "products" or not data or NO_AUTO_LIST not in str(e):
+            if entity != "products" or NO_AUTO_LIST not in str(e):
                 raise
             # Grocy's answer lacks the new ID here; product names are unique, so this is it
-            # (an empty record creates nothing, though the list step runs, and is an error)
             try:
                 newest = await self.get_objects("products", order="id:desc", limit=1)
             except GrocyError:

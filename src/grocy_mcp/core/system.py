@@ -377,12 +377,12 @@ async def entity_details(client: GrocyClient, entity: str, obj_id: int) -> str:
     return f"{entity} {obj_id}:\n{format_details(item)}"
 
 
-async def entity_create(client: GrocyClient, entity: str, data: dict | None = None) -> str:
+async def entity_create(client: GrocyClient, entity: str, data: dict) -> str:
     """Create an object of any Grocy entity type from the fields given."""
     _reject_read_only(entity, "create")
     await require_user_fields(client, entity, data)
     try:
-        created_id = await client.create_object(entity, data or {})
+        created_id = await client.create_object(entity, data)
     except GrocyValidationError as e:
         raise _friendly_constraint_error(entity, "create", e) from e
     return f"Created {entity} object with ID {created_id}."

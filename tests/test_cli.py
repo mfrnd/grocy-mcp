@@ -272,6 +272,25 @@ def test_entity_create_invalid_json():
     assert "invalid JSON" in result.output
 
 
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["entity", "create", "locations", "[]"],
+        ["entity", "update", "locations", "1", "null"],
+        ["recipe", "create", "Test", "--ingredients", '["Flour"]'],
+        ["recipe", "create-by-name", "Test", "--ingredients", '{"product": "Flour"}'],
+    ],
+)
+def test_json_of_the_wrong_kind_is_refused_before_a_request(args):
+    client = MagicMock()
+    with patch("grocy_mcp.cli.app._client", client):
+        result = runner.invoke(app, args)
+
+    assert result.exit_code == 2
+    assert "must be a JSON" in result.output
+    client.assert_not_called()
+
+
 def test_recipe_create_invalid_ingredients_json():
     """Malformed --ingredients JSON should produce a clear error."""
     result = runner.invoke(app, ["recipe", "create", "Test", "--ingredients", "[broken"])
@@ -774,7 +793,7 @@ def test_product_create_refuses_userfields_that_are_not_an_object():
     )
 
     assert result.exit_code == 2
-    assert "a JSON object expected" in result.output
+    assert "must be a JSON object" in result.output
 
 
 def test_product_details_json_gives_the_data_with_grocy_html_by_default():
